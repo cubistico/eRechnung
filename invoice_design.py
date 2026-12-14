@@ -137,7 +137,7 @@ def validate_logo(value) -> str:
                 image.verify()
     except DesignError:
         raise
-    except (ValueError, ElementTree.ParseError, UnidentifiedImageError, OSError, Image.DecompressionBombError) as exc:
+    except (ValueError, SyntaxError, ElementTree.ParseError, UnidentifiedImageError, OSError, Image.DecompressionBombError) as exc:
         raise DesignError("design_logo_invalid") from exc
     return value
 

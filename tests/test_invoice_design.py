@@ -572,6 +572,7 @@ def test_designer_logo_belongs_to_issuer_not_template(client, issuer, kind):
 
 @pytest.mark.parametrize('override', [{'scope': 'wrong'}, {'revision': 'stale'}, {'logo': None},
                                      {'logo': 'https://example.com/logo.png'}, {'logo': 'data:image/png;base64,AAAA'},
+                                     {'logo': 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='},
                                      {'logo': 'data:image/svg+xml;base64,' + base64.b64encode(b'<html/>').decode()},
                                      {'logo': 'x' * 700_001}])
 def test_designer_logo_rejects_stale_or_invalid_changes(client, override):
