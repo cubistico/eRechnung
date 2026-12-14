@@ -50,6 +50,9 @@ def browser():
 def live_page(client, browser, monkeypatch):
     monkeypatch.setattr(m, 'drafthorse_version_info', lambda: {})
     server = make_server('127.0.0.1', 0, m.app, threaded=True)
+    # Aborted browser requests may still be rendering PDFs on the server.
+    # Join them before the next test replaces the isolated data/monkeypatches.
+    server.daemon_threads = False
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     context = browser.new_context(viewport={'width': 1280, 'height': 1000})
@@ -62,6 +65,7 @@ def live_page(client, browser, monkeypatch):
         context.close()
         server.shutdown()
         thread.join(timeout=5)
+        server.server_close()
     assert errors == []
 
 
@@ -2295,14 +2299,19 @@ def test_designer_edits_preserve_scrolled_overview_and_section_zoom(live_page):
     page = open_editor(live_page)
     page.emulate_media(reduced_motion='reduce')
     page.locator('#design-open').click()
+    expect(page.locator('#design-save')).to_be_enabled()
     page.locator('#design-sample').select_option('long')
     preview = page.frame_locator('#design-frame')
+    # PDF generation has its own budget on shared runners; keep the usual
+    # short DOM/geometry checks once the current preview has finished painting.
+    expect(page.locator('#design-preview-status')).to_be_empty(timeout=60000)
     expect(preview.locator('.designer-page').nth(1)).to_be_attached()
     expect(preview.locator('body')).to_have_attribute('data-render-state', 'ready')
     page.locator('#design-canvas').evaluate('el => el.scrollTo({top: 650, behavior: "instant"})')
     page.wait_for_function("document.getElementById('design-canvas').scrollTop > 500")
     before = page.locator('#design-canvas').evaluate('el => el.scrollTop')
     page.locator('[data-color="#315C85"]').click()
+    expect(page.locator('#design-preview-status')).to_be_empty(timeout=60000)
     expect(preview.locator('body')).to_have_attribute('data-design-accent', '#315c85')
     expect(preview.locator('body')).to_have_attribute('data-render-state', 'ready')
     assert page.locator('#design-canvas').evaluate('el => el.scrollTop') == pytest.approx(before, abs=2)
@@ -2318,6 +2327,7 @@ def test_designer_edits_preserve_scrolled_overview_and_section_zoom(live_page):
         }''')
     before = geometry()
     page.locator('[data-property="footer"][data-value="compact"]').click()
+    expect(page.locator('#design-preview-status')).to_be_empty(timeout=60000)
     expect(preview.locator('body')).to_have_attribute('data-design-footer', 'compact')
     expect(preview.locator('body')).to_have_attribute('data-render-state', 'ready')
     assert geometry() == pytest.approx(before, abs=2)
