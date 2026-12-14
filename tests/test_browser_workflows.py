@@ -615,7 +615,14 @@ def test_designer_split_header_keeps_alignment_choices_and_saves(live_page, lang
     expect(page.locator('#design-logo-alignment')).to_be_hidden()
     expect(page.locator('#design-sender-alignment')).to_be_visible()
     expect(page.locator('#design-recipient-alignment')).to_be_hidden()
-    expect(page.locator('#design-recipient-position')).to_be_visible()
+    expect(page.locator('[data-property="recipient_position"]')).to_have_count(0)
+    expect(page.locator('#design-logo-vertical-alignment')).to_be_visible()
+    for alignment in ('top', 'middle', 'bottom'):
+        page.locator(f'[data-property="logo_vertical_align"][data-value="{alignment}"]').press('Space')
+        expect(page.frame_locator('#design-frame').locator('body')).to_have_attribute('data-design-logo-vertical-align', alignment)
+    page.locator('#design-undo').click()
+    expect(page.locator('[data-property="logo_vertical_align"][data-value="middle"]')).to_have_attribute('aria-pressed', 'true')
+    page.locator('#design-redo').click()
     page.locator('#design-back').click()
     page.locator('#design-logo-preview').select_option('wide')
     page.locator('[data-module="header"]').click()
@@ -623,9 +630,12 @@ def test_designer_split_header_keeps_alignment_choices_and_saves(live_page, lang
     preview = page.frame_locator('#design-frame')
     expect(preview.locator('body')).to_have_attribute('data-design-header', 'split')
     expect(preview.locator('body')).to_have_attribute('data-design-sender-align', 'right')
+    expect(preview.locator('body')).to_have_attribute('data-design-recipient-position', 'left')
     expect(preview.locator('body')).to_have_attribute('data-render-state', 'ready')
     page.locator('[data-property="header"][data-value="right"]').click()
     expect(page.locator('#design-logo-alignment')).to_be_visible()
+    expect(page.locator('#design-logo-vertical-alignment')).to_be_hidden()
+    expect(page.locator('[data-property="logo_vertical_align"]:disabled')).to_have_count(3)
     expect(page.locator('[data-property="logo_align"][data-value="center"]')).to_have_attribute('aria-pressed', 'true')
     page.locator('#design-undo').click()
     expect(page.locator('#design-logo-alignment')).to_be_hidden()
@@ -635,6 +645,11 @@ def test_designer_split_header_keeps_alignment_choices_and_saves(live_page, lang
     page.locator('[data-module="header"]').click()
     expect(page.locator('[data-property="header"][data-value="split"]')).to_have_attribute('aria-pressed', 'true')
     expect(preview.locator('body')).to_have_attribute('data-design-header', 'split')
+    expect(page.locator('[data-property="logo_vertical_align"][data-value="bottom"]')).to_have_attribute('aria-pressed', 'true')
+    expect(preview.locator('body')).to_have_attribute('data-design-logo-vertical-align', 'bottom')
+    page.locator('[data-property="logo_vertical_align"][data-value="middle"]').click()
+    page.locator('#design-reset-section').click()
+    expect(page.locator('[data-property="logo_vertical_align"][data-value="bottom"]')).to_have_attribute('aria-pressed', 'true')
 
 
 def test_designer_variant_switches_keep_gaps_and_use_full_preview_height(live_page):
@@ -1909,7 +1924,6 @@ def test_designer_block_positions_are_independent_and_persist(live_page):
     page.locator('#design-open').click()
     preview = page.frame_locator('#design-frame')
     for module, key, trigger, hidden_variant in [
-        ('header', 'recipient_position', ('header', 'line'), ('header', 'right')),
         ('details', 'details_position', ('details', 'right'), ('details', 'row')),
         ('footer', 'signoff_position', ('footer', 'stacked'), ('footer', 'columns')),
     ]:
@@ -1930,7 +1944,7 @@ def test_designer_block_positions_are_independent_and_persist(live_page):
         page.locator('#design-save').click()
     assert saved.value.status == 200
     page.locator('#design-open').click()
-    for module, key in [('header', 'recipient_position'), ('details', 'details_position'), ('footer', 'signoff_position')]:
+    for module, key in [('details', 'details_position'), ('footer', 'signoff_position')]:
         page.locator(f'[data-module="{module}"]').click()
         expect(page.locator(f'[data-property="{key}"][data-value="right"]')).to_have_attribute('aria-pressed', 'true')
         page.locator('#design-back').click()

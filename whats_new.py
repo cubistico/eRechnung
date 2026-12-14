@@ -12,7 +12,7 @@ ANNOUNCEMENT: dict[str, Any] | None = {
     "auto_open": True,
     "items": [
         {
-            "icon": "invoice",
+            "icon": "brush",
             "title": {"de": "Rechnungen selbst gestalten", "en": "Design your invoices"},
             "text": {
                 "de": "Öffne Anpassen in der Live-Vorschau. Wähle Original, Klar, Editorial oder Kompakt und passe Schrift, Farben, Abstände und einzelne Rechnungsbereiche an.",

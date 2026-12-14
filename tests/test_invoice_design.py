@@ -462,6 +462,56 @@ def test_logo_shapes_keep_proportions_and_fit_pdf(kind, shape, size):
         assert b"0.192157 0.360784 0.521569 rg" in pdf.pages[0].get_contents().get_data()
 
 
+@pytest.mark.parametrize('kind', ('svg', 'png', 'jpeg'))
+@pytest.mark.parametrize('width,height', ((16, 16), (32, 8), (8, 32)))
+def test_small_logos_grow_with_each_size_without_distortion(kind, width, height):
+    from zugferd import _render_pdf_document
+
+    sizes = []
+    for size, limits in [('small', (30, 12)), ('standard', (45, 18)), ('large', (65, 26))]:
+        inv = {'number': 'LOGO-SIZES', 'issue_date': '2026-12-08', 'language': 'de',
+               'tax_treatment': 'de_19', 'design': design.DEFAULT | {'header': 'split', 'logo_size': size}}
+        markup, _ = render_invoice_preview(SELLER | {'logo': logo_data(width, height, kind)}, BUYER, inv, [])
+        document = _render_pdf_document(markup)
+        image = next(b for b in document.pages[0]._page_box.descendants() if b.element_tag == 'img')
+        expected_width = min(limits[0], limits[1] * width / height) * 96 / 25.4
+        assert image.width == pytest.approx(expected_width, abs=.1)
+        assert image.width / image.height == pytest.approx(width / height)
+        sizes.append(image.width)
+    assert sizes[1] > sizes[0] * 1.4 and sizes[2] > sizes[1] * 1.4
+
+
+@pytest.mark.parametrize('alignment,fraction', [('top', 0), ('middle', .5), ('bottom', 1)])
+@pytest.mark.parametrize('shape', ('square', 'wide', 'tall'))
+def test_split_logo_vertical_alignment_matches_sender_and_keeps_customer_left(alignment, fraction, shape):
+    from zugferd import _render_pdf_document
+
+    inv = {'number': 'LOGO-ALIGN', 'issue_date': '2026-12-08', 'language': 'de', 'tax_treatment': 'de_19',
+           'design': design.DEFAULT | {'header': 'split', 'logo_vertical_align': alignment, 'logo_size': 'large'}}
+    markup, _ = render_invoice_preview(SELLER | {'logo': design.preview_logo(shape)}, BUYER, inv, [])
+    document = _render_pdf_document(markup)
+    boxes = list(document.pages[0]._page_box.descendants())
+    image = next(b for b in boxes if b.element_tag == 'img')
+    sender = next(b for b in boxes if b.element is not None and b.element.get('class') == 'sender')
+    recipient = next(b for b in boxes if b.element is not None and b.element.get('class') == 'recipient')
+    head = next(b for b in boxes if b.element is not None and b.element.get('class') == 'head')
+    assert image.border_box_y() + fraction * image.border_height() == pytest.approx(
+        sender.border_box_y() + fraction * sender.border_height(), abs=.2)
+    assert recipient.border_box_x() == pytest.approx(head.content_box_x(), abs=.2)
+    assert recipient.border_box_y() > max(image.border_box_y() + image.border_height(),
+                                         sender.border_box_y() + sender.border_height())
+
+
+def test_svg_logo_size_respects_explicit_units_and_legacy_settings():
+    raw = '<svg xmlns="http://www.w3.org/2000/svg" width="1in" height="12.7mm" viewBox="0 0 16 16"/>'
+    logo = 'data:image/svg+xml;base64,' + base64.b64encode(raw.encode()).decode()
+    assert design.logo_dimensions(logo, design.DEFAULT) == pytest.approx((36, 18))
+    assert design.validate_settings({'logo_vertical_align': 'bottom'})['details_line'] == 'none'
+    old = {key: value for key, value in design.DEFAULT.items() if key != 'logo_vertical_align'}
+    assert design.validate_settings(old)['logo_vertical_align'] == 'top'
+    assert design.validate_settings(old | {'recipient_position': 'center'})['recipient_position'] == 'center'
+
+
 @pytest.mark.parametrize("choice", ["square", "wide", "tall", "none"])
 def test_logo_substitutions_are_preview_only(client, choice):
     logo = logo_data(320, 100)

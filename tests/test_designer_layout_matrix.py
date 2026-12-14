@@ -215,6 +215,9 @@ def test_designer_short_invoices_keep_the_same_layout_guards(case):
     document = _render_pdf_document(html)
     assert len(document.pages) == 1
     assert not (errors := inspect_document(document, 1)), errors
+    if case['logo'] in ('square', 'tall') and case['logo_size'] == 'large':
+        image = next(b for b in document.pages[0]._page_box.descendants() if b.element_tag == 'img')
+        assert image.height == pytest.approx(26 * MM, abs=.1)
 
 
 def spacing_invoice(settings):

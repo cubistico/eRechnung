@@ -5,6 +5,7 @@ import base64
 import hashlib
 import io
 import json
+import math
 import re
 import secrets
 from functools import lru_cache
@@ -31,6 +32,7 @@ CHOICES = {
     "recipient_position": ("left", "center", "right"),
     "logo_size": ("standard", "small", "large"),
     "logo_align": ("right", "left", "center"),
+    "logo_vertical_align": ("top", "middle", "bottom"),
     "details": ("left", "right", "row"),
     "details_align": ("right", "left"),
     "details_position": ("right", "center", "left"),
@@ -156,6 +158,49 @@ def preview_logo(choice="issuer") -> str | None:
     return "data:image/svg+xml;base64," + base64.b64encode(svg.encode()).decode("ascii")
 
 
+@lru_cache(maxsize=16)
+def _logo_ratio(value: str) -> float | None:
+    """Read the embedded image's ratio, including viewBox-only vector logos."""
+    try:
+        validate_logo(value)
+        if not value:
+            return None
+        data = base64.b64decode(value.split(",", 1)[1])
+        if value.startswith("data:image/svg+xml;"):
+            root = ElementTree.fromstring(data)
+
+            def length(name):
+                match = re.fullmatch(r"\s*([+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?)(px|pt|pc|mm|cm|in|q)?\s*", root.get(name, ""))
+                if not match:
+                    return 0
+                return float(match[1]) * {None: 1, "px": 1, "pt": 96 / 72, "pc": 16,
+                                         "mm": 96 / 25.4, "cm": 96 / 2.54, "in": 96, "q": 96 / 101.6}[match[2]]
+
+            width, height = length("width"), length("height")
+            if not (width > 0 and height > 0):
+                _, _, width, height = map(float, re.split(r"[\s,]+", root.get("viewBox", "").strip()))
+        else:
+            with Image.open(io.BytesIO(data)) as image:
+                width, height = image.size
+        if width > 0 and height > 0 and math.isfinite(width) and math.isfinite(height):
+            return width / height
+    except (DesignError, ValueError, ElementTree.ParseError, OSError):
+        pass
+    return None
+
+
+def logo_dimensions(value: str, settings: dict) -> tuple[float, float] | None:
+    """Fill the selected size proportionally, even for small source images."""
+    ratio = _logo_ratio(value)
+    if not ratio or not math.isfinite(ratio):
+        return None
+    width, height = {"small": (30., 12.), "standard": (45., 18.), "large": (65., 26.)}[settings["logo_size"]]
+    if settings["header"] == "right" and settings["logo_align"] == "right":
+        width = min(width, 61 - 6 * 25.4 / 96)
+    width = min(width, height * ratio)
+    return width, width / ratio
+
+
 def validate_settings(value) -> dict:
     if not isinstance(value, dict):
         raise DesignError()
@@ -207,7 +252,7 @@ def validate_settings(value) -> dict:
         result['details_line_align'] = 'right' if result['details'] == 'right' else 'left'
     if "details_line" not in value:
         # Older customized templates always drew a line; the original did not.
-        legacy_keys = DEFAULT.keys() - LINE_APPEARANCE.keys() - {"details_line", "details_line_width", "page_footer_style", "page_footer_align", "page_footer_vertical_align", "logo_align", "header_line", "page_footer_line", "signoff", "sender_align", "details_align", "compact_align", "details_vertical_align", "recipient_position", "details_position", "details_line_align", "signoff_position"}
+        legacy_keys = DEFAULT.keys() - LINE_APPEARANCE.keys() - {"details_line", "details_line_width", "page_footer_style", "page_footer_align", "page_footer_vertical_align", "logo_align", "logo_vertical_align", "header_line", "page_footer_line", "signoff", "sender_align", "details_align", "compact_align", "details_vertical_align", "recipient_position", "details_position", "details_line_align", "signoff_position"}
         result["details_line"] = "top" if any(result[key] != DEFAULT[key] for key in legacy_keys) else "none"
     return result
 

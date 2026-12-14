@@ -604,8 +604,8 @@ def _render_pdf_document(html: str, *, pdf_a: bool = False):
     short_overflow = len(rows) == 2 and 0 < len(set.union(*rows)) <= 3
     if len(rows) > 1 and (short_overflow or (not rows[0] and any(rows[1:]))):
         # Long addresses/references can otherwise push even the start of the
-        # first item off the cover page. Tighter spacing and a standard-size
-        # logo avoid unnecessary pages while preserving the four type sizes.
+        # first item off the cover page. Tighter spacing avoids unnecessary
+        # pages while preserving the chosen logo size and the four type sizes.
         stylesheets.append(weasyprint.CSS(string="""
             .invoice-line { margin-top: 4mm !important; }
             .intro { margin-top: 4mm !important; line-height: 1.35 !important; }
@@ -614,7 +614,6 @@ def _render_pdf_document(html: str, *, pdf_a: bool = False):
             .sender .contact .block-end { padding-bottom: 1mm !important; }
             .brand-mark { margin-bottom: 3mm !important; }
             [data-design-header="split"] .recipient-row { margin-top: 3mm !important; }
-            [data-design-logo-size="large"] .brand-mark img { max-height: 18mm !important; max-width: 45mm !important; }
             .recipient { line-height: 1.35 !important; }
             .invoice-line .date, .invoice-line .ref { line-height: 1.35 !important; }
             table.items { margin-top: 3mm !important; }
@@ -646,7 +645,8 @@ def _render_pdf_document(html: str, *, pdf_a: bool = False):
             """ + short_summary)
             stylesheets.append(compact_table)
             document = source.render(stylesheets=stylesheets, **kwargs)
-            if not item_rows(document.pages[0]) and any(item_rows(page) for page in document.pages[1:]):
+            if ((short_overflow and len(document.pages) > 1)
+                    or (not item_rows(document.pages[0]) and any(item_rows(page) for page in document.pages[1:]))):
                 # Large divider insets can consume the last space on a dense
                 # cover. Try bounded spacing reductions before splitting a
                 # position. Keep the footer and ordinary layouts unchanged.
@@ -665,12 +665,14 @@ def _render_pdf_document(html: str, *, pdf_a: bool = False):
                     stylesheets.append(inset_style)
                     regular_stylesheets.append(inset_style)
                     document = source.render(stylesheets=stylesheets, **kwargs)
-            if not item_rows(document.pages[0]) and any(item_rows(page) for page in document.pages[1:]):
+            if ((short_overflow and len(document.pages) > 1)
+                    or (not item_rows(document.pages[0]) and any(item_rows(page) for page in document.pages[1:]))):
                 # Fixed type sizes can leave just too little room for the first
                 # row below long, narrow metadata. Tighten only these three
                 # section gaps as a final fit; keep fonts and the footer intact.
                 gap_style = weasyprint.CSS(string="""
-                    .invoice-line, .intro, table.items { margin-top: 2mm !important; }
+                    .invoice-line, .intro { margin-top: 2mm !important; }
+                    table.items { margin-top: 1.5mm !important; }
                 """)
                 stylesheets.append(gap_style)
                 regular_stylesheets.append(gap_style)

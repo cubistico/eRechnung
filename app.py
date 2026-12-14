@@ -736,18 +736,25 @@ def _select_issuer():
         except (OSError, ValueError) as exc:
             raise ArchiveError("archive_io", str(exc)) from exc
     retired = _issuer_deleted(g.issuer_seller_file)
+    # Only current-invoice designer previews use the active form context.
+    # Samples use today's issuer details and their own invoice data.
+    # Keep designer URLs context-free so switching issuers cannot carry a grant
+    # in the query string; the form supplies it when it is actually needed.
+    invoice_context = request.endpoint in CORRECTION_ENDPOINTS or (
+        request.endpoint == "design_preview" and request.form.get("design_sample") not in {"short", "long"}
+    )
     source = request.form.get("correction_source", request.args.get("correction_source", ""))
     if (retired and request.endpoint not in archive_endpoints
-            or source and request.endpoint in CORRECTION_ENDPOINTS):
+            or source and invoice_context):
         kind = request.form.get("doc_type", request.args.get("doc_type"))
         original = correction_original(source) if source else None
-        if request.endpoint not in CORRECTION_ENDPOINTS or kind not in {"381", "384"} or original is None:
+        if not invoice_context or kind not in {"381", "384"} or original is None:
             abort(410)
         g.correction_source = source
         g.correction_kind = kind
         g.correction_original = original
     ticket = request.form.get("revision_ticket", request.args.get("revision_ticket", ""))
-    if ticket and request.endpoint in CORRECTION_ENDPOINTS:
+    if ticket and invoice_context:
         try:
             grant = URLSafeTimedSerializer(cast(str, app.secret_key), salt="invoice-revision").loads(ticket, max_age=4 * 60 * 60)
             if (retired or source or grant["issuer"] != issuer or grant["scope"] != issuer_scope()

@@ -1,9 +1,16 @@
 const {test} = require('node:test');
 const assert = require('node:assert/strict');
-const {saveAction, createHistory} = require('../static/invoice_designer.js');
+const {saveAction, createHistory, editableSettings} = require('../static/invoice_designer.js');
 const settings = {font:'sans', accent:'#333333', header:'right'};
 const standard = {id:'standard', name:'Standard', settings};
 const saved = {id:'abc', name:'Editorial', settings};
+test('editing a legacy design fixes the customer position without mutating its saved snapshot', () => {
+  const legacy = {...settings, recipient_position:'center'};
+  const edited = editableSettings(legacy);
+  assert.equal(edited.recipient_position, 'left');
+  assert.equal(legacy.recipient_position, 'center');
+  assert.equal(saveAction({...saved, settings:legacy}, edited, saved.name, false), 'update');
+});
 test('using an unchanged template only assigns it, without rewriting shared settings', () => {
   assert.equal(saveAction(saved, {...settings}, 'Editorial', false), 'assign');
   assert.equal(saveAction(standard, {...settings}, 'My design', false), 'assign');

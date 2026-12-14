@@ -2,6 +2,8 @@
 (function () {
   'use strict';
   const equal = (a, b) => JSON.stringify(Object.keys(a).sort().map(k => [k, a[k]])) === JSON.stringify(Object.keys(b).sort().map(k => [k, b[k]]));
+  // Keep archived settings readable; newly edited designs use a fixed left address.
+  const editableSettings = settings => ({ ...settings, recipient_position: 'left' });
   function saveAction(template, settings, name, copy) {
     if (copy) return 'create';
     const bundled = template.bundled || template.id === 'standard';
@@ -40,7 +42,7 @@
       }
     };
   }
-  if (typeof module !== 'undefined' && module.exports) module.exports = { equal, saveAction, createHistory };
+  if (typeof module !== 'undefined' && module.exports) module.exports = { equal, saveAction, createHistory, editableSettings };
   if (typeof document === 'undefined' || !window.INVOICE_DESIGNER) return;
   const config = window.INVOICE_DESIGNER, text = key => config.text['design_' + key];
   const $ = id => document.getElementById('design-' + id);
@@ -57,7 +59,6 @@
   let retainedView = null, preservePreview = false;
   let scaleGeneration = 0, zoomAnimation;
   let previewAbort, loadAbort, previewTimer, generation = 0, displayedGeneration = 0, pdfUrl = null;
-  const clone = value => JSON.parse(JSON.stringify(value));
   const current = () => state.templates.find(t => t.id === selected);
   const snapshot = () => JSON.stringify([selected, draft, $('name').value, $('copy').checked]);
   const dirty = () => !!state && snapshot() !== baseline;
@@ -116,8 +117,8 @@
     $('sender-alignment').hidden = !senderBlock;
     $('logo-alignment').hidden = draft.header === 'split';
     dialog.querySelectorAll('[data-property="logo_align"]').forEach(button => { button.disabled = draft.header === 'split'; });
-    $('recipient-position').hidden = draft.header === 'right';
-    dialog.querySelectorAll('[data-property="recipient_position"]').forEach(button => { button.disabled = draft.header === 'right'; });
+    $('logo-vertical-alignment').hidden = draft.header !== 'split';
+    dialog.querySelectorAll('[data-property="logo_vertical_align"]').forEach(button => { button.disabled = draft.header !== 'split'; });
     $('compact-alignment').hidden = draft.header !== 'line';
     dialog.querySelectorAll('[data-property="compact_align"]').forEach(button => { button.disabled = draft.header !== 'line'; });
     $('details-alignment').hidden = draft.details === 'left';
@@ -192,7 +193,7 @@
   }
   function choose(identity) {
     selected = identity; const template = current();
-    draft = clone(template.settings);
+    draft = editableSettings(template.settings);
     history.reset(draft); $('history-status').textContent = '';
     $('name').value = identity === 'standard' ? text('new_name') : template.name;
     $('copy').checked = false; $('shared').checked = false;
@@ -692,7 +693,9 @@
       // the same saved details. Unsaved fields are preserved, never posted here.
       if (designIssuer === config.issuer) {
         const revision = document.querySelector('#settings-form [name="seller_revision"]');
-        if (revision?.value === before) revision.value = result.issuer.revision;
+        // Revisions export the archived seller, including its original logo.
+        // A change to today's issuer must not replace that snapshot's revision.
+        if (!window.REVISION_TICKET && revision?.value === before) revision.value = result.issuer.revision;
         if (typeof window.updatePreview === 'function') window.updatePreview(true);
       }
       $('logo-preview').value = 'issuer'; $('logo-notice').hidden = true;

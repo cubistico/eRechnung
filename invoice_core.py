@@ -11,7 +11,7 @@ from jinja2 import Environment, FileSystemLoader, select_autoescape
 
 from countries import COUNTRIES
 from i18n import t as translate
-from invoice_design import compact_header_layout, render_style, text_width
+from invoice_design import compact_header_layout, logo_dimensions, render_style, text_width
 from zugferd import TAX_TREATMENTS, _dec, compute_totals, fmt_money, loc, payment_amounts
 
 
@@ -274,6 +274,7 @@ def render_invoice_preview(seller, buyer, inv, items, mode=""):
     html = _templates.get_template("invoice_pdf.html").render(
         ti=ti,
         design=design,
+        logo_dimensions=logo_dimensions(seller.get("logo") or "", design),
         compact_facts=compact_facts,
         compact_header=compact_header,
         wide_amounts=wide_amounts,

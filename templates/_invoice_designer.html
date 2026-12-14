@@ -186,13 +186,14 @@
           <h5>{{ t.design_recipient_align }}</h5>
           {{ variants('recipient_align', [('top', 'top'), ('middle', 'middle'), ('bottom', 'bottom')]) }}
           {% endcall %}
-          {% call group(t.design_recipient_position, 'design-recipient-position') %}
-          {{ variants('recipient_position', [('left', 'align_left'), ('center', 'align_center'), ('right', 'align_right')]) }}
-          {% endcall %}
           {% call group(t.design_logo) %}
           <div id="design-logo-alignment">
           <h5>{{ t.design_logo_align }}</h5>
           {{ variants('logo_align', [('left', 'align_left'), ('center', 'align_center'), ('right', 'align_right')]) }}
+          </div>
+          <div id="design-logo-vertical-alignment" hidden>
+          <h5>{{ t.design_logo_vertical_align }}</h5>
+          {{ variants('logo_vertical_align', [('top', 'top'), ('middle', 'middle'), ('bottom', 'bottom')]) }}
           </div>
           <h5>{{ t.design_logo_size }}</h5>
           {{ variants('logo_size', [('small', 'small'), ('standard', 'standard_size'), ('large', 'large')]) }}

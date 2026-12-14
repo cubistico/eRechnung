@@ -52,6 +52,9 @@ body { font-family: "{{ design.family }}"; margin: 0; }
 .brand-mark[data-align="right"] img { margin-left: auto; margin-right: 0; }
 [data-design-logo-size="small"] .brand-mark img { max-width: 30mm; max-height: 12mm; }
 [data-design-logo-size="large"] .brand-mark img { max-width: 65mm; max-height: 26mm; }
+{% if logo_dimensions %}
+.brand-mark img { width: {{ logo_dimensions[0] }}mm; height: {{ logo_dimensions[1] }}mm; }
+{% endif %}
 /* A logo placed over the right sender block shares its value column, not
    the contact-label column. Include the same 2px table-cell spacing. */
 [data-design-header="right"] .brand-mark[data-align="right"] { width: 83mm; box-sizing: border-box; margin-left: auto; padding-left: {{ 22 + 4 * 25.4 / 96 }}mm; padding-right: 2px; }
@@ -126,6 +129,9 @@ table.items { margin-top: {{ space(5) }}; }
 {% endif %}
 [data-design-header="split"] .head { flex-wrap: wrap; column-gap: 8mm; row-gap: 0; }
 [data-design-header="split"] .brand-mark { order: 0; flex: 1 1 0; min-width: 0; margin: 0; }
+{% if design.header == 'split' %}
+.brand-mark { align-self: {{ {'top': 'flex-start', 'middle': 'center', 'bottom': 'flex-end'}[design.logo_vertical_align] }}; }
+{% endif %}
 [data-design-header="split"] .brand-mark img { margin-left: 0; margin-right: auto; }
 [data-design-header="split"] .sender { order: 1; flex: 0 0 83mm; margin-left: auto; }
 [data-design-header="split"] .sender .addr-label { display: none; }
