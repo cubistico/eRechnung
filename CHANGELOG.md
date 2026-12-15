@@ -1,5 +1,16 @@
 # Änderungen
 
+## 1.4.1
+
+- Bei gleichlautenden Kontonummern verwendet der Export die ausgewählte Bank. Ist die Bankverbindung einer älteren Rechnung nicht mehr vorhanden oder mehrdeutig, fragt die App nach dem Konto.
+- Wenn sich die Originalrechnung während einer Korrektur oder eines Stornos ändert, bleibt der Entwurf erhalten. Vor dem Export muss der aktualisierte Bezug bestätigt werden. Stornos enthalten standardmäßig keine Zahlungsaufforderung und kein Fälligkeitsdatum mehr.
+- Beim Wechsel von Land, Kunde oder Steuerbehandlung aktualisieren sich Beträge und USt-ID-Prüfung. Das Formular und der Export runden auch bei vielen Nachkommastellen einheitlich. Unvollständige Positionen werden vor dem Export gemeldet.
+- Ein Ausstellerwechsel erfordert bei offenen Änderungen eine Bestätigung. Auch lange Rechnungen lassen sich in der Vorschau prüfen. Ältere Antworten können die aktuelle Vorschau nicht mehr überschreiben.
+- Der CSV-Export zählt erkannte Synchronisationskopien nur einmal. Fehlende Buchungsdaten und doppelte Rechnungsnummern desselben Ausstellers stoppen den Export mit einem Hinweis auf den betroffenen Beleg. Beim Zeitraumexport erfolgt die Prüfung vor dem Datumsfilter, bei einer manuellen Auswahl nur für die gewählten Belege.
+- Das Archiv weist auf geänderte Prüfregeln hin, wenn ein gespeichertes XML-Prüfergebnis aus einer älteren Version stammt. Die Rechnungsdateien bleiben unverändert.
+- Bei einer fehlgeschlagenen Löschung stellt die App die zusammengehörigen Dateien wieder her. Beschädigte Archivdaten blockieren die übrigen Belege nicht. Unlesbare Stammdaten bleiben erhalten. Abweichende Kundenlisten werden vor einem Ordnerwechsel gemeldet.
+- Das Archiv berechnet Beträge nur für die angezeigte Seite. Die App gleicht große Kundenlisten schneller ab und speichert das Ergebnis der Prüfung auf Bibliotheksupdates kurzzeitig zwischen.
+
 ## 1.4.0
 
 - Korrekturen lassen sich im Archiv oder über die Originalrechnung im Editor starten. Kunde, Positionen, Rabatte, Anzahlung, Bestellnummer, Leistungszeitraum und ursprüngliche Fälligkeit werden übernommen; die Korrektur erhält eine neue Nummer und einen festen Originalbezug.

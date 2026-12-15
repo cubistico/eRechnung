@@ -9,7 +9,7 @@ from typing import Any
 
 ANNOUNCEMENT: dict[str, Any] | None = {
     "id": "invoice-corrections-and-order-reference",
-    "auto_open": True,
+    "auto_open": False,
     "items": [
         {
             "icon": "archive",
