@@ -6,7 +6,6 @@ Wird als Einstiegspunkt für den gebündelten macOS- und Windows-App-Build (PyIn
 verwendet. Der klassische Start über run.sh / start.command bleibt unberührt.
 """
 import os
-import socket
 import sys
 import threading
 
@@ -80,15 +79,6 @@ def _check_preview(resp, language, profile) -> bool:
                 and sch.get("xrechnung") == (profile == "xrechnung"))
 
 
-def _free_port() -> int:
-    """Einen freien lokalen Port auswählen (vermeidet Konflikte mit 5000/5055)."""
-    s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-    s.bind(("127.0.0.1", 0))
-    port = s.getsockname()[1]
-    s.close()
-    return port
-
-
 def main() -> None:
     if "--selftest" in sys.argv:
         sys.exit(_selftest())
@@ -99,8 +89,8 @@ def main() -> None:
     # nicht, daher zeigen die Templates stattdessen „Im Finder zeigen".
     app.config["DESKTOP"] = True
 
-    port = _free_port()
-    server = make_server("127.0.0.1", port, app, threaded=True)
+    server = make_server("127.0.0.1", 0, app, threaded=True)
+    port = server.server_port
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
 

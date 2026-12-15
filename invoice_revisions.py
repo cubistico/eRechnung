@@ -19,6 +19,7 @@ from invoice_archive import (
     _read,
     _sync_dir,
     _write,
+    archive_bundle_names,
     archived_number_files,
     canonical,
     data_lock,
@@ -46,11 +47,6 @@ def _history(output: Path, source: str, version: str) -> Path:
     if any(p.is_symlink() for p in (output, path.parent.parent, path.parent, path)):
         _fail()
     return path
-
-
-def _names(stem: str) -> set[str]:
-    return {stem + suffix for suffix in (".pdf", ".json", ".xml", ".csv")} | {
-        "." + stem + suffix + ".validation" for suffix in (".pdf", ".xml")}
 
 
 def _verify_files(directory: Path, hashes: dict) -> None:
@@ -85,7 +81,7 @@ def snapshot(output: Path, source: str, issuer: str) -> tuple[dict, dict]:
     if archived_number_files(output, strict=True).get(inv["number"]) != [stem + ".json"]:
         _fail()
     captured = {}
-    for name in _names(stem):
+    for name in archive_bundle_names(stem):
         path = output / name
         if path.is_symlink() or (path.exists() and not path.is_file()):
             _fail()
@@ -106,7 +102,7 @@ def source_for_grant(output: Path, grant: dict) -> dict:
     _verify_files(directory, grant["sha256"])
     # New sibling files arriving while editing also invalidate the approval.
     if directory == output:
-        actual = {n for n in _names(stem) if not n.endswith(".validation")
+        actual = {n for n in archive_bundle_names(stem) if not n.endswith(".validation")
                   and ((output / n).exists() or (output / n).is_symlink())}
         if actual != set(grant["sha256"]):
             _fail()
@@ -120,7 +116,7 @@ def recover_revision(output: Path, manifest: dict) -> None:
     history = _history(output, source, version)
     old, new = manifest.get("previous"), manifest.get("sha256")
     if (not isinstance(old, dict) or not isinstance(new, dict)
-            or not set(old) <= _names(stem) or not {stem + ".json", source} <= set(old)
+            or not set(old) <= archive_bundle_names(stem) or not {stem + ".json", source} <= set(old)
             or set(new) not in ({stem + ".json", stem + ".pdf"},
                                 {stem + ".json", stem + ".pdf", stem + ".xml"})):
         _fail()

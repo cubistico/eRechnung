@@ -7,6 +7,10 @@ on:
         description: "Release-Tag des vorhandenen Entwurfs (z. B. v1.1.2)"
         required: true
         type: string
+      windows_run_id:
+        description: "Lauf-ID von Windows Beta (leer für reine macOS-Prüfung, ab 1.4.0 zum Veröffentlichen erforderlich)"
+        required: false
+        type: string
       publish:
         description: "Nach erfolgreicher Prüfung veröffentlichen"
         default: false
@@ -24,6 +28,7 @@ jobs:
     runs-on: macos-15
     timeout-minutes: 15
     permissions:
+      actions: read
       # GitHub exposes draft releases only to tokens with push access.
       contents: write
     outputs:
@@ -37,24 +42,29 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
-      - name: Verify release tag, source version and changelog
+      - name: Verify release source and selected Windows Beta run
         id: source
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ inputs.tag }}
+          WINDOWS_RUN_ID: ${{ inputs.windows_run_id }}
+          PUBLISH: ${{ inputs.publish }}
         run: |
           python - <<'PY'
           import ast, json, os, re, subprocess
+          from scripts.check_windows_release import verify_windows
           tag = os.environ['RELEASE_TAG']
           if not re.fullmatch(r'v\d+\.\d+\.\d+', tag):
               raise SystemExit('Expected release tag vX.Y.Z')
           release = json.loads(subprocess.check_output([
-              'gh', 'release', 'view', tag, '--json', 'tagName,targetCommitish']))
+              'gh', 'release', 'view', tag, '--json', 'tagName,targetCommitish,assets']))
           if release['tagName'] != tag:
               raise SystemExit('Release tag mismatch')
           tagged = subprocess.run(['git', 'rev-parse', '--verify', f'refs/tags/{tag}'],
                                   capture_output=True, text=True)
           ref = tagged.stdout.strip() if tagged.returncode == 0 else release['targetCommitish']
+          ref = subprocess.check_output(['git', 'rev-parse', '--verify', '--end-of-options',
+                                         ref + '^{commit}'], text=True).strip()
           source = subprocess.check_output(['git', 'show', f'{ref}:version.py'], text=True)
           version = next(ast.literal_eval(node.value) for node in ast.parse(source).body
                          if isinstance(node, ast.Assign)
@@ -67,8 +77,12 @@ jobs:
           # Older releases shipped only a ZIP. New sources require both downloads.
           has_dmg = subprocess.run(['git', 'cat-file', '-e', f'{ref}:scripts/build_dmg.py'],
                                    capture_output=True).returncode == 0
+          windows = verify_windows(version, ref, os.environ['WINDOWS_RUN_ID'],
+                                   os.environ['PUBLISH'] == 'true', release['assets'])
+          print('Verified Windows Beta run and all three Windows files.' if windows else 'macOS-only verification.')
           with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
               print(f'dmg={str(has_dmg).lower()}', file=output)
+              print('windows=' + json.dumps(windows), file=output)
           PY
       - name: Download and verify the actual release files
         id: archive
@@ -76,6 +90,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ inputs.tag }}
           HAS_DMG: ${{ steps.source.outputs.dmg }}
+          WINDOWS_DIGESTS: ${{ steps.source.outputs.windows }}
         run: |
           gh release download "$RELEASE_TAG" --pattern eRechnung.app.zip --dir release-download
           EXTRA_ARGS=()
@@ -88,8 +103,12 @@ jobs:
           python - <<'PY'
           import hashlib, json, os
           from pathlib import Path
-          digests = {}
-          for path in Path('release-download').iterdir():
+          digests = json.loads(os.environ['WINDOWS_DIGESTS'])
+          downloads = ['eRechnung.app.zip']
+          if os.environ['HAS_DMG'] == 'true':
+              downloads.append('eRechnung.dmg')
+          for name in downloads:
+              path = Path('release-download') / name
               with path.open('rb') as asset:
                   digests[path.name] = 'sha256:' + hashlib.file_digest(asset, 'sha256').hexdigest()
           with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
@@ -103,13 +122,14 @@ jobs:
     permissions:
       contents: write
     steps:
-      - name: Ensure both checked downloads are unchanged and publish
+      - name: Ensure all checked downloads are unchanged and publish
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           RELEASE_TAG: ${{ inputs.tag }}
           EXPECTED_DIGESTS: ${{ needs.verify.outputs.digests }}
           HAS_DMG: ${{ needs.verify.outputs.dmg }}
+          WINDOWS_RUN_ID: ${{ inputs.windows_run_id }}
         run: |
           python - <<'PY'
           import json, os, subprocess
@@ -118,6 +138,15 @@ jobs:
           expected = json.loads(os.environ['EXPECTED_DIGESTS'])
           required = {'eRechnung.app.zip'}
           if os.environ['HAS_DMG'] == 'true':
+              required.add('eRechnung.dmg')
+          version = tag.removeprefix('v')
+          shared = tuple(map(int, version.split('.'))) >= (1, 4, 0)
+          if shared and not os.environ.get('WINDOWS_RUN_ID'):
+              raise SystemExit('Missing Windows Beta run ID')
+          if shared or os.environ.get('WINDOWS_RUN_ID'):
+              installer = f'eRechnung-{version}-windows-x64-beta.1-setup.exe'
+              required.update({installer, installer + '.sha256', 'README-Beta.txt'})
+          if shared:
               required.add('eRechnung.dmg')
           if set(expected) != required:
               raise SystemExit('Missing verification result for a release download')

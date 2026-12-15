@@ -144,6 +144,7 @@
         <td class="arch-buyer">
           <div class="arch-line">
             <span class="arch-name">{{ a.buyer or "" }}</span>
+            {% if a.data_error %}<span class="hint">{{ t.archive_data_error }}</span>{% endif %}
             {% if a.amount is not none %}<span class="arch-amt">{{ a.currency }} {{ a.amount|money(lang) }}</span>{% endif %}
           </div>
         </td>

@@ -1,4 +1,5 @@
 <!doctype html>
+{% set cancelled = inv.doc_type == '381' %}
 <html lang="{{ inv.language }}" class="{{ body_class }}">
 <head>
 <meta charset="utf-8">
@@ -145,7 +146,7 @@
   </div>
 
   <div class="intro">
-    <p>{% if inv.note %}{{ inv.note }}{% else %}{{ ti.letter_intro }}{% endif %}</p>
+    <p>{{ inv.note or (ti.cancellation_intro if cancelled else ti.letter_intro) }}</p>
   </div>
 
   <table class="items">
@@ -160,7 +161,7 @@
     <tbody>
       {% for it in items %}
       <tr>
-        <td>{{ it.description }}{% if it.item_start and it.item_end %}<div class="line-period">{{ ti.pdf_service_period }}: {{ it.item_start|datefmt }} – {{ it.item_end|datefmt }}</div>{% endif %}{% if it.line_disc and it.line_disc > 0 %}<div class="line-period">{{ it.item_discount_reason or ti.pdf_discount }}{% if it.disc_type == 'pct' %} {{ '%g'|format(it.disc_val) }}&nbsp;%{% endif %}: − {{ inv.currency }} {{ it.line_disc|money(inv.language) }}</div>{% endif %}</td>
+        <td>{{ it.description }}{% if it.item_start and it.item_end %}<div class="line-period">{{ ti.pdf_service_period }}: {{ it.item_start|datefmt }} – {{ it.item_end|datefmt }}</div>{% endif %}{% if it.line_disc and it.line_disc > 0 %}<div class="line-period">{{ it.item_discount_reason or ti.pdf_discount }}{% if it.disc_type == 'pct' %} {{ it.disc_val|qtyfmt(inv.language) }}&nbsp;%{% endif %}: − {{ inv.currency }} {{ it.line_disc|money(inv.language) }}</div>{% endif %}</td>
         <td class="r">{{ it.qty|qtyfmt(inv.language) }} {{ (unit_labels_pl if it.qty > 1 else unit_labels).get(it.unit, '') }}</td>
         <td class="r">{{ inv.currency }} {{ it.unit_price|price(inv.language) }}</td>
         <td class="r">{{ inv.currency }} {{ it.net|money(inv.language) }}</td>
@@ -188,9 +189,9 @@
     {% if prepaid and prepaid > 0 %}
     <div><span>{{ ti.pdf_gross_total }}</span><span class="amt">{{ inv.currency }} {{ grand_total|money(inv.language) }}</span></div>
     <div><span>{{ ti.pdf_prepaid }}{% if inv.prepaid_ref %} ({{ inv.prepaid_ref }}){% endif %}</span><span class="amt">− {{ inv.currency }} {{ prepaid|money(inv.language) }}</span></div>
-    <div class="grand"><span>{{ ti.pdf_due_amount }}</span><span class="amt">{{ inv.currency }} {{ due_amount|money(inv.language) }}</span></div>
+    <div class="grand"><span>{{ ti.pdf_cancellation_balance if cancelled else ti.pdf_due_amount }}</span><span class="amt">{{ inv.currency }} {{ due_amount|money(inv.language) }}</span></div>
     {% else %}
-    <div class="grand"><span>{{ ti.pdf_amount_due }}</span><span class="amt">{{ inv.currency }} {{ grand_total|money(inv.language) }}</span></div>
+    <div class="grand"><span>{{ ti.pdf_cancellation_amount if cancelled else ti.pdf_amount_due }}</span><span class="amt">{{ inv.currency }} {{ grand_total|money(inv.language) }}</span></div>
     {% endif %}
   </div>
 
@@ -210,7 +211,7 @@
   {% if (akind == 'intl' and acct.account_number) or (akind != 'intl' and acct.iban) %}
   <div class="pay">
     <table>
-      <tr><td class="k">{{ ti.pdf_payable_to }}</td><td class="v">{{ acct.account_name or seller.name }}</td></tr>
+      <tr><td class="k">{{ ti.account_holder if cancelled else ti.pdf_payable_to }}</td><td class="v">{{ acct.account_name or seller.name }}</td></tr>
       {% if acct.bank_name %}<tr><td class="k">{{ ti.bank_name.split(' ')[0] }}</td><td class="v">{{ acct.bank_name }}</td></tr>{% endif %}
       {% if akind == 'intl' %}
         <tr><td class="k">{{ ti.pdf_account_number }}</td><td class="v">{{ acct.account_number }}</td></tr>

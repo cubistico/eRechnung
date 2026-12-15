@@ -100,8 +100,8 @@ The manually triggered **Release verification** GitHub workflow checks already
 uploaded release files, including drafts: tag, source version, changelog, app
 version, signature, notarization and self-test. Enter the tag under
 **Actions → Release verification → Run workflow**. The optional publish-after-checks
-setting publishes the draft only after every check passes. Both download checksums
-are compared again before publishing. New releases must include `eRechnung.dmg`
+setting publishes the draft only after every check passes. All verified download
+checksums are compared again before publishing. New releases must include `eRechnung.dmg`
 and `eRechnung.app.zip`. Older source versions without a DMG build can still be
 verified with only their ZIP. Release notes put the DMG download before the ZIP
 alternative. Without the publish option, the workflow only verifies.
@@ -135,8 +135,11 @@ Before publishing, also:
    release draft. For 1.4.0 the installer is named
    `eRechnung-1.4.0-windows-x64-beta.1-setup.exe`. Download labels and release notes
    must explicitly say **Windows Beta**.
+4. In **Release verification**, enter the numeric ID from the run URL
+   `…/actions/runs/<ID>` in `windows_run_id`. The workflow checks the commit,
+   build and all five installation tests. It verifies the SHA-256 hashes of the
+   artifact and installer and compares all three Windows files with the draft.
 
-**Release verification** automatically checks the macOS files. Windows run results
-and the uploaded Windows files' match with the tested artifact must also be verified
-before enabling the publish option. The old Windows publishing workflow pinned to
-1.3.2 is not used for this release.
+Leave the run ID blank for a macOS-only check. From 1.4.0, publishing requires
+the run ID and explicit selection of the publish-after-checks option. The SHA-256
+hashes of all five downloads must still match immediately before publication.
