@@ -49,13 +49,13 @@ Der Build benötigt dafür keine Finder- oder AppleScript-Automation.
 ### Hinweise auf neue Funktionen
 
 `whats_new.py` enthält die kuratierten Highlights für „Neu in eRechnung“ (Deutsch
-und Englisch). Bei neuen Hinweisen die `id` und die kurzen Texte gemeinsam
-aktualisieren. Die angezeigte Version stammt automatisch aus `version.py`. **Nur bei ausgewählten größeren Feature-Releases**
-`auto_open: True` setzen. Bei kleineren Neuerungen und Fehlerkorrekturen bleibt es
-`False`; ohne dieses Feld öffnet sich der Dialog ebenfalls nur manuell. Eine neue
-ID oder Versionsnummer allein löst keine automatische Anzeige aus. Die Hinweise
-zum Rechnungsdesigner in 1.5.0 erscheinen einmalig automatisch. `ANNOUNCEMENT = None` deaktiviert
-den Dialog und den Menüeintrag vollständig.
+und Englisch). Die angezeigte Version stammt aus `version.py`. Bei neuen Hinweisen
+die `id` und die Texte gemeinsam aktualisieren. Bei reinen Fehlerkorrekturen
+die bisherige ID beibehalten und `auto_open` auf `False` setzen. Die Hinweise
+bleiben dann nur über die Einstellungen erreichbar. Das gilt auch, wenn das
+Feld fehlt. Nur für ausgewählte größere Neuerungen `auto_open: True` setzen.
+Die Hinweise zum Rechnungsdesigner in 1.5.0 erscheinen einmalig automatisch.
+`ANNOUNCEMENT = None` deaktiviert den Dialog und den Menüeintrag vollständig.
 
 Die App speichert gelesene IDs in ihrer lokalen `config.json`, unabhängig vom
 Browser-Speicher und vom gewählten Rechnungsordner. Die erste Ordnerauswahl hat
@@ -111,7 +111,7 @@ Release-Notizen zuvor aktualisieren):
 
 ```bash
 TAG="v$(.venv/bin/python -c 'from version import __version__; print(__version__)')"
-gh release create "$TAG" --verify-tag --draft --notes-file release-notes.md \
+gh release create "$TAG" --verify-tag --draft --notes-file "release-notes/$TAG.md" \
   'dist/eRechnung.dmg#macOS – DMG (empfohlen)' \
   'dist/eRechnung.app.zip#macOS – ZIP (Alternative)'
 ```
