@@ -49,13 +49,12 @@ Der Build benötigt dafür keine Finder- oder AppleScript-Automation.
 ### Hinweise auf neue Funktionen
 
 `whats_new.py` enthält die kuratierten Highlights für „Neu in eRechnung“ (Deutsch
-und Englisch). Bei neuen Hinweisen die `id`, die zugehörige `version` und die kurzen
-Texte gemeinsam aktualisieren. **Nur bei ausgewählten größeren Feature-Releases**
-`auto_open: True` setzen. Bei kleineren Neuerungen und Fehlerkorrekturen bleibt es
-`False`; ohne dieses Feld öffnet sich der Dialog ebenfalls nur manuell. Eine neue
-ID oder Versionsnummer allein löst keine automatische Anzeige aus. Die Hinweise
-zum Archiv und CSV-Export in 1.3.0 erscheinen einmalig automatisch. `ANNOUNCEMENT = None` deaktiviert
-den Dialog und den Menüeintrag vollständig.
+und Englisch). Die angezeigte Version stammt aus `version.py`. Bei neuen Hinweisen
+die `id` und die Texte gemeinsam aktualisieren. Bei reinen Fehlerkorrekturen
+die bisherige ID beibehalten und `auto_open` auf `False` setzen. Die Hinweise
+bleiben dann nur über die Einstellungen erreichbar. Das gilt auch, wenn das
+Feld fehlt. Nur für ausgewählte größere Neuerungen `auto_open: True` setzen.
+`ANNOUNCEMENT = None` deaktiviert den Dialog und den Menüeintrag vollständig.
 
 Die App speichert gelesene IDs in ihrer lokalen `config.json`, unabhängig vom
 Browser-Speicher und vom gewählten Rechnungsordner. Die erste Ordnerauswahl hat
@@ -111,7 +110,7 @@ Release-Notizen zuvor aktualisieren):
 
 ```bash
 TAG="v$(.venv/bin/python -c 'from version import __version__; print(__version__)')"
-gh release create "$TAG" --verify-tag --draft --notes-file release-notes.md \
+gh release create "$TAG" --verify-tag --draft --notes-file "release-notes/$TAG.md" \
   'dist/eRechnung.dmg#macOS – DMG (empfohlen)' \
   'dist/eRechnung.app.zip#macOS – ZIP (Alternative)'
 ```
@@ -133,8 +132,8 @@ Vor der Veröffentlichung zusätzlich:
    Quell-Commit, App-Version und die SHA-256-Prüfsumme des Installers kontrollieren.
    Keinen älteren Installer umbenennen und keine Upgrade-Baseline oder UI-Testtools hochladen.
 3. Den getesteten Installer, seine `.exe.sha256` und `README-Beta.txt` dem gemeinsamen
-   Release-Entwurf hinzufügen. Für 1.4.0 heißt der Installer
-   `eRechnung-1.4.0-windows-x64-beta.1-setup.exe`. Die Download-Beschriftung und
+   Release-Entwurf hinzufügen. Für 1.4.1 heißt der Installer
+   `eRechnung-1.4.1-windows-x64-beta.1-setup.exe`. Die Download-Beschriftung und
    Release-Notizen müssen ausdrücklich **Windows Beta** nennen.
 4. Bei **Release verification** unter `windows_run_id` die numerische Lauf-ID aus
    der URL `…/actions/runs/<ID>` eintragen. Der Ablauf prüft den Commit, den Build

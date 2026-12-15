@@ -8,15 +8,15 @@ Es ist eine x64-App, kein nativer ARM64-Build. Windows 11 auf ARM wird zusätzli
 
 ## Download und Installation
 
-**[Windows-Beta 1.4.0 herunterladen (EXE)](https://github.com/timhoefer/eRechnung/releases/download/v1.4.0/eRechnung-1.4.0-windows-x64-beta.1-setup.exe)**
+**[Windows-Beta 1.4.1 herunterladen (EXE)](https://github.com/timhoefer/eRechnung/releases/download/v1.4.1/eRechnung-1.4.1-windows-x64-beta.1-setup.exe)**
 
-Der gemeinsame [Release 1.4.0](https://github.com/timhoefer/eRechnung/releases/tag/v1.4.0)
+Der gemeinsame [Release 1.4.1](https://github.com/timhoefer/eRechnung/releases/tag/v1.4.1)
 enthält neben den stabilen macOS-Downloads den **Windows-Beta-Installer**,
 seine SHA-256-Prüfsumme und die Beta-Hinweise.
 Für den Download ist keine GitHub-Anmeldung erforderlich. Der Funktionsstand entspricht
-der App-Version 1.4.0; der Windows-Installer ist weiterhin eine Beta.
+der App-Version 1.4.1. Der Windows-Installer ist weiterhin eine Beta.
 
-1. `eRechnung-1.4.0-windows-x64-beta.1-setup.exe` herunterladen und öffnen.
+1. `eRechnung-1.4.1-windows-x64-beta.1-setup.exe` herunterladen und öffnen.
 2. Setup installiert für das aktuelle Benutzerkonto; Administratorrechte sind nicht erforderlich.
 3. „eRechnung Beta“ über das Startmenü starten und einen Datenordner wählen.
 
@@ -85,17 +85,18 @@ Dateien. Kann der Umfang nicht zuverlässig bestimmt werden, läuft die volle Pr
 | Windows 11, ARM64 | GitHub-Runner `windows-11-arm`, App in x64-Emulation | Jeder Lauf |
 | Windows Server 2022 und 2025, x64 | GitHub-Runner | Jeder Lauf |
 
-**Vor einem Windows-Release:** Unter **Actions → Windows Beta → Run workflow** den
-gewünschten Quellstand wählen und **Run complete Windows 10/11 VM validation**
-aktiviert lassen (Standard). Erst nach Erfolg aller Prüfungen genau den getesteten
-Installer veröffentlichen. Pushes von Release-Tags (`v*`, einschließlich `v1.4.0`) lösen
-zusätzlich immer die vollständige Prüfung aus. Ein manueller Lauf ohne diese
-Option ist ein schneller Entwicklungstest und keine vollständige Release-Prüfung.
-Auch für einen gemeinsamen Release sind erfolgreiche Windows-10/11-Jobs Pflicht;
-übersprungene Jobs reichen dafür nicht aus. Die macOS-Prüfung **Release verification**
-ersetzt diese Windows-Prüfung nicht. Der ältere Veröffentlichungsablauf
-`publish-windows-1.3.2-beta.yml` ist auf die separate Beta 1.3.2 festgelegt und darf
-nicht für 1.4.0 verwendet werden.
+Vor einem Release unter **Actions → Windows Beta → Run workflow** den endgültigen
+Release-Commit wählen und **Run complete Windows 10/11 VM validation** aktiviert
+lassen. Auch Pushes von Release-Tags (`v*`) lösen die vollständige Prüfung aus.
+Für den Release müssen der Build und alle fünf Installationstests erfolgreich
+sein. Ein manueller Lauf ohne die beiden Client-VMs reicht dafür nicht aus.
+
+Den geprüften Installer, seine SHA-256-Datei und `README-Beta.txt` aus demselben
+Lauf zum gemeinsamen Release-Entwurf hinzufügen. Bei **Release verification**
+die Lauf-ID als `windows_run_id` angeben. Der Ablauf prüft den Quellstand und die
+Testergebnisse und vergleicht alle drei Windows-Dateien mit dem Entwurf.
+Der ältere Ablauf `publish-windows-1.3.2-beta.yml` gilt ausschließlich für die
+separate Beta 1.3.2.
 
 Der gemeinsame Abschluss **Windows checks** prüft alle für den jeweiligen Lauf
 verlangten Ergebnisse. Fehlgeschlagene, abgebrochene oder unerwartet übersprungene

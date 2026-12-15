@@ -54,12 +54,12 @@ The build does not require Finder or AppleScript automation.
 ### New-feature announcements
 
 `whats_new.py` contains the curated “What's new in eRechnung” highlights in German
-and English. Update the `id`, associated `version` and short descriptions together.
-Set `auto_open: True` **only for selected major feature releases**. For smaller
-features and fixes, keep it `False`; omitting the field also makes the dialog
-manual-only. A new ID or version alone does not open it automatically. The archive
-and CSV highlights in 1.3.0 appear automatically once. `ANNOUNCEMENT = None`
-disables both the dialog and menu entry entirely.
+and English. The app displays the version from `version.py`. Update the `id` and
+the text together when adding new highlights. For bug-fix releases, keep the
+existing ID and set `auto_open` to `False`. The highlights then remain available
+only from Settings. Omitting the field has the same effect. Set `auto_open: True`
+only for selected major features. Setting `ANNOUNCEMENT = None` disables the
+dialog and menu entry entirely.
 
 Read announcement IDs are stored in the app's local `config.json`, independently
 of browser storage and the selected invoice folder. Initial folder selection takes
@@ -111,7 +111,7 @@ To prepare a draft release, upload both files after updating the version and rel
 
 ```bash
 TAG="v$(.venv/bin/python -c 'from version import __version__; print(__version__)')"
-gh release create "$TAG" --verify-tag --draft --notes-file release-notes.md \
+gh release create "$TAG" --verify-tag --draft --notes-file "release-notes/$TAG.md" \
   'dist/eRechnung.dmg#macOS – DMG (recommended)' \
   'dist/eRechnung.app.zip#macOS – ZIP (alternative)'
 ```
@@ -132,8 +132,8 @@ Before publishing, also:
    app version and installer SHA-256 checksum. Do not rename an older installer or
    upload the upgrade baseline or UI test tools.
 3. Add the tested installer, its `.exe.sha256` and `README-Beta.txt` to the shared
-   release draft. For 1.4.0 the installer is named
-   `eRechnung-1.4.0-windows-x64-beta.1-setup.exe`. Download labels and release notes
+   release draft. For 1.4.1 the installer is named
+   `eRechnung-1.4.1-windows-x64-beta.1-setup.exe`. Download labels and release notes
    must explicitly say **Windows Beta**.
 4. In **Release verification**, enter the numeric ID from the run URL
    `…/actions/runs/<ID>` in `windows_run_id`. The workflow checks the commit,
