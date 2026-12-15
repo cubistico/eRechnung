@@ -1,6 +1,7 @@
 """Shared, side-effect-free invoice rendering without application state."""
 from __future__ import annotations
 
+import json
 import re
 from datetime import date, datetime
 from decimal import Decimal
@@ -60,15 +61,13 @@ def _norm_account(a: dict) -> dict:
 
 
 def _acct_id(a: dict) -> str:
-    """Stabiler Schlüssel eines Kontos: Kontonummer (International) bzw. IBAN (SEPA)."""
+    """Account number or IBAN used by legacy documents."""
     return a["account_number"] if a["kind"] == "intl" else a["iban"]
 
 
 def seller_accounts(seller: dict) -> list:
     """Alle Zahlungskonten: Hauptkonto (flache Felder) zuerst, danach die weiteren
-    aus seller['accounts']. Konten ohne Schlüssel (IBAN bzw. Kontonummer) werden
-    ausgelassen. Identifiziert wird ein Konto über diesen Schlüssel (stabil), nicht
-    über die Listenposition."""
+    aus seller['accounts']. Konten ohne IBAN bzw. Kontonummer werden ausgelassen."""
     out = []
     primary = _norm_account({
         "kind": seller.get("bank_kind"),
@@ -91,25 +90,43 @@ def _norm_iban(s) -> str:
     return "".join(str(s or "").split()).upper()
 
 
-def select_account(seller: dict, key) -> dict | None:
-    """Konto anhand seines Schlüssels (IBAN bzw. Kontonummer) wählen. Zuerst per
-    Schlüssel matchen – so übersteht die Auswahl Umsortieren/Entfernen. Alt-Sidecars
-    enthalten noch einen numerischen Index; der greift nur, wenn kein Schlüssel passt.
-    Fallback: erstes Konto; None, wenn keins hinterlegt ist."""
-    accts = seller_accounts(seller)
-    if not accts:
-        return None
-    k = str(key or "").strip()
-    if k:
-        kn = _norm_iban(k)  # tolerant gegen Leerzeichen/Kleinschreibung
-        for a in accts:
-            if _norm_iban(_acct_id(a)) == kn:
-                return a
-    if k.isdigit():  # Alt-Sidecar: numerischer Index (nur ohne Schlüssel-Treffer)
-        i = int(k)
-        if 0 <= i < len(accts):
-            return accts[i]
-    return accts[0]
+class BankSelectionError(ValueError):
+    """The selected payment account cannot be uniquely identified."""
+
+
+def account_key(account: dict) -> str:
+    """Versioned form key shared with collectAccounts. Independent of list order."""
+    intl = account["kind"] == "intl"
+    fields = [account["kind"], _norm_iban(_acct_id(account)),
+              _norm_iban(account["routing"]) if intl else "",
+              _norm_iban(account["swift" if intl else "bic"]),
+              (account["bank_name"] or "").strip(), (account["account_name"] or "").strip()]
+    return "bank:v1:" + json.dumps(fields, ensure_ascii=False, separators=(",", ":"))
+
+
+def select_account(seller: dict, key, *, strict=False) -> dict | None:
+    """Resolve a saved key, including unambiguous legacy numbers and indices."""
+    accounts = seller_accounts(seller)
+    k = str(key if key is not None else "").strip()
+    if not k:
+        return accounts[0] if accounts else None
+    if k.startswith("bank:v1:"):
+        for account in accounts:
+            if account_key(account) == k:
+                return account
+        raise BankSelectionError
+    # Historical invoices used the number alone. Never guess between banks.
+    legacy = _norm_iban(k)
+    matches = [a for a in accounts if _norm_iban(_acct_id(a)) == legacy]
+    if len(matches) > 1:
+        raise BankSelectionError
+    if matches:
+        return matches[0]
+    if k.isascii() and k.isdigit() and len(k) <= 9 and int(k) < len(accounts):
+        return accounts[int(k)]
+    if strict and not (k == "0" and not accounts):
+        raise BankSelectionError
+    return accounts[0] if accounts else None
 
 
 def payment_terms_text(days: int, lang: str) -> str:

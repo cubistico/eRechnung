@@ -1,0 +1,125 @@
+"""Payment identity, malformed data and bounded archive work with isolated files."""
+import json
+from unittest.mock import Mock
+
+import pytest
+from helpers import export_invoice
+from lxml import html
+from pypdf import PdfReader
+from test_browser_workflows import browser as browser
+from test_browser_workflows import fill_invoice, open_editor, submit_invoice
+from test_browser_workflows import live_page as live_page
+from test_issuer_profiles import FORM, SELLER
+from test_issuer_profiles import client as client
+from test_review_regressions import seed_archive
+
+import app as m
+from invoice_core import account_key, select_account, seller_accounts
+
+BANKS = dict(SELLER, iban="", bic="", bank_kind="intl", account_number="01234567",
+             routing="000000001", swift="AAAAUS01", bank_name="Alpha Bank",
+             accounts=[dict(kind="intl", account_number="01234567", routing="000000002",
+                            swift="BBBBUS02", bank_name="Béta Bank", account_name="Design Studio")])
+
+
+def test_ambiguous_legacy_key_requires_choice(client):
+    m.save_seller(BANKS)
+    first, second = seller_accounts(BANKS)
+    assert account_key(first) != account_key(second)
+    assert select_account(BANKS, account_key(second)) == second
+    for value in ("01234567", "0123 4567", "bank:v1:unresolved"):
+        fields = dict(FORM, bank_account=value)
+        assert client.post("/preview-html", data=fields).status_code == 422
+        result = export_invoice(client, data=fields)
+        assert result.status_code == 422
+        assert FORM["buyer_name"] in result.get_data(as_text=True)
+        assert not list(m.OUTPUT_DIR.glob("*.pdf"))
+
+
+def test_reordered_international_accounts_keep_their_keys():
+    reordered = {"accounts": list(reversed(seller_accounts(BANKS)))}
+    for account in seller_accounts(BANKS):
+        assert select_account(reordered, account_key(account)) == account
+
+
+def test_select_second_bank_in_form_and_export(live_page):
+    m.save_seller(BANKS)
+    page = open_editor(live_page)
+    fill_invoice(page)
+    page.locator("#bank-select-wrap .unitsel-btn").click()
+    page.locator(".combo-menu:visible .combo-opt").get_by_text("Béta Bank", exact=False).click()
+    assert page.locator("#bank-account-select").input_value() == account_key(seller_accounts(BANKS)[1])
+    assert submit_invoice(page) == 200
+    pdf = PdfReader(next(m.OUTPUT_DIR.glob("*.pdf")))
+    text = pdf.pages[0].extract_text()
+    assert "Béta Bank" in text and "000000002" in text
+    assert b"BBBBUS02" in pdf.attachments["factur-x.xml"][0]
+
+
+@pytest.mark.parametrize("filename", ["seller.json", "customers.json"])
+@pytest.mark.parametrize("bad_data", [b"{", b"42"])
+def test_master_read_error_preserves_original(client, filename, bad_data):
+    path = m.DATA_DIR / filename
+    path.write_bytes(bad_data)
+    response = client.get("/")
+    assert response.status_code == 409
+    assert filename in html.fromstring(response.data).text_content()
+    endpoint = "/customers/save" if filename == "customers.json" else "/settings/autosave"
+    result = client.post(endpoint, data=FORM, headers={"X-Requested-With": "fetch"})
+    assert result.status_code == 409 and not result.json["ok"]
+    assert path.read_bytes() == bad_data
+    path.write_text(json.dumps(SELLER if filename == "seller.json" else []), encoding="utf-8")
+    assert client.get("/").status_code == 200
+
+
+def test_defective_metadata_only_disables_affected_rows(client):
+    seed_archive(3)
+    for index in (0, 1):
+        path = m.OUTPUT_DIR / f"Rechnung_TEST-{index:04d}.json"
+        data = json.loads(path.read_bytes())
+        if index:
+            data["items"] = [{"unit_price": "10"}]
+        else:
+            data["invoice"]["issue_date"] = 20260203
+        path.write_text(json.dumps(data), encoding="utf-8")
+    assert client.get("/").status_code == 200
+    result = client.get("/settings/panel?year=all")
+    assert result.status_code == 200
+    page = html.fromstring(result.data)
+    assert len(page.xpath("//input[@data-archive-entry and @disabled]")) == 2
+    assert len(page.xpath("//input[@data-archive-entry and not(@disabled)]")) == 1
+
+
+def test_archive_limited_to_visible_totals(client, monkeypatch):
+    seed_archive(205)
+    calculate = Mock(wraps=m.compute_totals)
+    monkeypatch.setattr(m, "compute_totals", calculate)
+    assert client.get("/settings/panel?year=all&page=3").status_code == 200
+    assert calculate.call_count == 5
+
+
+def test_dep_info_is_cached_and_desktop_help_is_actionable(client, monkeypatch):
+    info = {"current": "1.0", "latest": "1.1", "update_available": True, "error": None}
+    fetch = Mock(return_value=info)
+    monkeypatch.setattr(m, "_deps_cache", None)
+    monkeypatch.setattr(m, "_fetch_drafthorse_version", fetch)
+    monkeypatch.setitem(m.app.config, "DESKTOP", True)
+    assert b"pip install" not in client.get("/settings/depinfo").data
+    monkeypatch.setitem(m.app.config, "DESKTOP", False)
+    assert b"pip install" in client.get("/settings/depinfo").data
+    assert fetch.call_count == 1
+    monkeypatch.setattr(m, "_deps_cache", (0, info))
+    client.get("/settings/depinfo")
+    assert fetch.call_count == 2
+
+
+def test_legacy_multipart_preview_accepts_long_invoices(client):
+    fields = dict(description="Design", quantity="1", unit="C62", unit_price="100",
+                  item_discount="", item_discount_type="pct", item_discount_reason="",
+                  item_start="", item_end="")
+    data = {**FORM, **{key: [value] * 110 for key, value in fields.items()}}
+    for encoding in ("application/x-www-form-urlencoded", "multipart/form-data"):
+        response = client.post("/preview-html", data=data, content_type=encoding)
+        assert response.status_code == 200
+        assert len(html.fromstring(response.data).xpath('//table[@class="items"]/tbody/tr')) == 110
+    assert client.post("/validate", data=data, content_type="multipart/form-data").status_code == 413

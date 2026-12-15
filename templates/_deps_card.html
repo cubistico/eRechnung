@@ -8,7 +8,7 @@
     <p class="hint">{{ t.dep_offline }}</p>
   {% elif depinfo.update_available %}
     <p style="margin:10px 0 0"><strong>{{ t.dep_update_available }}</strong></p>
-    <p class="hint">{{ t.dep_update_cmd }} <code>pip install -U drafthorse</code></p>
+    <p class="hint">{% if is_desktop %}{{ t.dep_desktop_update }}{% else %}{{ t.dep_update_cmd }} <code>pip install -U drafthorse</code>{% endif %}</p>
   {% elif depinfo.current %}
     <p class="hint">✓ {{ t.dep_uptodate }}</p>
   {% endif %}

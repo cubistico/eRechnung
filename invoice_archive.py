@@ -76,6 +76,38 @@ def digest(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
+def is_sync_conflict(path: Path) -> bool:
+    """Use the same sync-copy markers for warnings and archive selection."""
+    name = path.name.casefold()
+    if not any(marker in name for marker in (
+        "conflicted copy", "in konflikt stehende", "in-konflikt", "konfliktkopie",
+    )):
+        return False
+    # A user-assigned number can itself contain a marker. A normal app filename
+    # is only a copy if its sidecar actually belongs to another filename. Keep
+    # ambiguous records visible so the journal's completeness check can run.
+    if path.stem.startswith("Rechnung_") and path.stem == safe_name(path.stem):
+        try:
+            invoice = _read(path.with_suffix(".json")).get("invoice")
+        except (OSError, ArchiveError):
+            return False
+        number = invoice.get("number") if isinstance(invoice, dict) else None
+        return bool(isinstance(number, str) and number.strip()
+                    and path.stem != "Rechnung_" + safe_name(number.strip()))
+    return True
+
+
+def correction_revision(document: Path, original: dict, issuer: str, scope: str) -> str:
+    """Bind the form to the actual original, including legacy and XML-only records."""
+    files = {}
+    for path in {document, document.with_suffix(".pdf"), document.with_suffix(".xml")}:
+        if path.is_symlink() or (path.exists() and not path.is_file()):
+            raise ArchiveError("revision_conflict", "Invalid correction source.")
+        if path == document or path.is_file():
+            files[path.name] = digest(path.read_bytes())
+    return digest(canonical([scope, issuer, document.name, original, files]))
+
+
 def seller_details(seller: dict) -> dict:
     # Bookkeeping changes must not invalidate another prepared invoice/retry.
     return {key: value for key, value in seller.items() if key != "last_invoice_number"}
@@ -136,6 +168,8 @@ def _remember_number(seller_file: Path, number: str) -> None:
 def archived_number_files(output: Path, *, strict: bool = False) -> dict[str, list[str]]:
     numbers: dict[str, list[str]] = {}
     for path in output.glob("*.json"):
+        if is_sync_conflict(path):
+            continue
         try:
             invoice = _read(path).get("invoice")
             if not isinstance(invoice, dict):
@@ -176,7 +210,8 @@ def archive_documents(output: Path) -> list[Path]:
     for path in files:
         # A format change may leave an obsolete sibling until cleanup.
         # Hide the entire invoice, not just its newly staged filenames.
-        if (path.suffix.lower() in {".pdf", ".xml"} and not path.is_symlink() and path.is_file()
+        if (path.suffix.lower() in {".pdf", ".xml"} and not is_sync_conflict(path)
+                and not path.is_symlink() and path.is_file()
                 and path.stem not in pending_stems):
             documents.setdefault(path.stem, path)
     return list(documents.values())
@@ -199,6 +234,116 @@ def _matches(path: Path, checksum: str) -> bool:
     return not path.is_symlink() and path.is_file() and digest(path.read_bytes()) == checksum
 
 
+def archive_bundle_names(stem: str) -> set[str]:
+    return {stem + suffix for suffix in (".pdf", ".json", ".xml", ".csv")} | {
+        "." + stem + suffix + ".validation" for suffix in (".pdf", ".xml")}
+
+
+def _link_or_copy_checked(source: Path, target: Path, checksum: str) -> None:
+    """Make an exclusive, verified backup or restoration, also on non-linking volumes."""
+    try:
+        os.link(source, target)
+    except FileExistsError:
+        raise
+    except (OSError, NotImplementedError):
+        # A cloud folder or removable drive may not support hard links. Never
+        # replace a file arriving between preflight and restoration.
+        with source.open("rb") as src:
+            dst = target.open("xb")
+            try:
+                with dst:
+                    shutil.copyfileobj(src, dst)
+                    dst.flush()
+                    os.fsync(dst.fileno())
+            except OSError:
+                target.unlink(missing_ok=True)
+                raise
+    if not _matches(target, checksum):
+        raise ArchiveError("changed_archive", f"Archive copy conflict: {target.name}.")
+
+
+def _finish_deletion(output: Path) -> None:
+    # The rename, not cleanup, commits the complete deletion or rollback.
+    completed = output / ".archive-completed"
+    if completed.is_symlink():
+        raise ArchiveError("linked_archive", "Linked archive journal.")
+    if completed.exists():
+        shutil.rmtree(completed)
+    _sync_dir(output)
+    (output / ".archive-pending").rename(completed)
+    _sync_dir(output)
+    shutil.rmtree(completed, ignore_errors=True)
+
+
+def _rollback_deletion(output: Path, manifest: dict) -> None:
+    """Replay an interrupted rollback without overwriting externally changed files."""
+    backup = output / ".archive-pending" / "previous"
+    source, hashes = manifest.get("source"), manifest.get("sha256")
+    if (backup.is_symlink() or not isinstance(source, str) or Path(source).name != source
+            or Path(source).suffix not in {".pdf", ".xml"} or not isinstance(hashes, dict)
+            or source not in hashes or not set(hashes) <= archive_bundle_names(Path(source).stem)):
+        raise ArchiveError("invalid_archive", "Invalid pending archive deletion.")
+    for name, checksum in hashes.items():
+        target = output / name
+        if (not _matches(backup / name, checksum) or target.is_symlink()
+                or (target.exists() and not _matches(target, checksum))):
+            raise ArchiveError("changed_archive", f"Archive recovery conflict: {name}.")
+    for name, checksum in hashes.items():
+        if not (output / name).exists():
+            _link_or_copy_checked(backup / name, output / name, checksum)
+    _finish_deletion(output)
+
+
+def delete_archive_bundle(document: Path, hashes: dict[str, str]) -> None:
+    """Delete an approved file set under the caller's lock, or restore it in full."""
+    output = document.parent
+    pending = output / ".archive-pending"
+    if (document.name not in hashes or not set(hashes) <= archive_bundle_names(document.stem)
+            or output.is_symlink() or pending.is_symlink() or pending.exists()):
+        raise ArchiveError("invalid_archive", "Cannot start archive deletion.")
+    manifest = {"type": "deletion", "source": document.name, "sha256": hashes}
+    staging = Path(tempfile.mkdtemp(prefix=".archive-stage-", dir=output))
+    try:
+        backup = staging / "previous"
+        backup.mkdir()
+        for name, checksum in hashes.items():
+            path = output / name
+            if not _matches(path, checksum):
+                raise ArchiveError("changed_archive", f"Archive deletion conflict: {name}.")
+            _link_or_copy_checked(path, backup / name, checksum)
+        _sync_dir(backup)
+        # Keep the entire invoice hidden from archive_documents during deletion.
+        _write(staging / document.name, b"")
+        _write(staging / "manifest.json", canonical(manifest))
+        _sync_dir(staging)
+        staging.rename(pending)
+        _sync_dir(output)
+    finally:
+        if staging.exists():
+            shutil.rmtree(staging)
+    try:
+        for name, checksum in hashes.items():
+            path = output / name
+            if not _matches(path, checksum):
+                raise ArchiveError("changed_archive", f"Archive deletion conflict: {name}.")
+            path.unlink()
+        _finish_deletion(output)
+    except (OSError, ArchiveError):
+        if pending.exists():
+            _rollback_deletion(output, manifest)
+        raise
+
+
+def recover_interrupted_deletion(output: Path) -> None:
+    """Restore a failed deletion on reopening the archive without publishing pending exports."""
+    pending = output / ".archive-pending"
+    if output.is_symlink() or pending.is_symlink() or not (pending / "previous").is_dir():
+        return
+    manifest = _read(pending / "manifest.json")
+    if manifest.get("type") == "deletion":
+        _rollback_deletion(output, manifest)
+
+
 def recover_archive(output: Path, seller_file: Path) -> None:
     """Finish a previously authorized transaction. Caller holds data_lock."""
     pending = output / ".archive-pending"
@@ -219,6 +364,9 @@ def recover_archive(output: Path, seller_file: Path) -> None:
         _sync_dir(output)
         return
     manifest = _read(pending / "manifest.json")
+    if manifest.get("type") == "deletion":
+        _rollback_deletion(output, manifest)
+        return
     if manifest.get("type") == "revision":
         from invoice_revisions import recover_revision
         recover_revision(output, manifest)

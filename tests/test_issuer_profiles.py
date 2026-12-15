@@ -721,7 +721,8 @@ def test_retired_correction_rejects_revision_from_before_reactivation(client, fa
     before = {p.name: p.read_bytes() for p in appmod.OUTPUT_DIR.iterdir()}
     assert confirmed_post(client, "/issuers/restore", data={"issuer": "default", "confirm": "restore"}).status_code == 302
     fields = dict(FORM, **context, number=f"{YEAR}-012", ref_number=FORM["number"],
-                  ref_date=FORM["issue_date"], seller_revision=token)
+                  ref_date=FORM["issue_date"], seller_revision=token,
+                  correction_revision=page.xpath('//*[@id="invoice-form"]/input[@name="correction_revision"]/@value')[0])
     response = confirmed_post(client, "/generate", data=fields)
     assert response.status_code == 409
     assert {p.name: p.read_bytes() for p in appmod.OUTPUT_DIR.iterdir()} == before

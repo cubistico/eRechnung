@@ -1,0 +1,187 @@
+"""Regression checks for the invoice form, including its non-export POSTs."""
+
+from pathlib import Path
+from urllib.parse import parse_qs
+
+from helpers import export_invoice
+from test_browser_workflows import browser as browser
+from test_browser_workflows import fill_invoice, open_editor, submit_invoice
+from test_browser_workflows import live_page as live_page
+from test_invoice_revisions import SOURCE
+from test_issuer_profiles import FORM, add_issuer
+from test_issuer_profiles import client as client
+from test_issuer_profiles import fast_generation as fast_generation
+
+import app as m
+
+
+def test_country_change_updates_totals_and_clears_previous_vat_error(live_page, fast_generation):
+    from playwright.sync_api import expect
+
+    page = open_editor(live_page)
+    fill_invoice(page)
+    country, vat = page.locator('#buyer_country'), page.locator('[name=buyer_vat_id]')
+    treatment, grand = page.locator('#tax_treatment'), page.locator('#t-grand')
+    expect(grand).to_have_text(page.evaluate('fmt(119)'))
+    country.select_option('AT')
+    expect(treatment).to_have_value('eu_reverse')
+    expect(grand).to_have_text(page.evaluate('fmt(100)'))
+    page.locator('#generate-btn').click()
+    assert vat.evaluate('el => el.validity.customError')
+    country.select_option('US')
+    page.locator('#generate-btn').click()
+    assert vat.evaluate('el => el.validity.customError')
+    treatment.select_option('non_eu_g')
+    assert vat.evaluate('el => el.validity.valid')
+    country.select_option('AT')
+    page.locator('#generate-btn').click()
+    country.select_option('DE')
+    expect(treatment).to_have_value('de_19')
+    expect(grand).to_have_text(page.evaluate('fmt(119)'))
+    assert vat.evaluate('el => el.validity.valid')
+    assert submit_invoice(page) == 200
+
+
+def test_picking_saved_customer_revalidates_vat_and_price(live_page):
+    from playwright.sync_api import expect
+
+    m._write_json(m.CUSTOMERS_FILE, [{'name': 'Inland', 'country': 'DE'}])
+    page = open_editor(live_page)
+    fill_invoice(page)
+    page.locator('#buyer_country').select_option('AT')
+    page.locator('#generate-btn').click()
+    vat = page.locator('[name=buyer_vat_id]')
+    assert vat.evaluate('el => el.validity.customError')
+    page.locator('[name=buyer_name]').fill('Inl')
+    page.locator('.combo-menu:visible .combo-opt').click()
+    page.locator('#customer-switch-dialog [value=discard]').click()
+    expect(page.locator('#buyer_country')).to_have_value('DE')
+    expect(page.locator('#t-grand')).to_have_text(page.evaluate('fmt(119)'))
+    assert vat.evaluate('el => el.validity.valid')
+
+
+def test_cancel_reference_and_due_date_are_only_submitted_when_applicable(live_page):
+    from playwright.sync_api import expect
+
+    page = open_editor(live_page)
+    kind = page.locator('#doc_type')
+    due = page.locator('[name=due_date]')
+    initial_due_date = due.input_value()
+    kind.select_option('381')
+    expect(due).to_be_disabled()
+    expect(due).to_be_hidden()
+    page.locator('[name=ref_number]').fill('EXTERNAL-STALE')
+    page.locator('[name=ref_date]').fill('2026-03-01')
+    for doc_type in ('380', '386'):
+        kind.select_option(doc_type)
+        values = page.evaluate('Object.fromEntries(new FormData(document.getElementById("invoice-form")))')
+        assert not {'ref_number', 'ref_date'} & values.keys()
+        assert values['due_date'] == initial_due_date
+    kind.select_option('384')
+    expect(page.locator('[name=ref_number]')).to_have_value('EXTERNAL-STALE')
+    expect(page.locator('[name=ref_date]')).to_be_enabled()
+
+
+def test_issuer_switch_protects_partial_drafts_without_prompting_on_defaults(live_page, client):
+    from playwright.sync_api import expect
+
+    issuer, _ = add_issuer(client)
+    page = open_editor(live_page)
+    assert not page.evaluate('invoiceHasContent()')
+    page.locator('#add-order-reference').click()
+    page.locator('[name=order_reference]').fill('PO-FICTIONAL')
+    page.locator('#issuer-select').select_option(issuer)
+    dialog = page.locator('#issuer-switch-dialog')
+    expect(dialog).to_be_visible()
+    dialog.press('Escape')
+    expect(page.locator('#issuer-select')).to_have_value('default')
+    expect(page.locator('[name=order_reference]')).to_have_value('PO-FICTIONAL')
+    page.locator('#del-order-reference').click()
+    assert not page.evaluate('invoiceHasContent()')
+    # Editing the only account changes its generated key, not the invoice selection.
+    page.locator('#settings-form [name=bank_name]').evaluate("""field => {
+        field.value = 'Updated bank';
+        field.dispatchEvent(new Event('input', {bubbles: true}));
+    }""")
+    assert not page.evaluate('invoiceHasContent()')
+    for name in ('note', 'buyer_contact', 'unit_price'):
+        field = page.locator(f'#invoice-form [name={name}]')
+        before = field.input_value()
+        field.fill('12')
+        assert page.evaluate('invoiceHasContent()')
+        field.fill(before)
+        assert not page.evaluate('invoiceHasContent()')
+    page.locator('#doc_type').select_option('384')
+    assert not page.evaluate('invoiceHasContent(true)')
+    assert page.evaluate('invoiceHasContent()')
+
+
+def test_long_invoice_previews_preserve_repeated_and_hidden_fields(live_page, fast_generation):
+    page = open_editor(live_page)
+    with page.expect_response(lambda r: '/preview-html' in r.url and 'Stra%C3%9Fe' in (r.request.post_data or '')) as mini:
+        page.locator('#items').evaluate("""items => {
+            for (let i = 1; i < 110; i++) items.append(items.firstElementChild.cloneNode(true));
+            items.querySelectorAll('[name=description]').forEach((el, i) => el.value = 'Straße & ' + i);
+            updatePreview(true);
+        }""")
+    with page.expect_response('**/preview-pdf*') as full:
+        page.locator('#preview-expand').click()
+    for result in (mini.value, full.value):
+        assert result.ok
+        assert result.request.headers['content-type'].startswith('application/x-www-form-urlencoded')
+        fields = parse_qs(result.request.post_data, keep_blank_values=True)
+        assert fields['description'] == [f'Straße & {i}' for i in range(110)]
+        assert len(fields['item_discount_reason']) == 110
+
+
+def test_saved_items_refresh_customer_and_invalid_edit_preserves_saved_items(live_page):
+    from playwright.sync_api import expect
+
+    page = open_editor(live_page)
+    fill_invoice(page)
+    page.locator('#save-items').click()
+    expect(page.locator('#items-status')).to_contain_text('(1)')
+    assert page.evaluate('selectedSavedCustomer().name') == 'Example Client'
+    assert page.evaluate('savedItemsPool()[0].description') == 'Design'
+    before = m.CUSTOMERS_FILE.read_bytes()
+    page.evaluate('addRow()')
+    page.locator('[name=description]').last.fill('Another line')
+    price = page.locator('[name=unit_price]').last
+    price.fill('47 EUR')
+    with page.expect_response('**/customers/items/save*') as invalid:
+        page.locator('#save-items').click()
+    assert invalid.value.status == 422
+    expect(price).to_have_attribute('aria-invalid', 'true')
+    expect(price).to_be_focused()
+    expect(page.locator('#items-status')).to_have_text(invalid.value.json()['message'])
+    assert m.CUSTOMERS_FILE.read_bytes() == before
+    assert len(page.evaluate('savedItemsPool()')) == 1
+    price.fill('47')
+    expect(price).not_to_have_attribute('aria-invalid', 'true')
+
+
+def test_locked_archive_file_shows_server_error_and_keeps_row(live_page, client, fast_generation, monkeypatch):
+    from playwright.sync_api import expect
+
+    assert export_invoice(client, data=dict(FORM, profile='xrechnung')).status_code == 200
+    xml = (m.OUTPUT_DIR / SOURCE).with_suffix('.xml')
+    unlink = Path.unlink
+
+    def deny_xml(path, *args, **kwargs):
+        if path == xml:
+            raise PermissionError('XML locked')
+        return unlink(path, *args, **kwargs)
+
+    monkeypatch.setattr(Path, 'unlink', deny_xml)
+    page = open_editor(live_page)
+    page.locator('#settings-toggle').click()
+    page.locator('.row-menu summary').click()
+    delete = page.locator('.js-delete')
+    delete.click()
+    expect(page.locator('#change-confirmation')).to_be_visible()
+    with page.expect_response('**/archive/delete*') as response:
+        page.locator('#change-confirm-button').click()
+    assert response.value.status == 409
+    expect(page.locator('#toast')).to_have_text(response.value.json()['message'])
+    expect(delete).to_be_enabled()
+    expect(page.locator('.arch-row')).to_have_count(1)

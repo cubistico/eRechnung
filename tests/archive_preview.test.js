@@ -19,7 +19,8 @@ function loadApp() {
     sessionStorage: { getItem: () => null },
     InvoiceCalc: require("../static/calc.js"),
     AbortController,
-    FormData: class { append() {} },
+    URLSearchParams,
+    FormData: class extends URLSearchParams {},
     setTimeout: () => 1,
     clearTimeout() {},
   });
@@ -36,6 +37,64 @@ function loadApp() {
   elements["preview-pages-hint"] = { hidden: false, textContent: "Multiple pages" };
   return { app: context, elements };
 }
+
+test("returning to displayed A cancels a late B and failed previews are retried", async () => {
+  const {app, elements} = loadApp();
+  const form = elements["invoice-form"] = {note: "A"};
+  const frame = elements["preview-frame"];
+  app.window.PREVIEW_URL = "/preview-html";
+  app.window.MSG_PREVIEW_STALE = "Out of date";
+  const requests = [];
+  app.fetch = (url, options) => new Promise(resolve => requests.push({options, resolve}));
+  const finish = async (index, ok, html) => {
+    requests[index].resolve({ok, text: async () => html});
+    await new Promise(resolve => setImmediate(resolve));
+  };
+  app.updatePreview();
+  await finish(0, true, "Preview A");
+  assert.equal(frame.srcdoc, "Preview A");
+  form.note = "B";
+  app.updatePreview();
+  form.note = "A";
+  app.updatePreview();
+  assert.equal(requests.length, 2);
+  assert.ok(requests[1].options.signal.aborted);
+  await finish(1, true, "Preview B");
+  assert.equal(frame.srcdoc, "Preview A");
+  form.note = "C";
+  app.updatePreview();
+  await finish(2, false, "HTTP error");
+  assert.equal(frame.srcdoc, "Preview A");
+  assert.equal(elements["preview-label"].textContent, "Out of date");
+  app.updatePreview();
+  await finish(3, true, "Preview C");
+  assert.equal(frame.srcdoc, "Preview C");
+  assert.equal(elements["preview-label"].textContent, "Live preview");
+});
+
+test("archive refreshes reuse the dependency check and retry after HTTP errors", async () => {
+  const {app, elements} = loadApp();
+  app.window.SETTINGS_DEPINFO_URL = "/settings/depinfo";
+  const requests = [];
+  app.fetch = () => new Promise(resolve => requests.push(resolve));
+  const old = elements["deps-card"] = {isConnected: true};
+  const first = app.loadDepsAsync();
+  old.isConnected = false;
+  const current = elements["deps-card"] = {isConnected: true};
+  const second = app.loadDepsAsync();
+  assert.equal(requests.length, 1);
+  requests[0]({ok: false});
+  await Promise.all([first, second]);
+  const retry = app.loadDepsAsync();
+  assert.equal(requests.length, 2);
+  requests[1]({ok: true, text: async () => "Checked"});
+  await retry;
+  assert.equal(current.innerHTML, "Checked");
+  const refreshed = elements["deps-card"] = {isConnected: true};
+  await app.loadDepsAsync();
+  assert.equal(requests.length, 2);
+  assert.equal(refreshed.innerHTML, "Checked");
+});
 
 function row(number) {
   return {

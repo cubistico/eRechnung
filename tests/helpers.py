@@ -67,6 +67,9 @@ def export_invoice(client, *, data, query_string=None, follow_redirects=False):
     if response.status_code == 200:
         page = html.fromstring(response.data)
         fields["seller_revision"] = page.xpath('//*[@id="invoice-form"]/input[@name="seller_revision"]/@value')[0]
+        correction = page.xpath('//*[@id="invoice-form"]/input[@name="correction_revision"]/@value')
+        if correction:
+            fields.setdefault("correction_revision", correction[0])
     return confirmed_post(client, "/generate", data=fields, query_string=query_string, follow_redirects=follow_redirects)
 
 

@@ -1,0 +1,192 @@
+"""Stale adjustments, journal completeness, and recoverable archive operations."""
+import json
+import os
+import shutil
+from pathlib import Path
+
+import pytest
+from helpers import confirmed_post, export_invoice
+from lxml import html
+from test_invoice_inputs import injected
+from test_invoice_revisions import SOURCE, begin, files, save
+from test_issuer_profiles import FORM, YEAR
+from test_issuer_profiles import client as client
+from test_issuer_profiles import fast_generation as fast_generation
+
+import app as m
+import invoice_archive as archive
+from validation_status import receipt_path
+
+
+def adjustment(client, kind):
+    context = {"issuer": "default", "correction_source": SOURCE, "doc_type": kind}
+    page = html.fromstring(client.get("/", query_string=context).data)
+    fields = dict(FORM, **context, number=f"{YEAR}-012", note="Keep my draft")
+    for key in ("seller_revision", "correction_revision", "ref_number", "ref_date"):
+        fields[key] = page.xpath(f'//*[@id="invoice-form"]//input[@name="{key}"]/@value')[0]
+    return fields
+
+
+@pytest.mark.parametrize("kind", ["381", "384"])
+def test_adjustment_requires_review_after_original_was_revised(client, fast_generation, kind):
+    assert export_invoice(client, data=FORM).status_code == 200
+    fields = adjustment(client, kind)
+    assert save(client, begin(client), issue_date=f"{YEAR}-10-07", unit_price="999").status_code == 200
+    before = files(m.DATA_DIR)
+    response = confirmed_post(client, "/generate", data=fields)
+    assert response.status_code == 409
+    assert files(m.DATA_DIR) == before
+    restored = injected(response, "SUBMITTED_FORM")
+    assert restored["note"] == ["Keep my draft"] and restored["unit_price"] == ["100"]
+    assert "correction_revision" not in restored
+    page = html.fromstring(response.data)
+    checkbox = page.xpath('//*[@id="correction-conflict"]//input[@required and @type="checkbox"]')[0]
+    assert "checked" not in checkbox.attrib and checkbox.get("value") != fields["correction_revision"]
+    assert page.xpath('//input[@name="ref_date"]/@value') == [f"{YEAR}-10-07"]
+    fields["correction_revision"] = checkbox.get("value")
+    fields["unit_price"] = "999"
+    assert confirmed_post(client, "/generate", data=fields).status_code == 200
+    saved = json.loads((m.OUTPUT_DIR / f"Rechnung_{YEAR}-012.json").read_bytes())
+    assert saved["invoice"]["ref_date"] == f"{YEAR}-10-07"
+    assert saved["invoice"]["doc_type"] == kind
+
+
+@pytest.mark.parametrize("change", ["document", "folder", "missing-token"])
+def test_adjustment_is_bound_to_the_actual_document_and_data_folder(client, fast_generation, tmp_path, change):
+    assert export_invoice(client, data=FORM).status_code == 200
+    fields = adjustment(client, "381")
+    if change == "document":
+        (m.OUTPUT_DIR / SOURCE).write_bytes(b"Different PDF")
+    elif change == "folder":
+        assert m.set_data_dir(str(tmp_path / "moved"))[0]
+    else:
+        del fields["correction_revision"]
+    before = files(m.DATA_DIR)
+    response = confirmed_post(client, "/generate", data=fields)
+    assert response.status_code == 409 and files(m.DATA_DIR) == before
+
+
+def duplicate(source, suffix):
+    copy = source.with_name(source.stem + suffix + ".pdf")
+    for ext in (".pdf", ".json"):
+        shutil.copyfile(source.with_suffix(ext), copy.with_suffix(ext))
+    return copy
+
+
+@pytest.mark.parametrize("suffix", [
+    " (Studio's conflicted copy 2026-10-11)", " (In Konflikt stehende Kopie)", "-in-Konflikt", "_Konfliktkopie",
+])
+def test_sync_conflicts_are_reported_but_excluded_from_all_archive_selections(client, fast_generation, suffix):
+    assert export_invoice(client, data=FORM).status_code == 200
+    source = m.OUTPUT_DIR / SOURCE
+    copy = duplicate(source, suffix)
+    assert any(c["name"] == copy.name for c in m.data_conflicts())
+    assert archive.archive_documents(m.OUTPUT_DIR) == [source]
+    assert archive.archived_number_files(m.OUTPUT_DIR, strict=True) == {
+        FORM["number"]: [source.with_suffix(".json").name],
+    }
+    response = client.get("/export/csv")
+    assert response.status_code == 200 and response.data.count(FORM["number"].encode()) == 1
+    response = client.post("/export/csv", json={"entries": [["default", p.name] for p in (source, copy)]})
+    assert response.status_code == 409
+
+
+@pytest.mark.parametrize("number", ["2026-Konfliktkopie-01", "IN-KONFLIKT-02"])
+def test_real_invoice_number_containing_marker_is_never_hidden(client, fast_generation, number):
+    assert export_invoice(client, data=dict(FORM, number=number)).status_code == 200
+    pdf = m.OUTPUT_DIR / f"Rechnung_{number}.pdf"
+    assert archive.archive_documents(m.OUTPUT_DIR) == [pdf]
+    assert archive.archived_numbers(m.OUTPUT_DIR, strict=True) == {number}
+    assert not m.data_conflicts()
+    assert number.encode() in client.get("/export/csv").data
+    pdf.with_suffix(".json").unlink()
+    assert archive.archive_documents(m.OUTPUT_DIR) == [pdf]
+    assert client.get("/export/csv").status_code == 409
+
+
+def test_ambiguous_same_issuer_number_stops_range_and_selection_csv(client, fast_generation):
+    assert export_invoice(client, data=FORM).status_code == 200
+    source = m.OUTPUT_DIR / SOURCE
+    copy = duplicate(source, " (2)")
+    entries = [["default", p.name] for p in (source, copy)]
+    for response in (client.get("/export/csv", headers={"X-Requested-With": "fetch"}),
+                     client.post("/export/csv", json={"entries": entries})):
+        assert response.status_code == 409
+        assert "mehrfach" in response.json["message"]
+    assert client.post("/export/csv", json={"entries": entries[:1]}).status_code == 200
+
+
+def test_range_requires_accounting_data_before_filtering_but_explicit_selection_is_scoped(client, fast_generation):
+    assert export_invoice(client, data=FORM).status_code == 200
+    assert export_invoice(client, data=dict(FORM, number=f"{YEAR}-012")).status_code == 200
+    (m.OUTPUT_DIR / "foreign.pdf").write_bytes(b"unrelated file")
+    assert client.get("/export/csv").status_code == 200
+    (m.OUTPUT_DIR / SOURCE).with_suffix(".json").unlink()
+    for year in (YEAR, YEAR + 1):
+        response = client.get("/export/csv", query_string={"from": f"{year}-01-01"},
+                              headers={"X-Requested-With": "fetch"})
+        assert response.status_code == 409 and SOURCE in response.json["message"]
+    selected = client.post("/export/csv", json={"entries": [["default", f"Rechnung_{YEAR}-012.pdf"]]})
+    assert selected.status_code == 200
+
+
+@pytest.mark.parametrize("failure", ["xml-locked", "rollback-interrupted", "no-hard-links"])
+def test_failed_delete_rolls_back_documents_csv_and_validation_receipts(client, fast_generation, monkeypatch, failure):
+    assert export_invoice(client, data=dict(FORM, profile="xrechnung")).status_code == 200
+    pdf = m.OUTPUT_DIR / SOURCE
+    xml = pdf.with_suffix(".xml")
+    pdf.with_suffix(".csv").write_bytes(b"Journal")
+    for path in (pdf, xml):
+        receipt_path(path).write_bytes(b"Previously validated")
+    before = files(m.OUTPUT_DIR)
+    unlink, copy = Path.unlink, archive._link_or_copy_checked
+
+    def deny_xml(path, *args, **kwargs):
+        if path == xml:
+            raise PermissionError("XML locked")
+        return unlink(path, *args, **kwargs)
+
+    def deny_restore(source, target, checksum):
+        if target == pdf:
+            raise PermissionError("Temporary restore failure")
+        return copy(source, target, checksum)
+
+    def no_links(*args, **kwargs):
+        raise OSError("Hard links not supported")
+
+    if failure == "no-hard-links":
+        monkeypatch.setattr(os, "link", no_links)
+    with monkeypatch.context() as patch:
+        patch.setattr(Path, "unlink", deny_xml)
+        if failure == "rollback-interrupted":
+            patch.setattr(archive, "_link_or_copy_checked", deny_restore)
+        response = confirmed_post(client, "/archive/delete", data={"filename": SOURCE},
+                                  headers={"X-Requested-With": "fetch"})
+    assert response.status_code == 409
+    if failure == "rollback-interrupted":
+        assert archive.archive_documents(m.OUTPUT_DIR) == []
+        assert client.get("/").status_code == 200
+    assert files(m.OUTPUT_DIR) == before
+    assert confirmed_post(client, "/archive/delete", data={"filename": SOURCE}).status_code == 302
+    assert not list(m.OUTPUT_DIR.iterdir())
+
+
+@pytest.mark.parametrize("identical", [True, False])
+def test_customer_list_checked_before_moving_between_custom_data_folders(client, tmp_path, identical):
+    old = m.DATA_DIR
+    target = tmp_path / "other"
+    target.mkdir()
+    customers = m.CUSTOMERS_FILE
+    customers.write_bytes(b'[{"name":"A"}]')
+    other = target / "customers.json"
+    other.write_bytes(customers.read_bytes() if identical else b'[{"name":"B"}]')
+    saved = other.read_bytes()
+    if identical:
+        assert m.set_data_dir(str(target)) == (True, "data_dir_ok")
+        assert m.DATA_DIR == target and not customers.exists()
+    else:
+        assert m.set_data_dir(str(target)) == (False, "data_dir_err_customer_conflict")
+        assert m.DATA_DIR == old and not m.CONFIG_FILE.exists()
+        assert customers.read_bytes() == b'[{"name":"A"}]'
+        assert not (target / "seller.json").exists() and not (target / "output").exists()
+    assert other.read_bytes() == saved
