@@ -30,6 +30,8 @@ function bankSelect(values) {
   const label = { textContent: "" };
   return {
     options: values.map((value) => ({ value, text: value })),
+    dataset: { choose: "Please choose" },
+    prepend(option) { this.options.unshift(option); },
     selectedIndex: 0,
     get value() { return this.options[this.selectedIndex]?.value || ""; },
     set value(value) { this.selectedIndex = this.options.findIndex((o) => o.value === value); },
@@ -140,17 +142,23 @@ for (const [name, stored, accounts, expected] of [
   ["IBAN after reordering", "DE456", ["DE456", "DE123"], "DE456"],
   ["legacy string index", "1", ["DE123", "DE456"], "DE456"],
   ["legacy numeric index", 1, ["DE123", "DE456"], "DE456"],
-  ["removed account keeps default", "DE999", ["DE123", "DE456"], "DE123"],
+  ["removed account needs a choice", "DE999", ["DE123", "DE456"], "bank:v1:unresolved"],
+  ["missing number with leading zeros is not an index", "0001", ["DE123", "DE456"], "bank:v1:unresolved"],
 ]) {
   test(`applyDraft restores bank selection: ${name}`, () => {
     const app = loadApp();
     const select = bankSelect(accounts);
     const form = { querySelector: (s) => s === '[name="bank_account"]' ? select : null };
-    app.document.getElementById = (id) => id === "invoice-form" ? form : null;
+    const wrap = {hidden: true};
+    app.document.createElement = () => ({ get text() { return this.textContent; } });
+    app.document.getElementById = (id) => ({ "invoice-form": form, "bank-select-wrap": wrap })[id];
     app.window.DRAFT = { invoice: { bank_account: stored } };
     app.applyDraft();
     assert.equal(select.value, expected);
-    assert.equal(select.label.textContent, expected);
+    if (expected === "bank:v1:unresolved") {
+      assert.equal(select.label.textContent, "Please choose");
+      assert.equal(wrap.hidden, false);
+    } else assert.equal(select.label.textContent, expected);
   });
 }
 

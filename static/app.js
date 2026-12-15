@@ -2112,7 +2112,10 @@ function restoreBankSelection(select, stored) {
   const legacy = options.filter(o => o.dataset?.number === normalizeBankNumber(key));
   if (options.some(o => o.value === key)) select.value = key;
   else if (legacy.length === 1) select.value = legacy[0].value;
-  else if (legacy.length > 1 || key.startsWith("bank:v1:")) {
+  else if (!legacy.length && /^(?:0|[1-9]\d{0,8})$/.test(key) && options[Number(key)]) {
+    // Historical indices were written without leading zeroes.
+    select.selectedIndex = Number(key);
+  } else {
     // Preserve an unresolved choice across language changes and failed exports.
     const prompt = document.createElement("option");
     prompt.textContent = select.dataset.choose;
@@ -2120,7 +2123,7 @@ function restoreBankSelection(select, stored) {
     select.prepend(prompt);
     select.selectedIndex = 0;
     document.getElementById("bank-select-wrap").hidden = false;
-  } else if (/^\d+$/.test(key) && options[Number(key)]) select.selectedIndex = Number(key);
+  }
   syncUnitDisplay(select);
 }
 

@@ -122,7 +122,9 @@ def select_account(seller: dict, key, *, strict=False) -> dict | None:
         raise BankSelectionError
     if matches:
         return matches[0]
-    if k.isascii() and k.isdigit() and len(k) <= 9 and int(k) < len(accounts):
+    # Legacy indices were canonical integers. Never treat a missing account
+    # such as 00000001 as an instruction to select the second bank.
+    if re.fullmatch(r"0|[1-9][0-9]{0,8}", k) and int(k) < len(accounts):
         return accounts[int(k)]
     if strict and not (k == "0" and not accounts):
         raise BankSelectionError

@@ -27,7 +27,7 @@ def test_ambiguous_legacy_key_requires_choice(client):
     first, second = seller_accounts(BANKS)
     assert account_key(first) != account_key(second)
     assert select_account(BANKS, account_key(second)) == second
-    for value in ("01234567", "0123 4567", "bank:v1:unresolved"):
+    for value in ("01234567", "0123 4567", "00000001", "99999999", "bank:v1:unresolved"):
         fields = dict(FORM, bank_account=value)
         assert client.post("/preview-html", data=fields).status_code == 422
         result = export_invoice(client, data=fields)
@@ -36,10 +36,34 @@ def test_ambiguous_legacy_key_requires_choice(client):
         assert not list(m.OUTPUT_DIR.glob("*.pdf"))
 
 
-def test_reordered_international_accounts_keep_their_keys():
-    reordered = {"accounts": list(reversed(seller_accounts(BANKS)))}
-    for account in seller_accounts(BANKS):
-        assert select_account(reordered, account_key(account)) == account
+@pytest.mark.parametrize("index", [0, 1])
+def test_reordered_international_accounts_keep_their_keys(client, index):
+    accounts = seller_accounts(BANKS)
+    selected, other = accounts[index], accounts[1 - index]
+    key = account_key(selected)
+    reordered = dict(SELLER, iban="", accounts=list(reversed(accounts)))
+    m.save_seller(reordered)
+    assert select_account(reordered, key) == selected
+    assert export_invoice(client, data=dict(FORM, bank_account=key)).status_code == 200
+    pdf = PdfReader(next(m.OUTPUT_DIR.glob("*.pdf")))
+    text = pdf.pages[0].extract_text()
+    xml = pdf.attachments["factur-x.xml"][0]
+    assert selected["routing"] in text and other["routing"] not in text
+    assert selected["swift"].encode() in xml and other["swift"].encode() not in xml
+
+
+@pytest.mark.parametrize("old_key", ["01234567", "99999999", "00000001"])
+def test_opening_old_invoice_requires_new_choice_if_account_is_ambiguous_or_gone(live_page, old_key):
+    m.save_seller(BANKS)
+    archived = {"invoice": {"number": "OLD", "bank_account": old_key},
+                "buyer": {"name": "Former customer"}, "items": []}
+    (m.OUTPUT_DIR / "Rechnung_OLD.json").write_text(json.dumps(archived), encoding="utf-8")
+    page = open_editor(live_page, "/?from=Rechnung_OLD.pdf")
+    select = page.locator("#bank-account-select")
+    assert select.input_value() == "bank:v1:unresolved"
+    page.locator("#bank-select-wrap .unitsel-btn").click()
+    page.locator(".combo-menu:visible .combo-opt").get_by_text("Béta Bank", exact=False).click()
+    assert select.input_value() == account_key(seller_accounts(BANKS)[1])
 
 
 def test_select_second_bank_in_form_and_export(live_page):
