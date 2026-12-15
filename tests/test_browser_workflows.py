@@ -1395,6 +1395,30 @@ def test_windows_harness_waits_for_editor_handlers_before_opening_archive(live_p
             timer.join(timeout=5)
 
 
+def test_windows_harness_waits_for_order_reference_after_language_switch(live_page, client, monkeypatch):
+    from time import sleep
+
+    from scripts.windows_ui_test import verify_order_reference_forms
+
+    order = 'PO-WINDOWS-2'
+    assert export_invoice(client, data=dict(FORM, order_reference=order)).status_code == 200
+    m.CONFIG_FILE.write_text(json.dumps({'seen_announcements': [m.ANNOUNCEMENT['id']]}))
+    page = open_editor(live_page)
+    # Disable the browser cache so the editor script is fetched on every navigation.
+    page.route('**/static/app.js*', lambda route: route.continue_())
+    send_static = m.app.send_static_file
+
+    def delayed_script(filename):
+        if filename == 'app.js':
+            # Serve the form first, as on a slow WebView2 startup. The correction
+            # already contains the order number before the remove handler exists.
+            sleep(0.6)
+        return send_static(filename)
+
+    monkeypatch.setattr(m.app, 'send_static_file', delayed_script)
+    verify_order_reference_forms(page, FORM['number'], order)
+
+
 def test_description_typo_correction_preserves_original_amounts(client, live_page):
     from playwright.sync_api import expect
     assert export_invoice(client, data=dict(FORM, description='Desgin', quantity='5', unit_price='200')).status_code == 200
