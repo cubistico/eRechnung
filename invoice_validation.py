@@ -42,7 +42,7 @@ def input_number(value) -> Decimal | None:
         return None
 
 
-def invoice_input_errors(form) -> list[dict]:
+def invoice_input_errors(form, *, items_only=False) -> list[dict]:
     """Return field/index/message-key triples; keep the original form untouched."""
     errors = []
 
@@ -55,40 +55,64 @@ def invoice_input_errors(form) -> list[dict]:
             error(field, "input_number_invalid", index)
         return parsed
 
+    def checked_date(field, value, index=0):
+        try:
+            if not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", value):
+                raise ValueError("Invalid ISO date")
+            return date.fromisoformat(value)
+        except ValueError:
+            error(field, "input_date_invalid", index)
+            return None
+
     def period(start_field, end_field, start, end, index=0):
         if not start and not end:
             return
         if not start or not end:
             error(start_field if not start else end_field, "input_period_incomplete", index)
             return
-        try:
-            if not all(re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", value) for value in (start, end)):
-                raise ValueError("Invalid ISO date")
-            first, last = date.fromisoformat(start), date.fromisoformat(end)
-        except ValueError:
-            error(start_field, "input_date_invalid", index)
-            return
-        if first > last:
+        first = checked_date(start_field, start, index)
+        last = checked_date(end_field, end, index)
+        if first and last and first > last:
             error(end_field, "input_period_order", index)
 
-    note = form.get("closing_note", "").replace("\r\n", "\n").replace("\r", "\n").strip()
-    if len(note) > 500 or len(note.splitlines()) > 6 or re.search(r"[\x00-\x08\x0b\x0c\x0e-\x1f\ud800-\udfff\ufffe\uffff]", note):
-        error("closing_note", "input_closing_note_invalid")
+    if not items_only:
+        note = form.get("closing_note", "").replace("\r\n", "\n").replace("\r", "\n").strip()
+        if len(note) > 500 or len(note.splitlines()) > 6 or re.search(r"[\x00-\x08\x0b\x0c\x0e-\x1f\ud800-\udfff\ufffe\uffff]", note):
+            error("closing_note", "input_closing_note_invalid")
 
-    for field in ("discount", "prepaid"):
-        number(field, form.get(field, "0"))
-    period("service_start", "service_end", form.get("service_start"), form.get("service_end"))
+        for field in ("discount", "prepaid"):
+            number(field, form.get(field, "0"))
+        period("service_start", "service_end", form.get("service_start"), form.get("service_end"))
+        checked_date("issue_date", form.get("issue_date", ""))
+        if form.get("due_date") and form.get("doc_type") != "381":
+            checked_date("due_date", form["due_date"])
+        if form.get("ref_date") and form.get("doc_type") in ("381", "384"):
+            checked_date("ref_date", form["ref_date"])
 
-    fields = {name: form.getlist(name) for name in (
-        "description", "quantity", "unit_price", "item_discount", "item_discount_reason",
-        "item_start", "item_end",
-    )}
-    for index in range(max((len(values) for values in fields.values()), default=0)):
+    required = ("description", "quantity", "unit", "unit_price")
+    optional = () if items_only else (
+        "item_discount", "item_discount_type", "item_discount_reason", "item_start", "item_end",
+    )
+    fields = {name: form.getlist(name) for name in required + optional}
+    row_count = max(len(fields[name]) for name in required)
+    for name in required:
+        if len(fields[name]) != row_count:
+            error(name, "input_item_incomplete", len(fields[name]))
+    # Older clients omit whole optional columns, or stop at the last nonempty
+    # row. Never guess which of two filled rows a partial column belongs to.
+    used = max((i + 1 for i, desc in enumerate(fields["description"]) if desc.strip()), default=0)
+    for name in optional:
+        count = len(fields[name])
+        if 0 < count < used or count > row_count:
+            error(name, "input_item_incomplete", min(count, row_count))
+    for index in range(row_count):
         def value(name, default="", index=index):
-            values = fields[name]
+            values = fields.get(name, ())
             return values[index] if index < len(values) else default
 
         description = value("description").strip()
+        if description and not value("unit").strip() and index < len(fields["unit"]):
+            error("unit", "input_required", index)
         quantity = number("quantity", value("quantity", "1"), index, required=bool(description))
         price = number("unit_price", value("unit_price", "0"), index, required=bool(description))
         discount = number("item_discount", value("item_discount", "0"), index)

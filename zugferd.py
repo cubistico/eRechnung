@@ -4,7 +4,7 @@ from __future__ import annotations
 import atexit
 import threading
 from datetime import date, datetime
-from decimal import ROUND_HALF_UP, Decimal
+from decimal import ROUND_HALF_UP, Decimal, localcontext
 from typing import Any, cast
 
 from drafthorse.models.accounting import (
@@ -24,6 +24,16 @@ TWO = Decimal("0.01")
 def q(value) -> Decimal:
     """Auf 2 Nachkommastellen kaufmännisch runden."""
     return Decimal(str(value)).quantize(TWO, rounding=ROUND_HALF_UP)
+
+
+def _rounded_product(a: Decimal, b: Decimal, *, percent=False) -> Decimal:
+    """Keep all input digits until cent rounding, like InvoiceCalc's integer math."""
+    with localcontext() as context:
+        context.prec = max(context.prec, len(a.as_tuple().digits) + len(b.as_tuple().digits))
+        value = a * b
+        if percent:
+            value /= 100
+    return q(value)
 
 
 def fmt_money(value, lang: str = "de") -> str:
@@ -243,7 +253,7 @@ def compute_totals(items, rate: Decimal, discount=Decimal("0"), discount_type="a
     for it in items:
         qty = max(Decimal("0"), _dec(it["quantity"]))
         unit_price = max(Decimal("0"), _dec(it["unit_price"]))
-        gross = q(qty * unit_price)
+        gross = _rounded_product(qty, unit_price)
         # Positions-Rabatt (BG-27): Prozent oder fester Betrag, auf [0, gross] begrenzt.
         d_type = it.get("item_discount_type") or "pct"
         d_val = _dec(it.get("item_discount") or "0")
@@ -256,7 +266,7 @@ def compute_totals(items, rate: Decimal, discount=Decimal("0"), discount_type="a
         else:  # pct
             if d_val > Decimal("100"):
                 d_val = Decimal("100")
-            line_disc = q(gross * d_val / Decimal("100"))
+            line_disc = _rounded_product(gross, d_val, percent=True)
         net = q(gross - line_disc)
         line_total += net
         computed.append({
@@ -272,13 +282,13 @@ def compute_totals(items, rate: Decimal, discount=Decimal("0"), discount_type="a
     if discount_type == "pct":
         if dval > Decimal("100"):
             dval = Decimal("100")
-        discount = q(line_total * dval / Decimal("100"))
+        discount = _rounded_product(line_total, dval, percent=True)
     else:
         discount = q(dval)
         if discount > line_total:
             discount = line_total
     tax_basis = q(line_total - discount)
-    tax_total = q(tax_basis * rate / Decimal("100"))
+    tax_total = _rounded_product(tax_basis, Decimal(rate), percent=True)
     grand_total = q(tax_basis + tax_total)
     return computed, line_total, discount, tax_basis, tax_total, grand_total
 
@@ -287,6 +297,12 @@ def payment_amounts(grand_total: Decimal, prepaid_value) -> tuple[Decimal, Decim
     """BT-113 prepayment and BT-115 amount due, shared by PDF and XML."""
     prepaid = min(grand_total, max(Decimal("0"), q(_dec(prepaid_value or "0"))))
     return prepaid, q(grand_total - prepaid)
+
+
+def _xml_decimal(value: Decimal) -> str:
+    """CII decimal fields require fixed-point notation, even for tiny values."""
+    # Avoid expanding a zero with an arbitrarily large fractional exponent.
+    return format(value, "f") if value else "0"
 
 
 def build_xml(data) -> bytes:
@@ -415,8 +431,8 @@ def build_xml(data) -> bytes:
         li = LineItem()
         li.document.line_id = str(idx)
         li.product.name = it["description"]
-        li.agreement.net.amount = it["unit_price"]
-        li.delivery.billed_quantity = (it["qty"], it.get("unit", "C62"))
+        li.agreement.net.amount = _xml_decimal(it["unit_price"])
+        li.delivery.billed_quantity = (_xml_decimal(it["qty"]), it.get("unit", "C62"))
         li.settlement.trade_tax.type_code = "VAT"
         li.settlement.trade_tax.category_code = treatment["category"]
         li.settlement.trade_tax.rate_applicable_percent = rate
@@ -430,7 +446,7 @@ def build_xml(data) -> bytes:
             lac.indicator = False  # Abschlag
             lac.actual_amount = it["line_disc"]  # BT-136
             if it.get("disc_type") == "pct" and it.get("disc_val"):
-                lac.calculation_percent = it["disc_val"]  # BT-138
+                lac.calculation_percent = _xml_decimal(it["disc_val"])  # BT-138
                 lac.basis_amount = it["gross"]  # BT-137
             lac.reason = it.get("item_discount_reason") or (  # BT-139
                 "Rabatt" if lang != "en" else "Discount"
@@ -857,7 +873,7 @@ def validation_ruleset() -> str | None:
         if not all(p.is_file() for p in (schema, rules / _SCH_EN16931, rules / _SCH_XRECHNUNG)):
             return None
         # Bump this revision when the validation/extraction policy changes.
-        engine = (3, pypdf.__version__, saxonche.__version__, etree.LXML_VERSION, etree.LIBXML_VERSION)
+        engine = (4, pypdf.__version__, saxonche.__version__, etree.LXML_VERSION, etree.LIBXML_VERSION)
         digest = hashlib.sha256(repr(engine).encode())
         for root, pattern in ((schema.parent, "*.xsd"), (rules, "*.xsl*")):
             for path in sorted(root.rglob(pattern)):
@@ -886,7 +902,7 @@ def _run_schematron(xslt_path: str, xml: bytes):
             _SCH_STATE[xslt_path] = (fingerprint, proc.new_xslt30_processor().compile_stylesheet(
                 stylesheet_file=xslt_path
             ))
-        node = proc.parse_xml(xml_text=xml.decode("utf-8"))
+        node = proc.parse_xml(xml_text=xml.decode("utf-8-sig"))
         svrl = _SCH_STATE[xslt_path][1].transform_to_string(xdm_node=node)
 
     root = etree.fromstring(svrl.encode("utf-8"))

@@ -99,8 +99,8 @@ hochgeladene Release-Dateien (auch aus einem Entwurf): Tag, Quellcode-Version,
 Änderungsprotokoll, App-Version, Signatur, Notarisierung und Selbsttest. Dazu unter
 **Actions → Release verification → Run workflow** den Tag angeben. Mit der optionalen
 Auswahl **Nach erfolgreicher Prüfung veröffentlichen** wird der Entwurf erst nach
-allen Prüfungen veröffentlicht; vor der Veröffentlichung werden die Prüfsummen
-beider Downloads erneut verglichen. Neue Releases müssen `eRechnung.dmg` und
+allen Prüfungen veröffentlicht. Unmittelbar davor werden die Prüfsummen aller
+geprüften Downloads erneut verglichen. Neue Releases müssen `eRechnung.dmg` und
 `eRechnung.app.zip` enthalten. Ältere Quellstände ohne DMG-Build bleiben mit ihrem
 ZIP allein prüfbar. In den Release-Notizen steht der DMG-Download vor der ZIP-Alternative.
 Ohne diese Auswahl wird nur geprüft.
@@ -136,8 +136,12 @@ Vor der Veröffentlichung zusätzlich:
    Release-Entwurf hinzufügen. Für 1.5.0 heißt der Installer
    `eRechnung-1.5.0-windows-x64-beta.1-setup.exe`. Die Download-Beschriftung und
    Release-Notizen müssen ausdrücklich **Windows Beta** nennen.
+4. Bei **Release verification** unter `windows_run_id` die numerische Lauf-ID aus
+   der URL `…/actions/runs/<ID>` eintragen. Der Ablauf prüft den Commit, den Build
+   und alle fünf Installationstests. Er prüft die SHA-256-Summe des Artefakts
+   und des Installers und vergleicht alle drei Windows-Dateien mit dem Entwurf.
 
-**Release verification** prüft automatisch die macOS-Dateien. Die Windows-Laufergebnisse
-und die Übereinstimmung der hochgeladenen Windows-Dateien mit dem geprüften Artefakt
-müssen zusätzlich geprüft sein, bevor die Veröffentlichungsoption aktiviert wird.
-Der auf 1.3.2 festgelegte alte Windows-Veröffentlichungsablauf wird dafür nicht verwendet.
+Ohne Lauf-ID ist eine reine macOS-Prüfung möglich. Ab 1.4.0 benötigt die
+Veröffentlichung die Lauf-ID und die ausdrückliche Auswahl **Nach erfolgreicher
+Prüfung veröffentlichen**. Direkt vor der Freigabe müssen die SHA-256-Werte
+aller fünf Downloads noch übereinstimmen.

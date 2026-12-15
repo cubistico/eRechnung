@@ -98,6 +98,9 @@ function isTreatmentCompatible(treatment, country) {
 function showNote() {
   const sel = document.querySelector("#tax_treatment");
   if (!sel) return;
+  // A previous submit error belongs to the old buyer/treatment. A remaining
+  // VAT requirement is checked again on submit, including whitespace-only IDs.
+  document.querySelector('[name="buyer_vat_id"]')?.setCustomValidity("");
   const opt = sel.querySelector("option:checked");
   const explain = document.querySelector("#tax-explain");
   const warn = document.querySelector("#tax-warn");
@@ -290,7 +293,7 @@ function updatePeriodHint() {
   hint.hidden = filled;  // informativ: nur ausblenden, wenn ein Zeitraum eingetragen ist
 }
 
-// Bezugsfelder (Storno/Korrektur) nur bei Belegart != 380 (normale Rechnung) zeigen.
+// Hidden values are kept for switching back, but must not be sent or validated.
 function toggleRefFields() {
   const sel = document.querySelector("#doc_type");
   if (!sel) return;
@@ -298,8 +301,14 @@ function toggleRefFields() {
   document.querySelectorAll(".ref-field").forEach((el) => {
     el.hidden = !show;
   });
+  document.querySelectorAll(".ref-field input").forEach(input => { input.disabled = !show; });
   const refNo = document.querySelector("[name='ref_number']");
   if (refNo) refNo.required = show;
+  const due = document.querySelector('#invoice-form [name="due_date"]');
+  if (due) {
+    due.disabled = sel.value === "381";
+    due.closest("label").hidden = due.disabled;
+  }
 }
 
 // Bezugs-Datum automatisch füllen, wenn die gewählte/getippte Nummer zu einer
@@ -500,7 +509,8 @@ function restoreForm(form, data) {
     if (window.CORRECTION_SOURCE && (["ref_number", "ref_date"].includes(name)
       || (name === "doc_type" && !["381", "384"].includes(data[name][0])))) return;
     const el = form.querySelector(`[name="${name}"]`);
-    if (el) el.value = data[name][0];
+    if (el && name === "bank_account") restoreBankSelection(el, data[name][0]);
+    else if (el) el.value = data[name][0];
   });
   revealInvoiceExtras(form);
 }
@@ -594,22 +604,8 @@ function applyDraft() {
     set("service_start", inv.service_start || (!inv.service_end ? fallbackDate : null));
     set("service_end", inv.service_end || fallbackDate);
   }
-  // Neue Sidecars speichern IBAN/Kontonummer als Option-value. Erst den Schlüssel
-  // suchen, dann auf alte numerische Indizes zurückfallen: internationale
-  // Kontonummern können ebenfalls nur aus Ziffern bestehen.
-  // syncBankSelector() muss vorher gelaufen sein (Optionen existieren).
-  const ba = inv.bank_account;
-  const bsel = form.querySelector('[name="bank_account"]');
-  if (bsel && ba != null && ba !== "") {
-    const key = String(ba);
-    if (Array.from(bsel.options).some((option) => option.value === key)) {
-      bsel.value = key;
-    } else if (/^\d+$/.test(key)) {
-      if (bsel.options[Number(key)]) bsel.selectedIndex = Number(key);
-    }
-    // Ohne Treffer die bestehende Standardauswahl beibehalten.
-    syncUnitDisplay(bsel); // Custom-Trigger-Label nachziehen
-  }
+  const bank = form.querySelector('[name="bank_account"]');
+  if (bank) restoreBankSelection(bank, inv.bank_account);
   // Gesamtrabatt wiederherstellen und ggf. ausklappen.
   set("discount", inv.discount);
   set("discount_reason", inv.discount_reason);
@@ -805,6 +801,8 @@ function updateCustomerActions() {
   const save = document.getElementById("cust-save-btn");
   const remove = document.getElementById("cust-delete-btn");
   const create = document.getElementById("cust-new-btn");
+  const saveItems = document.getElementById("save-items");
+  if (saveItems) saveItems.disabled = busy;
   if (save) save.disabled = busy || !name || !changed;
   if (remove) remove.disabled = busy || !selectedSavedCustomer();
   if (create) create.disabled = busy;
@@ -902,7 +900,7 @@ async function loadReference(r) {
       || issuerSwitchPending || languageSwitchPending || invoiceSubmitPending) return;
   referenceLoadPending = true;
   try {
-    if (invoiceHasContent()) {
+    if (invoiceHasContent(true)) {
       const dialog = document.getElementById("reference-load-dialog");
       const accepted = await new Promise(resolve => {
         dialog.returnValue = "cancel";
@@ -969,7 +967,8 @@ function chooseUnit(select, i) {
   closeUnitMenu();
   select.dispatchEvent(new Event("change", { bubbles: true })); // löst Vorschau-Update aus
 }
-function saveCustomerItems() {
+async function saveCustomerItems() {
+  if (customerSwitchPending || customerSavePending || customerDeletionPending) return;
   const form = document.getElementById("invoice-form");
   const status = document.querySelector("#items-status");
   const name = (form.querySelector('[name="buyer_name"]').value || "").trim();
@@ -977,7 +976,7 @@ function saveCustomerItems() {
     if (status) status.textContent = window.MSG_NEED_NAME_ITEMS || "";
     return;
   }
-  const fd = new FormData();
+  const fd = new URLSearchParams();
   // Positionen zeilenweise (ausgerichtet, leere Beschreibungen filtert der Server).
   form.querySelectorAll("#items .item").forEach((row) => {
     fd.append("description", row.querySelector('[name="description"]').value);
@@ -987,17 +986,34 @@ function saveCustomerItems() {
   });
   // Käuferdaten mitsenden, falls der Kunde neu angelegt werden muss.
   form.querySelectorAll('[name^="buyer_"]').forEach((el) => fd.append(el.name, el.value));
-  changeFetch(window.CUSTOMER_ITEMS_SAVE_URL, { method: "POST", body: fd })
-    .then((r) => r.json())
-    .then((d) => {
-      if (!d || !d.ok) return;
-      const list = window.CUSTOMERS || (window.CUSTOMERS = []);
-      const entry = list.find((c) => (c.name || "").toLowerCase() === d.name.toLowerCase());
-      if (entry) entry.items = d.items;
-      refreshSavedItems();
-      if (status) status.textContent = (window.MSG_ITEMS_SAVED || "") + " (" + d.items.length + ")";
-    })
-    .catch(() => {});
+  clearTimeout(customerSaveTimer);
+  customerSavePending = true;
+  updateCustomerActions();
+  try {
+    await pendingCustomerSave;
+    const response = await changeFetch(window.CUSTOMER_ITEMS_SAVE_URL, { method: "POST", body: fd });
+    const data = await response.json();
+    if (!response.ok || !data.ok) {
+      // Rows and values may have changed while waiting for the response.
+      const current = new FormData(form);
+      const errors = (data.errors || []).filter(({field, index = 0}) =>
+        current.getAll(field)[index] === fd.getAll(field)[index]);
+      if (errors.length) showInvoiceInputErrors(errors);
+      if (status) status.textContent = data.message || window.MSG_ACTION_FAILED;
+      flashError(data.message);
+      return;
+    }
+    window.CUSTOMERS = data.customers;
+    setCustomerIdentity(data.name);
+    refreshSavedItems();
+    if (status) status.textContent = (window.MSG_ITEMS_SAVED || "") + " (" + data.items.length + ")";
+  } catch (error) {
+    if (status && error.name !== "AbortError") status.textContent = window.MSG_ACTION_FAILED;
+    changeError(error);
+  } finally {
+    customerSavePending = false;
+    updateCustomerActions();
+  }
 }
 
 let previewTimer;
@@ -1035,27 +1051,34 @@ function updatePreview(force) {
   const form = document.getElementById("invoice-form");
   const frame = document.getElementById("preview-frame");
   if (!form || !frame || !window.PREVIEW_URL) return;
-  const data = new FormData(form);
+  const data = new URLSearchParams(new FormData(form));
   data.append("_full", "mini");
-  // Dedup: identische Eingabe nicht erneut rendern (spart Server-Renders).
-  let key = null;
-  try { key = new URLSearchParams(data).toString(); } catch (e) { key = null; }
-  if (!force && key !== null && key === _previewLastKey) return;
-  // Veraltete, noch laufende Anfrage abbrechen -> ihre (späte) Antwort wird verworfen
-  // und kann die neuere nicht out-of-order überschreiben; Verbindung wird frei.
+  // Cancel B even if we can reuse the displayed A for a quick A → B → A edit.
   if (_previewAbort) _previewAbort.abort();
+  const key = data.toString();
+  if (!force && key === _previewLastKey) {
+    setPreviewHead(window.MSG_LIVE_PREVIEW);
+    return;
+  }
+  if (force) _previewLastKey = null; // the issuer can change outside the form
   const ctrl = new AbortController();
   _previewAbort = ctrl;
   fetch(window.PREVIEW_URL, { method: "POST", body: data, signal: ctrl.signal })
-    .then((r) => r.text())
+    .then((r) => r.ok ? r.text() : Promise.reject(r))
     .then((html) => {
       // Stale-Guard wie im Drawer: war die Antwort schon gepuffert, ist abort() ein
       // No-op – ohne den Check könnte eine überholte Antwort die neuere überschreiben.
       if (ctrl.signal.aborted || settingsOpen) return;
       _previewLastKey = key; // erst nach Erfolg merken
+      setPreviewHead(window.MSG_LIVE_PREVIEW);
       frame.srcdoc = html;
     })
-    .catch(() => {}); // abgebrochene/fehlgeschlagene ignorieren
+    .catch(() => {
+      if (ctrl.signal.aborted || settingsOpen) return;
+      const message = frame.srcdoc ? window.MSG_PREVIEW_STALE : window.MSG_NO_PREVIEW;
+      setPreviewHead(message);
+      announce(message);
+    });
   // Der ausgeklappte Drawer zeigt das echte PDF und wird NICHT live aktualisiert
   // (PDF-Rendern ist zu langsam für jede Eingabe) -> nur beim Öffnen, s. openPreviewDrawer.
 }
@@ -1103,7 +1126,7 @@ function updateDrawerPreview() {
   const frame = document.getElementById("drawer-frame");
   const form = document.getElementById("invoice-form");
   if (!drawer || drawer.hidden || !frame || !form || !window.PREVIEW_PDF_URL) return;
-  const data = new FormData(form);
+  const data = new URLSearchParams(new FormData(form));
   // #R4: laufende Drawer-Anfrage abbrechen, sonst kann eine langsamere ältere Antwort
   // nach einer neueren landen und ein veraltetes PDF zeigen.
   if (_drawerAbort) _drawerAbort.abort();
@@ -1119,7 +1142,7 @@ function updateDrawerPreview() {
       frame.src = frame._objUrl;
     })
     .catch((err) => {
-      if (err && err.name === "AbortError") return; // bewusst abgebrochen, kein Fehler
+      if (ctrl.signal.aborted || drawer.hidden || err?.name === "AbortError") return;
       frame.removeAttribute("src");
       frame.srcdoc =
         "<!doctype html><meta charset='utf-8'><body style='font:14px sans-serif;padding:40px;color:#888'>" +
@@ -1128,6 +1151,8 @@ function updateDrawerPreview() {
 }
 function schedulePreview(force) {
   clearTimeout(previewTimer);
+  _previewAbort?.abort(); // invalidate immediately, also during the debounce
+  if (force) _previewLastKey = null;
   // 250 ms: spürbar schneller als 350; überholte Anfragen werden ohnehin abgebrochen.
   previewTimer = setTimeout(() => updatePreview(force), 250);
 }
@@ -1270,6 +1295,12 @@ function showCustomerInputErrors(data, body, focus = true) {
   }
   return true;
 }
+function customerFields(form) {
+  // There is no reason to include the (potentially very long) invoice here.
+  const fields = new FormData();
+  form.querySelectorAll('[name^="buyer_"]').forEach(el => fields.append(el.name, el.value));
+  return fields;
+}
 function autosaveCustomer() {
   if (customerDeletionPending || customerSwitchPending || customerSavePending) return pendingCustomerSave;
   // Keep a new customer as a draft until the user explicitly saves it. Otherwise
@@ -1280,8 +1311,7 @@ function autosaveCustomer() {
   if (!form || !window.CUSTOMER_AUTOSAVE_URL) return;
   const nameEl = form.querySelector('[name="buyer_name"]');
   if (!nameEl || !nameEl.value.trim()) return;
-  const fd = new FormData();
-  form.querySelectorAll('[name^="buyer_"]').forEach((el) => fd.append(el.name, el.value));
+  const fd = customerFields(form);
   fd.append("prev_name", lastSavedCustomerName);
   pendingCustomerSave = pendingCustomerSave.then(() => {
     if (customerDeletionPending || customerSwitchPending || customerSavePending) return null;
@@ -1318,13 +1348,16 @@ document.addEventListener("input", (e) => {
     scheduleSellerSave();
     if (e.target.name === "vat_id" || e.target.name === "tax_number") updateTaxnrHint();
     // Bank-/Kontofelder ändern -> Auswähler live nachziehen.
-    if (["iban", "bank_name", "account_number", "bank_kind"].includes(e.target.name)
+    if (["iban", "bic", "bank_name", "account_name", "account_number", "bank_kind", "routing", "swift"].includes(e.target.name)
         || (e.target.name || "").startsWith("acct_")) syncBankSelector();
     validateMasterData();
     return;
   }
-  recalc();
-  schedulePreview();
+  // The change handler first selects the tax treatment for the new country.
+  if (e.target.id !== "buyer_country") {
+    recalc();
+    schedulePreview();
+  }
   // A correction keeps its original deadline unless the payment term is edited.
   if (e.target.name === "buyer_payment_term_days"
       || (e.target.name === "issue_date" && !window.CORRECTION_SOURCE && !window.REVISION_TICKET)) {
@@ -1423,6 +1456,7 @@ document.addEventListener("change", (e) => {
   if (e.target.id === "buyer_country") {
     updateStateField();
     autoSelectTreatment();
+    recalc();
   }
   if (e.target.name?.startsWith("buyer_")) updateCustomerActions();
   schedulePreview();
@@ -1458,7 +1492,7 @@ document.addEventListener("click", (e) => {
     const btn = e.target;
     customerSavePending = true;
     updateCustomerActions();
-    const body = new FormData(form);
+    const body = customerFields(form);
     return pendingCustomerSave.then(() => {
       body.append("prev_name", lastSavedCustomerName);
       return changeFetch(btn.getAttribute("formaction"), {
@@ -1797,10 +1831,25 @@ async function deleteIssuer(form) {
   }
 }
 
-function invoiceHasContent() {
+function invoiceFieldValues() {
   const form = document.getElementById("invoice-form");
-  return !!form && [...form.querySelectorAll('[name="buyer_name"], [name="description"]')]
-    .some((el) => el.value.trim());
+  if (!form) return [];
+  // Include repeating items and optional inputs. The hidden format selector is
+  // user-editable, unlike issuer IDs, revision tokens and other bookkeeping.
+  return [...form.querySelectorAll('input[name]:not([type=hidden]), select[name], textarea[name], #profile')]
+    .map(el => {
+      // The default account's generated key also changes on master-data edits.
+      if (el.name === "bank_account" && el.selectedIndex <= 0) return [el.name, ""];
+      return [el.name, el.type === "checkbox" ? el.checked : el.value];
+    });
+}
+function invoiceHasContent(loadingReference = false) {
+  const fields = invoiceFieldValues();
+  return fields.length !== initialInvoiceFields.length || fields.some(([name, value], i) => {
+    // Choosing an archived reference is itself a change to these three fields.
+    if (loadingReference && ["doc_type", "ref_number", "ref_date"].includes(name)) return false;
+    return name !== initialInvoiceFields[i][0] || value !== initialInvoiceFields[i][1];
+  });
 }
 function confirmIssuerSwitch() {
   const dialog = document.getElementById("issuer-switch-dialog");
@@ -1925,6 +1974,8 @@ document.addEventListener("submit", (event) => {
 // und applyDraft die gespeicherte Konto-Auswahl in existierende Optionen schreiben.
 syncBankSelector();
 
+// Capture the defaults before restoring an unsaved draft or a failed export.
+const initialInvoiceFields = invoiceFieldValues();
 let restoredFromLang = false;
 (function restoreAfterLangSwitch() {
   const raw = sessionStorage.getItem(languageDraftKey());
@@ -2029,24 +2080,53 @@ function announce(msg) {
 
 // Kurz sichtbare Fehlermeldung (macht still scheiternde AJAX-Aktionen sichtbar).
 let _toastTimer;
-// Bankkonten aus dem Stammdaten-Formular sammeln – Hauptkonto (flache Felder) zuerst,
-// dann die weiteren Blöcke. Identifiziert wird ein Konto über seinen Schlüssel (IBAN
-// bzw. Kontonummer bei International); angezeigt als "Bank · …1234".
+function normalizeBankNumber(value) {
+  return value.replace(/\s+/g, "").toUpperCase();
+}
+
+// Keep the versioned key in sync with invoice_core.account_key. A local
+// account number alone can be shared by banks with different routing codes.
 function collectAccounts() {
-  const accts = [];
-  const sf = document.getElementById("settings-form");
-  if (!sf) return accts;
-  const val = (sel, box) => { const el = (box || sf).querySelector(sel); return el ? el.value.trim() : ""; };
-  const push = (box, k, i, a, b) => {
-    const kind = val('[name="' + k + '"]', box) || "iban";
-    const key = kind === "intl" ? val('[name="' + a + '"]', box) : val('[name="' + i + '"]', box);
-    if (key) accts.push({ key: key, bank: val('[name="' + b + '"]', box) });
-  };
-  push(sf, "bank_kind", "iban", "account_number", "bank_name");
-  sf.querySelectorAll(".extra-account").forEach((box) => {
-    push(box, "acct_kind", "acct_iban", "acct_account_number", "acct_bank_name");
-  });
-  return accts;
+  const form = document.getElementById("settings-form");
+  if (!form) return [];
+  const accounts = [];
+  function add(box, prefix) {
+    const field = name => box.querySelector('[name="' + prefix + name + '"]')?.value.trim() || "";
+    const kind = field(prefix ? "kind" : "bank_kind") || "iban";
+    const intl = kind === "intl";
+    const number = normalizeBankNumber(field(intl ? "account_number" : "iban"));
+    if (!number) return;
+    const routing = intl ? normalizeBankNumber(field("routing")) : "";
+    const code = normalizeBankNumber(field(intl ? "swift" : "bic"));
+    const bank = field("bank_name"), holder = field("account_name");
+    const key = "bank:v1:" + JSON.stringify([kind, number, routing, code, bank, holder]);
+    accounts.push({key, number, bank, routing, code, holder, box});
+  }
+  add(form, "");
+  form.querySelectorAll(".extra-account").forEach(box => add(box, "acct_"));
+  return accounts;
+}
+
+function restoreBankSelection(select, stored) {
+  if (stored == null || stored === "" || !select.options.length) return;
+  const key = String(stored);
+  const options = Array.from(select.options);
+  const legacy = options.filter(o => o.dataset?.number === normalizeBankNumber(key));
+  if (options.some(o => o.value === key)) select.value = key;
+  else if (legacy.length === 1) select.value = legacy[0].value;
+  else if (!legacy.length && /^(?:0|[1-9]\d{0,8})$/.test(key) && options[Number(key)]) {
+    // Historical indices were written without leading zeroes.
+    select.selectedIndex = Number(key);
+  } else {
+    // Preserve an unresolved choice across language changes and failed exports.
+    const prompt = document.createElement("option");
+    prompt.textContent = select.dataset.choose;
+    prompt.value = "bank:v1:unresolved";
+    select.prepend(prompt);
+    select.selectedIndex = 0;
+    document.getElementById("bank-select-wrap").hidden = false;
+  }
+  syncUnitDisplay(select);
 }
 
 // Nativen Ordner-Dialog öffnen und den gewählten Pfad ins Eingabefeld schreiben –
@@ -2060,32 +2140,35 @@ function browseDataDir(btn, input) {
     .finally(() => { btn.disabled = false; });
 }
 
-// Anzeigetext eines Kontos: "Bank · …1234" (bzw. nur "…1234" ohne Bankname).
 function acctDisplay(a) {
-  const tail = "…" + a.key.replace(/\s+/g, "").slice(-4);
+  const tail = "…" + a.number.slice(-4);
   return a.bank ? a.bank + " · " + tail : tail;
 }
 
-// Konto-Auswähler (neben der Währung) live aus den eingetragenen Konten aufbauen.
-// Erscheint nur ab 2 Konten. Der option-value ist die IBAN (stabiler Schlüssel):
-// die Auswahl übersteht damit Umsortierungen/Entfernen anderer Konten.
 function syncBankSelector() {
   const wrap = document.getElementById("bank-select-wrap");
   const sel = document.getElementById("bank-account-select");
   if (!wrap || !sel) return;
   const accts = collectAccounts();
-  if (accts.length < 2) { wrap.hidden = true; sel.innerHTML = ""; return; }
   const prev = sel.value;
+  const source = sel.options[sel.selectedIndex]?.accountSource;
   sel.innerHTML = "";
-  accts.forEach((a) => {
+  wrap.hidden = accts.length < 2;
+  for (const a of accts) {
     const o = document.createElement("option");
     o.value = a.key;
-    o.textContent = acctDisplay(a);
+    o.dataset.number = a.number;
+    o.accountSource = a.box;
+    const label = acctDisplay(a);
+    const duplicate = accts.some(other => other !== a && acctDisplay(other) === label);
+    o.textContent = duplicate ? [label, a.routing, a.code, a.holder].filter(Boolean).join(" · ") : label;
     sel.appendChild(o);
-  });
-  if (prev && accts.some((a) => a.key === prev)) sel.value = prev;
-  syncUnitDisplay(sel); // sichtbares Label des Custom-Triggers nachziehen
-  wrap.hidden = false;
+  }
+  if (!accts.length) return;
+  // Keep the selected row while editing its bank details. Removing the row
+  // requires a fresh choice instead of silently switching payment accounts.
+  const current = accts.find(a => a.key === prev) || accts.find(a => a.box === source);
+  restoreBankSelection(sel, current?.key || prev || accts[0].key);
 }
 
 // Toast-Element (einmalig) anlegen oder wiederverwenden – Basis für beide Toasts.
@@ -2197,13 +2280,23 @@ function restoreLivePreview() {
   schedulePreview(true); // Stammdaten könnten sich geändert haben -> Dedup umgehen
 }
 
-function loadDepsAsync() {
+// Replacing the archive panel also replaces its dependency card. Reuse an
+// in-flight check or recent result, but allow retry after a failed request.
+let dependencyCheck;
+let dependencyExpires = 0;
+async function loadDepsAsync() {
   const slot = document.getElementById("deps-card");
   if (!slot || !window.SETTINGS_DEPINFO_URL) return;
-  fetch(window.SETTINGS_DEPINFO_URL)
-    .then((r) => r.text())
-    .then((html) => { slot.innerHTML = html; })
-    .catch(() => {});
+  if (!dependencyCheck || Date.now() >= dependencyExpires) {
+    dependencyExpires = Date.now() + 5 * 60 * 1000;
+    dependencyCheck = fetch(window.SETTINGS_DEPINFO_URL)
+      .then(response => response.ok ? response.text() : Promise.reject(response))
+      .catch(() => { dependencyCheck = null; });
+  }
+  const html = await dependencyCheck;
+  if (!slot.isConnected) return;
+  if (html) slot.innerHTML = html;
+  else slot.textContent = window.MSG_ACTION_FAILED;
 }
 
 let settingsPanelUrl;
@@ -2426,7 +2519,11 @@ async function revealArchiveFile(button) {
       fd.append("filename", fn);
       del.disabled = true;
       changeFetch(del.dataset.url, { method: "POST", body: fd })
-        .then((r) => { if (!r.ok) throw new Error("delete failed"); return loadSettingsPanel(); })
+        .then(async response => {
+          if (response.ok) return loadSettingsPanel();
+          const data = await response.json().catch(() => ({}));
+          flashError(data.message);
+        })
         .catch(changeError)
         .finally(() => { del.disabled = false; });
       return;

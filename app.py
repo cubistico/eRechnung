@@ -1,6 +1,7 @@
 """Lokale Web-App zur Erstellung von ZUGFeRD-E-Rechnungen."""
 from __future__ import annotations
 
+import codecs
 import hashlib
 import json
 import logging
@@ -10,6 +11,7 @@ import secrets
 import sys
 import tempfile
 import threading
+import time
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
@@ -30,6 +32,7 @@ from flask import (
     url_for,
 )
 from itsdangerous import BadSignature, URLSafeTimedSerializer
+from lxml.etree import XMLSyntaxError
 
 import designer_preview
 import document_validation
@@ -44,14 +47,21 @@ from i18n import LANGUAGES, get_ui_lang, localize_rule
 from i18n import t as translate
 from invoice_archive import (
     ArchiveError,
+    archive_bundle_names,
     archive_created_at,
     archive_documents,
     archive_invoice,
+    correction_revision,
     data_lock,
+    delete_archive_bundle,
+    is_sync_conflict,
     recover_archive,
+    recover_interrupted_deletion,
 )
 from invoice_core import (
     UNITS,
+    BankSelectionError,
+    account_key,
     datefmt_filter,
     money_filter,
     payment_days,
@@ -345,16 +355,17 @@ def _set_data_dir(raw: str):
         import filecmp
 
         try:
-            if (old / "exports").is_symlink() or (old / invoice_design.FILE_NAME).is_symlink():
+            if any((old / name).is_symlink() for name in ("exports", "customers.json", invoice_design.FILE_NAME)):
                 return False, "data_dir_err_write"
             exports = _shared_export_files(old)
-            files = [*_issuer_data_files(old), *exports, Path("issuer_preferences.json"), Path(invoice_design.FILE_NAME)]
+            files = [*_issuer_data_files(old), *exports, Path("issuer_preferences.json"),
+                     Path("customers.json"), Path(invoice_design.FILE_NAME)]
             archive_dirs = {Path("output"), *(p.parent / "output" for p in files
                                              if p.name == "seller.json" and p.parent.name != "output")}
             if exports:
                 archive_dirs.add(Path("exports"))
             # Check parents too: a target folder must not redirect a copy elsewhere.
-            for relative in [*files, Path("customers.json"), *archive_dirs]:
+            for relative in [*files, *archive_dirs]:
                 if any((target / p).is_symlink() for p in (relative, *relative.parents)):
                     return False, "data_dir_err_write"
             for relative in files:
@@ -363,12 +374,13 @@ def _set_data_dir(raw: str):
                     not dst.is_file() or (not validation_status.is_receipt(relative)
                                          and not filecmp.cmp(src, dst, shallow=False))
                 ):
+                    if relative == Path("customers.json"):
+                        return False, "data_dir_err_customer_conflict"
                     return False, "data_dir_err_export_conflict" if relative in exports else "issuer_move_conflict"
-            # One copy path for every issuer, including empty archives. Existing
-            # shared customers keep the previous recovery behavior (no overwrite).
+            # Only start copying after every shared and per-issuer file passed.
             for relative in archive_dirs:
                 (target / relative).mkdir(parents=True, exist_ok=True)
-            for relative in [*files, Path("customers.json")]:
+            for relative in files:
                 src, dst = old / relative, target / relative
                 if src.is_file() and (not dst.exists() or validation_status.is_receipt(relative)):
                     dst.parent.mkdir(parents=True, exist_ok=True)
@@ -430,12 +442,11 @@ def data_conflicts() -> list:
             elif s.is_file() and not r.is_file():
                 out.append({"type": "orphan", "name": name, "a": _file_info(s)})
 
-    markers = ("conflicted copy", "in konflikt stehende", "in-konflikt", "konfliktkopie")
     profile_dirs = {p.parent for p in _issuer_data_files(DATA_DIR)}
     for d in sorted({DATA_DIR, DATA_DIR / "output", *(DATA_DIR / p for p in profile_dirs)}):
         if d.is_dir():
             for f in sorted(d.iterdir()):
-                if f.is_file() and any(m in f.name.lower() for m in markers):
+                if f.is_file() and not validation_status.is_receipt(f) and is_sync_conflict(f):
                     out.append({"type": "sync", "name": f.name, "a": _file_info(f)})
     return out
 
@@ -698,6 +709,10 @@ CORRECTION_ENDPOINTS = {
 def _select_issuer():
     if request.endpoint in {"static", "change_confirmation_cancel"}:
         return
+    # Older clients submit nine multipart fields per line item. Keep the
+    # ordinary upload limit and allow larger field counts only for previews.
+    if request.endpoint in {"preview_html", "preview_pdf", "preview", "design_preview"}:
+        request.max_form_parts = 5000
     values = request.args.getlist("issuer") + request.form.getlist("issuer")
     if len(set(values)) > 1:
         abort(400)
@@ -735,6 +750,12 @@ def _select_issuer():
             recover_archive(output_dir(), seller_file())
         except (OSError, ValueError) as exc:
             raise ArchiveError("archive_io", str(exc)) from exc
+    elif request.endpoint in {"index", "validate", "settings_panel"} and (output_dir() / ".archive-pending").is_dir():
+        try:
+            with DATA_LOCK, data_lock(SELLER_FILE.parent):
+                recover_interrupted_deletion(output_dir())
+        except (OSError, ArchiveError):
+            flash(translate(get_ui_lang(request))["archive_delete_failed"], "err")
     retired = _issuer_deleted(g.issuer_seller_file)
     # Only current-invoice designer previews use the active form context.
     # Samples use today's issuer details and their own invoice data.
@@ -748,6 +769,8 @@ def _select_issuer():
             or source and invoice_context):
         kind = request.form.get("doc_type", request.args.get("doc_type"))
         original = correction_original(source) if source else None
+        if original is None and request.endpoint == "generate" and request.form.get("correction_revision"):
+            raise ArchiveError("revision_conflict", "The correction source is no longer available.")
         if not invoice_context or kind not in {"381", "384"} or original is None:
             abort(410)
         g.correction_source = source
@@ -1000,10 +1023,40 @@ def setlang(code):
 
 
 # --- Persistenz ------------------------------------------------------------
+class MasterDataError(Exception):
+    """Stop data-dependent edits until the unreadable file has been restored."""
+
+    def __init__(self, path: Path):
+        super().__init__(path.name)
+        self.path = path
+
+
+@app.errorhandler(MasterDataError)
+def master_data_error(error):
+    lang = get_ui_lang(request)
+    ui = translate(lang)
+    if request.headers.get("X-Requested-With") == "fetch" or request.is_json:
+        return {"ok": False, "message": f"{ui['data_unreadable']} ({error.path.name})"}, 409
+    # The normal template context itself reads the damaged issuer.
+    page = app.jinja_env.get_template("data_recovery.html")
+    return page.render(t=ui, lang=lang, path=error.path, retry=url_for("index")), 409
+
+
+def _read_master(path: Path, missing):
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return missing
+    except (ValueError, OSError) as exc:
+        raise MasterDataError(path) from exc
+
+
 def load_seller() -> dict:
-    if seller_file().exists():
-        return json.loads(seller_file().read_text(encoding="utf-8"))
-    return {"country": "DE"}
+    seller = _read_master(seller_file(), {"country": "DE"})
+    if (not isinstance(seller, dict) or not isinstance(seller.get("accounts", []), list)
+            or any(not isinstance(a, dict) for a in seller.get("accounts", []))):
+        raise MasterDataError(seller_file())
+    return seller
 
 
 def save_seller(data: dict) -> None:
@@ -1098,9 +1151,11 @@ def apply_seller_form(seller: dict, form) -> dict:
 
 
 def load_customers() -> list[dict]:
-    if CUSTOMERS_FILE.exists():
-        return json.loads(CUSTOMERS_FILE.read_text(encoding="utf-8"))
-    return []
+    customers = _read_master(CUSTOMERS_FILE, [])
+    if not isinstance(customers, list) or not all(
+            isinstance(c, dict) and isinstance(c.get("name", ""), str) for c in customers):
+        raise MasterDataError(CUSTOMERS_FILE)
+    return customers
 
 
 def previous_customer_name(form) -> str:
@@ -1113,13 +1168,17 @@ def confirm_customer_changes(customers: list[dict]) -> None:
         before = load_customers()
         details = []
         removed = False
+        # Preserve first-match semantics even in older lists with duplicate names.
+        by_name: dict[str, dict] = {}
+        for customer in customers:
+            by_name.setdefault(customer.get("name", "").lower(), customer)
+        previous = previous_customer_name(request.form).lower()
+        replacement = request.form.get("buyer_name", "").strip().lower()
         for old in before:
             # Use the same identity comparison as prepare_customer_update/delete.
             # casefold() would conflate distinct saved names such as Straße/Strasse.
             name = old.get("name", "").lower()
-            if name == previous_customer_name(request.form).lower():
-                name = request.form.get("buyer_name", "").strip().lower()
-            new = next((c for c in customers if c.get("name", "").lower() == name), {})
+            new = by_name.get(replacement if name == previous else name, {})
             removed = removed or not new
             for detail in change_details(old, new):
                 detail["label"] = f'{old.get("name", "")} · {detail["label"]}'
@@ -1217,17 +1276,17 @@ def parse_items(form) -> list[dict]:
     discounts = form.getlist("item_discount")
     discount_types = form.getlist("item_discount_type")
     discount_reasons = form.getlist("item_discount_reason")
-    for i, (desc, qty, unit, price) in enumerate(
-        zip(
-            form.getlist("description"),
-            form.getlist("quantity"),
-            form.getlist("unit"),
-            form.getlist("unit_price"),
-            strict=False,  # bei abweichenden Längen am kürzesten enden (defensiv)
-        )
-    ):
+    quantities = form.getlist("quantity")
+    units = form.getlist("unit")
+    prices = form.getlist("unit_price")
+    # Export und Vorlagen prüfen die vollständige Zuordnung vorab. Während
+    # der Eingabe darf eine fehlende Spalte die Vorschau nicht abschneiden.
+    for i, desc in enumerate(form.getlist("description")):
         if not desc.strip():
             continue
+        qty = quantities[i] if i < len(quantities) else ""
+        unit = units[i] if i < len(units) else ""
+        price = prices[i] if i < len(prices) else ""
         unit_code = unit or "C62"
         items.append(
             {
@@ -1277,7 +1336,7 @@ def correction_original(source: str, *, issuer: str | None = None) -> dict | Non
     directory = issuer_output_dir(identity) if issuer is not None else output_dir()
     pdf = directory / source
     sidecar = pdf.with_suffix(".json")
-    if not pdf.is_file() or pdf.is_symlink() or sidecar.is_symlink():
+    if is_sync_conflict(pdf) or not pdf.is_file() or pdf.is_symlink() or sidecar.is_symlink():
         return None
     try:
         draft = json.loads(sidecar.read_text(encoding="utf-8"))
@@ -1330,6 +1389,9 @@ def _assemble(form, *, design_override=None, logo_override=None, seller_override
     doc_type = g.get("correction_kind") or form.get("doc_type") or "380"
     if doc_type not in ("380", "381", "384", "386"):
         doc_type = "380"
+    show_reference = doc_type in ("381", "384") or (
+        request.endpoint == "design_preview" and form.get("design_sample") in {"short", "long"}
+    )
     inv = {
         "number": form.get("number", "").strip(),
         "issue_date": form.get("issue_date"),
@@ -1348,15 +1410,15 @@ def _assemble(form, *, design_override=None, logo_override=None, seller_override
             payment_terms_text(_pay_days, inv_lang) if _pay_days is not None else None
         ),
         "doc_type": doc_type,
-        "ref_number": form.get("ref_number", "").strip() or None,
-        "ref_date": form.get("ref_date") or None,
+        "ref_number": (form.get("ref_number", "").strip() or None) if show_reference else None,
+        "ref_date": (form.get("ref_date") or None) if show_reference else None,
         "order_reference": form.get("order_reference", "").strip() or None,
         "discount": _num_str(form.get("discount", "0")),
         "discount_type": "abs" if form.get("discount_type") == "abs" else "pct",
         "discount_reason": form.get("discount_reason", "").strip() or None,
         "prepaid": _num_str(form.get("prepaid", "0")),
         "prepaid_ref": form.get("prepaid_ref", "").strip() or None,
-        "bank_account": form.get("bank_account", "0"),  # gewähltes Konto (0 = Hauptkonto)
+        "bank_account": form.get("bank_account", ""),
     }
     design = (invoice_design.validate_settings(design_override) if design_override is not None else
               invoice_design.assigned_settings(invoice_design.read(SELLER_FILE.parent), current_issuer()))
@@ -1371,10 +1433,15 @@ def _assemble(form, *, design_override=None, logo_override=None, seller_override
         original = g.revision_original["invoice"]
         for key in ("number", "doc_type", "ref_number", "ref_date"):
             inv[key] = original.get(key) or ("380" if key == "doc_type" else None)
-    data = {
-        "seller": seller, "buyer": buyer, "invoice": inv, "items": items,
-        "bank": select_account(seller, inv["bank_account"]),  # gewähltes Zahlungskonto
-    }
+    if inv["doc_type"] == "381":
+        # BT-20 explains the positive cancellation amount without demanding
+        # payment or inheriting a due date from the cancelled invoice.
+        inv["due_date"] = None
+        inv["payment_terms"] = translate(inv_lang)["cancellation_terms"]
+    bank = select_account(seller, inv["bank_account"], strict=True)
+    if bank:
+        inv["bank_account"] = account_key(bank)
+    data = {"seller": seller, "buyer": buyer, "invoice": inv, "items": items, "bank": bank}
 
     html, (line_total, discount, tax_basis, tax_total, grand_total, treatment) = \
         render_invoice_preview(seller, buyer, inv, items, mode=form.get("_full") or "")
@@ -1444,7 +1511,10 @@ def archived_invoices() -> list[dict]:
         number = _record_number(data)
         if not number or data is None:
             continue
-        row = {"number": number, "date": data["invoice"].get("issue_date") or ""}
+        issue = data["invoice"].get("issue_date")
+        if issue and not isinstance(issue, str):
+            continue
+        row = {"number": number, "date": issue or ""}
         if _correction_record(data, current_issuer()):
             row.update({kind: url_for("index", correction_source=document.name, doc_type=kind, revision_ticket=None)
                         for kind in ("381", "384")})
@@ -1460,8 +1530,21 @@ def archived_invoices() -> list[dict]:
 DEFAULT_TERM_DAYS = 14  # Standard-Zahlungsziel für neue Kunden (pro Kunde änderbar)
 
 
+def _correction_revision() -> str:
+    if not g.get("correction_original"):
+        return ""
+    if "correction_revision" not in g:
+        try:
+            g.correction_revision = correction_revision(
+                output_dir() / g.correction_source, g.correction_original, current_issuer(), issuer_scope(),
+            )
+        except (OSError, ValueError) as exc:
+            raise ArchiveError("revision_conflict", "Cannot read the correction source.") from exc
+    return g.correction_revision
+
+
 @app.route("/")
-def index(submitted_form=None, master_conflict=False, form_errors=None):
+def index(submitted_form=None, master_conflict=False, form_errors=None, correction_conflict=False):
     seller = invoice_seller()
     numbers = used_invoice_numbers()
     profiles = issuer_profiles(include_deleted=True)
@@ -1507,6 +1590,8 @@ def index(submitted_form=None, master_conflict=False, form_errors=None):
         "form.html",
         seller=seller,
         seller_revision=seller_revision(seller),
+        correction_revision=_correction_revision(),
+        correction_conflict=correction_conflict,
         issuers=[p for p in profiles if not p["deleted"]],
         retired_issuers=[p for p in profiles if p["deleted"]],
         default_issuer_id=default_issuer(),
@@ -1562,13 +1647,18 @@ def customers_autosave():
 def customers_items_save():
     """Aktuelle Rechnungspositionen beim ausgewählten Kunden speichern (AJAX)."""
     name = request.form.get("buyer_name", "").strip()
-    items = stored_items(parse_items(request.form))
+    ui = translate(get_ui_lang(request))
     if not name:
-        return {"ok": False, "error": "no_name"}, 400
+        return {"ok": False, "error": "no_name", "message": ui["customer_name_missing"]}, 400
+    errors = invoice_input_errors(request.form, items_only=True)
+    if errors:
+        return {"ok": False, "error": "invalid_items", "message": ui["input_check_fields"],
+                "errors": [dict(error, message=ui[error["key"]]) for error in errors]}, 422
+    items = stored_items(parse_items(request.form))
     if not items:
-        return {"ok": False, "error": "no_items"}, 400
+        return {"ok": False, "error": "no_items", "message": ui["need_item"]}, 400
     saved = save_customer_items(name, items, buyer_from_form(request.form))
-    return {"ok": True, "name": name, "items": saved}
+    return {"ok": True, "name": name, "items": saved, "customers": load_customers()}
 
 
 @app.route("/customers/save", methods=["POST"])
@@ -1798,12 +1888,28 @@ def preview_pdf():
     )
 
 
+@app.errorhandler(BankSelectionError)
+def bank_selection_error(error):
+    message = translate(get_ui_lang(request))["bank_choose_again"]
+    if request.endpoint == "generate":
+        flash(message, "err")
+        return index(submitted_form=request.form), 422
+    return {"ok": False, "message": message}, 422
+
+
 @app.route("/generate", methods=["POST"])
 def generate():
     ui = translate(get_ui_lang(request))
+    master_changed = request.form.get("seller_revision") != seller_revision(invoice_seller())
+    # _select_issuer reread the source under the same lock as publication. Do
+    # not rebind an old draft to a revised original without explicit approval.
+    if g.get("correction_original") and request.form.get("correction_revision") != _correction_revision():
+        draft = request.form.copy()
+        draft.pop("correction_revision", None)
+        return index(submitted_form=draft, correction_conflict=True, master_conflict=master_changed), 409
     # Keep conflict detection ahead of input errors: an invalid amount must not
     # silently refresh the issuer revision and conceal an external master edit.
-    if request.form.get("seller_revision") != seller_revision(invoice_seller()):
+    if master_changed:
         return index(submitted_form=request.form, master_conflict=True), 409
 
     def invalid_form(message, errors=None):
@@ -1840,7 +1946,12 @@ def generate():
     confirm_customer_changes(customers)
 
     is_xr = data["invoice"]["profile"] == "xrechnung"
-    xml = build_xml(data)
+    try:
+        xml = build_xml(data)
+    except (ValueError, XMLSyntaxError):
+        # XML-incompatible characters and schema errors must leave the entire
+        # draft editable, without exposing library diagnostics or customer data.
+        return invalid_form(ui["input_xml_invalid"])
     # XRechnung: die einreichbare .xml ist der Hauptbeleg; das PDF ist nur ein
     # visuelles Sichtexemplar (kein eingebettetes XML). ZUGFeRD: ein hybrides PDF.
     pdf = render_html_pdf(html) if is_xr else build_pdf(html, xml)
@@ -2020,20 +2131,22 @@ def archive_delete():
             and not path.is_symlink() and path.is_file()):
         if invoice_revisions.versions(output_dir(), filename):
             return translate(get_ui_lang(request))["revision_delete_protected"], 409
-        files = list(dict.fromkeys([path, *(path.with_suffix("." + suffix) for suffix in ("pdf", "json", "xml", "csv"))]))
+        files = [path, *(path.parent / name for name in sorted(archive_bundle_names(path.stem) - {path.name}))]
         if any(p.is_symlink() or (p.exists() and not p.is_file()) for p in files):
             abort(409)
-        existing = [p for p in files if p.exists()]
         ui = translate(get_ui_lang(request))
-        confirm_change(ui["confirm_delete_title"], ui["change_archive_warning"],
-                       {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in existing}, None,
-                       [{"label": p.name, "before": ui["change_exists"], "after": ui["change_deleted"]}
-                        for p in existing])
-        for p in existing:
-            p.unlink()
-        for document in (path, path.with_suffix(".pdf"), path.with_suffix(".xml")):
-            validation_status.receipt_path(document).unlink(missing_ok=True)
-        flash(translate(get_ui_lang(request))["invoice_deleted"], "ok")
+        try:
+            hashes = {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in files if p.exists()}
+            confirm_change(ui["confirm_delete_title"], ui["change_archive_warning"], hashes, None,
+                           [{"label": name, "before": ui["change_exists"], "after": ui["change_deleted"]}
+                            for name in hashes])
+            delete_archive_bundle(path, hashes)
+        except (OSError, ArchiveError):
+            if request.headers.get("X-Requested-With") == "fetch":
+                return {"ok": False, "message": ui["archive_delete_failed"]}, 409
+            flash(ui["archive_delete_failed"], "err")
+            return render_template("validate.html", result=None, depinfo={}, **_settings_context()), 409
+        flash(ui["invoice_deleted"], "ok")
     return redirect(url_for("validate"))
 
 
@@ -2121,7 +2234,21 @@ def _version_gt(a: str, b: str) -> bool:
     return pa > pb
 
 
+_deps_lock = threading.Lock()
+_deps_cache: tuple[float, dict] | None = None
+
+
 def drafthorse_version_info() -> dict:
+    """Share one check across archive page changes and concurrent requests."""
+    global _deps_cache
+    with _deps_lock:
+        if _deps_cache is None or time.monotonic() >= _deps_cache[0]:
+            info = _fetch_drafthorse_version()
+            _deps_cache = (time.monotonic() + (30 if info.get("error") else 300), info)
+        return _deps_cache[1].copy()
+
+
+def _fetch_drafthorse_version() -> dict:
     """Installierte drafthorse-Version mit der neuesten auf PyPI vergleichen."""
     import importlib.metadata as meta
 
@@ -2200,32 +2327,29 @@ def _settings_context() -> dict:
         issue_date = None
         created_at = None
         exportable = False
+        problem = d is None and sidecar.is_file()
         profile_kind = None
         has_receipt = False
         if d is not None:
             try:
                 has_receipt = isinstance(d.get("_archive"), dict) and bool(d["_archive"].get("fingerprint"))
                 created_at = archive_created_at(d)
-                inv = d.get("invoice") or {}
+                inv = d["invoice"]
                 profile_kind = inv.get("profile")
-                number = (inv.get("number") or "").strip() or None
+                number = _record_number(d)
                 buyer_name = (d.get("buyer") or {}).get("name")
-                treatment = TAX_TREATMENTS.get(
-                    inv.get("tax_treatment") or "de_19", TAX_TREATMENTS["de_19"]
-                )
-                *_, amount = compute_totals(
-                    d.get("items") or [], cast(Decimal, treatment["rate"]),
-                    _dec(inv.get("discount") or "0"), inv.get("discount_type") or "abs",
-                )
                 currency = inv.get("currency") or "EUR"
-                exportable = True
                 if inv.get("issue_date"):
-                    try:
-                        issue_date = date.fromisoformat(inv["issue_date"])
-                    except (ValueError, TypeError):
-                        pass
-            except (ValueError, OSError, ArithmeticError, AttributeError, TypeError):
-                logger.warning("Sidecar %s nicht lesbar/berechenbar", sidecar.name, exc_info=True)
+                    issue_date = date.fromisoformat(inv["issue_date"])
+                # Only check the row shape here. Visible rows get the full
+                # calculation below, exports independently verify their sources.
+                exportable = isinstance(d.get("items"), list) and all(
+                    isinstance(item, dict) and "quantity" in item and "unit_price" in item
+                    for item in d["items"])
+                problem = not exportable
+            except (ValueError, KeyError, AttributeError, TypeError):
+                problem = True
+                logger.warning("Cannot display archive metadata: %s", sidecar.name)
         if not number and p.stem.startswith("Rechnung_"):
             # Ohne Sidecar: Nummer aus dem Tool-Namensschema ableiten (wie
             # used_invoice_numbers); fremde Dateien zeigen den Dateinamen.
@@ -2246,7 +2370,9 @@ def _settings_context() -> dict:
                 "created_time": created_at.strftime("%Y-%m-%d %H:%M") if created_at else "",
                 "created_source": "archived" if created_at else "invoice" if issue_date else "unknown",
                 "created_sort": sort_date.timestamp() if sort_date else float("-inf"),
-                "has_draft": sidecar.is_file() and not sidecar.is_symlink(),
+                "has_draft": not problem and sidecar.is_file() and not sidecar.is_symlink(),
+                "data_error": problem,
+                "amount_source": d if exportable else None,
                 "can_export": exportable,
                 "validation": None,
                 "profile_kind": profile_kind,
@@ -2256,8 +2382,8 @@ def _settings_context() -> dict:
                 "issuer_deleted": profile["deleted"],
                 "year": period_date.year if period_date else None,
                 "quarter": (period_date.month - 1) // 3 + 1 if period_date else None,
-                "can_correct": _correction_record(d, identity),
-                "can_revise": has_receipt and not profile["deleted"],
+                "can_correct": not problem and _correction_record(d, identity),
+                "can_revise": not problem and has_receipt and not profile["deleted"],
                 "has_versions": (p.parent / ".versions" / p.stem).is_dir(),
                 "xml_filename": (
                     f"{p.stem}.xml" if p.with_suffix(".xml").exists() else None
@@ -2292,15 +2418,27 @@ def _settings_context() -> dict:
     quarters = [{"key": f"{y}-Q{q}", "year": y, "quarter": q}
                 for y, q in sorted({(row["year"], row["quarter"]) for row in archive if row["year"] is not None},
                                    key=lambda period: (-period[0], period[1]))]
-    candidates = [[row["issuer_id"], row["filename"], f'{row["year"]}-Q{row["quarter"]}']
-                  for row in archive if row["can_export"]]
+    filtered_rows = archive
     total = len(archive)
     pages = max(1, (total + 99) // 100)
     page = max(1, min(request.args.get("page", 1, type=int) or 1, pages))
     archive = archive[(page - 1) * 100:page * 100]
     for row in archive:
+        source = row.pop("amount_source")
+        if source is not None:
+            try:
+                inv = source["invoice"]
+                treatment = TAX_TREATMENTS.get(inv.get("tax_treatment") or "de_19", TAX_TREATMENTS["de_19"])
+                *_, row["amount"] = compute_totals(
+                    source["items"], cast(Decimal, treatment["rate"]),
+                    _dec(inv.get("discount") or "0"), inv.get("discount_type") or "abs",
+                )
+            except (ValueError, ArithmeticError, KeyError, TypeError, AttributeError):
+                row.update(data_error=True, can_export=False, can_correct=False, can_revise=False, has_draft=False)
         checked_file = issuer_output_dir(row["issuer_id"]) / row["validation_file"]
         row["validation"] = validation_status.read(checked_file, ruleset, row["profile_kind"])
+    candidates = [[row["issuer_id"], row["filename"], f'{row["year"]}-Q{row["quarter"]}']
+                  for row in filtered_rows if row["can_export"]]
     return {
         "archive": archive,
         "archive_total": total,
@@ -2440,10 +2578,11 @@ def export_csv():
         raise JournalConflict(Path(only).name, "unreadable")
     rows = []
     snapshots: dict[Path, str] = {}
+    seen_numbers: set[tuple[str, str]] = set()
     for identity, p in sources:
         sidecar = p.with_suffix(".json")
         if not p.is_file() or p.is_symlink() or not sidecar.is_file() or sidecar.is_symlink():
-            if selection or only:
+            if selection or only or p.stem.startswith("Rechnung_"):
                 raise JournalConflict(p.name, "unreadable")
             continue
         try:
@@ -2475,8 +2614,15 @@ def export_csv():
                 "prepaid": prepaid, "due": due,
                 "tax_basis": net, "tax_amount": vat,
             }, identity))
-            # Check dates before filtering: stale JSON must not silently exclude
-            # an invoice. Keep excluded documents in the final snapshot recheck.
+            # Check number and date before filtering: conflicting copies may
+            # disagree on the date. Recheck even excluded files at the end.
+            number = _record_number(d)
+            if not number:
+                raise JournalConflict(p.name, "unreadable")
+            key = identity, number
+            if key in seen_numbers:
+                raise JournalConflict(p.name, "duplicate")
+            seen_numbers.add(key)
             if (frm and issue < frm) or (to and issue > to):
                 continue
             rows.append([
@@ -2671,7 +2817,7 @@ def _validate_request():
     # Archived files have a known container: an XML named .pdf (or vice versa)
     # must not acquire a successful persisted status through content sniffing.
     is_xml = (archive_path.suffix.lower() == ".xml" if archive_path is not None
-              else raw.lstrip().startswith(b"<"))
+              else raw.removeprefix(codecs.BOM_UTF8).lstrip().startswith(b"<"))
     if is_xml:
         xml = raw
     else:

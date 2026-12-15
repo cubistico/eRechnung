@@ -274,7 +274,17 @@
   <input type="hidden" name="_customer_identity" value="">
   <input type="hidden" name="issuer" value="{{ issuer_id }}">
   <input type="hidden" name="seller_revision" value="{{ seller_revision }}">
-  {% if correction_source %}<input type="hidden" name="correction_source" value="{{ correction_source }}">{% endif %}
+  {% if correction_source %}
+  <input type="hidden" name="correction_source" value="{{ correction_source }}">
+  {% if correction_conflict %}
+  <div class="callout" id="correction-conflict" role="alert">
+    <p>{{ t.export_correction_conflict }}</p>
+    <label class="check"><input type="checkbox" name="correction_revision" value="{{ correction_revision }}" required> {{ t.export_correction_ack }}</label>
+  </div>
+  {% else %}
+  <input type="hidden" name="correction_revision" value="{{ correction_revision }}">
+  {% endif %}
+  {% endif %}
   {% if revision_ticket %}<input type="hidden" name="revision_ticket" value="{{ revision_ticket }}">{% endif %}
   <input type="hidden" name="profile" id="profile" value="en16931">
 
@@ -303,7 +313,7 @@
       <label>{{ t.currency }}<input name="currency" value="EUR" maxlength="3"></label>
       <label class="bank-select" id="bank-select-wrap" hidden>{{ t.bank_account }}
         <span class="unitsel">
-          <select name="bank_account" id="bank-account-select" class="unit" aria-hidden="true" tabindex="-1"></select>
+          <select name="bank_account" id="bank-account-select" data-choose="{{ t.bank_choose_again }}" class="unit" aria-hidden="true" tabindex="-1"></select>
           <button type="button" class="unitsel-btn" role="combobox" aria-haspopup="listbox" aria-expanded="false"><span class="unitsel-label"></span></button>
           <span class="combo-caret" aria-hidden="true"></span>
         </span>
@@ -577,6 +587,7 @@
   window.MSG_CONFIRM_DELETE = {{ t['confirm_delete_text']|tojson }};
   window.MSG_LIVE_PREVIEW = {{ t['live_preview']|tojson }};
   window.MSG_NO_PREVIEW = {{ t['no_preview']|tojson }};
+  window.MSG_PREVIEW_STALE = {{ t['preview_stale']|tojson }};
   window.MSG_PERIOD_HINT = {{ t['service_period_hint']|tojson }};
   window.MSG_PERIOD_HINT_PREPAY = {{ t['service_period_hint_prepay']|tojson }};
   window.MSG_SETTINGS_OPENED = {{ t['settings_opened']|tojson }};

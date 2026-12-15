@@ -152,12 +152,23 @@ def test_dmg_checks_installed_copy_and_always_detaches(tmp_path, monkeypatch, fa
         assert not bundles
 
 
-@pytest.mark.parametrize("case", ["both", "legacy", "empty", "missing_dmg", "changed_dmg", "changed_zip", "duplicate"])
+@pytest.mark.parametrize("case", [
+    "both", "legacy", "empty", "missing_dmg", "changed_dmg", "changed_zip", "duplicate",
+    "shared", "shared_no_run", "shared_mac_only", "shared_installer", "shared_checksum", "shared_readme",
+])
 def test_publish_requires_every_verified_download(monkeypatch, case):
     """Exercise the actual publish gate without allowing any GitHub writes."""
     archive = "eRechnung.app.zip"
     dmg = "eRechnung.dmg"
     expected = {archive: "sha256:zip", dmg: "sha256:dmg"}
+    shared = case.startswith("shared")
+    tag = "v1.4.0" if shared else "v1.2.1"
+    monkeypatch.setenv("WINDOWS_RUN_ID", "123" if shared and case != "shared_no_run" else "")
+    installer = "eRechnung-1.4.0-windows-x64-beta.1-setup.exe"
+    windows = {"shared_installer": installer, "shared_checksum": installer + ".sha256",
+               "shared_readme": "README-Beta.txt"}
+    if shared and case != "shared_mac_only":
+        expected.update({name: "sha256:" + key for key, name in windows.items()})
     if case == "legacy":
         expected.pop(dmg)
     if case == "empty":
@@ -170,7 +181,9 @@ def test_publish_requires_every_verified_download(monkeypatch, case):
         next(asset for asset in assets if asset["name"] == changed)["digest"] = "sha256:changed"
     if case == "duplicate":
         assets.append(assets[0].copy())
-    monkeypatch.setenv("RELEASE_TAG", "v1.2.1")
+    if case in windows:
+        next(asset for asset in assets if asset["name"] == windows[case])["digest"] = "sha256:changed"
+    monkeypatch.setenv("RELEASE_TAG", tag)
     monkeypatch.setenv("HAS_DMG", "false" if case == "legacy" else "true")
     monkeypatch.setenv("EXPECTED_DIGESTS", json.dumps(expected))
     monkeypatch.setattr(subprocess, "check_output", lambda *a, **kw: json.dumps({"assets": assets}))
@@ -178,9 +191,9 @@ def test_publish_requires_every_verified_download(monkeypatch, case):
     monkeypatch.setattr(subprocess, "run", lambda cmd, **kw: published.append(cmd))
     workflow = (Path(__file__).resolve().parents[1] / ".github/workflows/release-check.yml").read_text()
     source = textwrap.dedent(workflow.rsplit("python - <<'PY'\n", 1)[1].split("\n          PY")[0])
-    if case in {"both", "legacy"}:
+    if case in {"both", "legacy", "shared"}:
         exec(compile(source, "release-check-publish", "exec"), {})
-        assert published == [["gh", "release", "edit", "v1.2.1", "--draft=false", "--latest"]]
+        assert published == [["gh", "release", "edit", tag, "--draft=false", "--latest"]]
     else:
         with pytest.raises(SystemExit):
             exec(compile(source, "release-check-publish", "exec"), {})

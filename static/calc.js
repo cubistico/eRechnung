@@ -5,13 +5,13 @@
 (function (root) {
   "use strict";
 
-  // Zahleneingabe -> Number. Deutsche Schreibweise: Komma = Dezimaltrenner, Punkte
+  // Zahleneingabe -> normalisierter Dezimaltext. Deutsche Schreibweise: Komma = Dezimaltrenner, Punkte
   // = Tausender. Ohne Komma gilt der Punkt (falls vorhanden) als Dezimaltrenner.
   // MUSS mit _num_str() in app.py übereinstimmen, sonst weichen Vorschau und PDF ab.
-  function parseNumber(v) {
-    if (v == null) return 0;
+  function numericText(v) {
+    if (v == null) return "0";
     var s = String(v).trim();
-    if (!s) return 0;
+    if (!s) return "0";
     if (s.length > 128) return null;
     if (s.indexOf(",") !== -1) {
       if (!/^[+-]?(?:[0-9]*|[0-9]{1,3}(?:\.[0-9]{3})+),[0-9]*(?:[eE][+-]?[0-9]+)?$/.test(s)) return null;
@@ -26,73 +26,79 @@
     // Same supported range as invoice_validation.input_number, including values
     // that underflow to zero in JavaScript but are nonzero Decimal values.
     const nonzero = /[1-9]/.test(s.split(/[eE]/)[0]);
-    return Number.isFinite(value) && (!nonzero || (magnitude >= 1e-12 && magnitude <= 1e12)) ? value : null;
+    return Number.isFinite(value) && (!nonzero || (magnitude >= 1e-12 && magnitude <= 1e12)) ? s : null;
+  }
+
+  function parseNumber(v) {
+    const s = numericText(v);
+    return s === null ? null : Number(s);
   }
 
   // Keep the live preview usable while typing; export validates the full input.
   function num(v) { return parseNumber(v) ?? 0; }
 
-  // 2 Dezimalen, kaufmännisch (HALF_UP) – Gegenstück zu q() in zugferd.py. Reine
-  // Float-Arithmetik kann Decimal nicht 100 % treffen; der kleine Epsilon-Schubs
-  // fängt die üblichen x,xx5-Fälle (z. B. 1.005 -> 1.01) wie ROUND_HALF_UP.
-  function q(x) {
-    return Math.round((x + 1e-9) * 100) / 100;
+  // Zähler und Nenner aus dem Originaltext bilden. Erst nach Multiplikation
+  // auf ganze Cent runden, damit auch Werte knapp unter 0,005 korrekt bleiben.
+  function decimal(value) {
+    const text = numericText(value);
+    if (!text || Number(text) === 0) return {n: 0n, d: 1n};
+    const [mantissa, exponent = "0"] = text.split(/[eE]/);
+    const [whole, fraction = ""] = mantissa.split(".");
+    const digits = BigInt(whole + fraction);
+    const scale = fraction.length - Number(exponent);
+    return scale >= 0 ? {n: digits, d: 10n ** BigInt(scale)}
+                      : {n: digits * 10n ** BigInt(-scale), d: 1n};
   }
 
-  // Netto einer Position (gerundet wie compute_totals): Brutto = q(Menge x Preis),
-  // minus Positionsrabatt (Prozent oder fester Betrag, gedeckelt aufs Brutto).
+  function rounded(n, d) {
+    if (n < 0n) return -rounded(-n, d);
+    return (n + d / 2n) / d; // ROUND_HALF_UP
+  }
+
+  function amount(cents) { return Number(cents) / 100; }
+
+  function q(value) {
+    const {n, d} = decimal(value);
+    return amount(rounded(n * 100n, d));
+  }
+
+  function percentage(cents, value) {
+    const {n, d} = decimal(value);
+    return rounded(cents * n, 100n * d);
+  }
+
+  function deduction(cents, value, percent) {
+    const {n, d} = decimal(value);
+    if (n <= 0n) return 0n;
+    const discount = percent ? rounded(cents * n, 100n * d) : rounded(n * 100n, d);
+    return discount > cents ? cents : discount;
+  }
+
+  function lineCents(qty, price, discVal, discType) {
+    const quantity = decimal(qty);
+    const unitPrice = decimal(price);
+    if (quantity.n <= 0n || unitPrice.n <= 0n) return 0n;
+    const gross = rounded(quantity.n * unitPrice.n * 100n, quantity.d * unitPrice.d);
+    return gross - deduction(gross, discVal, discType !== "abs");
+  }
+
   function lineNet(qty, price, discVal, discType) {
-    var gross = q(Math.max(0, num(qty)) * Math.max(0, num(price)));
-    var d = num(discVal);
-    if (d < 0) d = 0;
-    var disc;
-    if (discType === "abs") {
-      disc = q(d);
-      if (disc > gross) disc = gross;
-    } else {
-      if (d > 100) d = 100;
-      disc = q((gross * d) / 100);
-    }
-    return q(gross - disc);
+    return amount(lineCents(qty, price, discVal, discType));
   }
 
-  // Gesamtsummen, Stufe für Stufe gerundet wie compute_totals + die Anzahlungs-
-  // Logik aus render_invoice_preview. opts: { items:[{qty,price,discVal,discType}],
-  // rate, discount, discountType, prepaid }.
+  // Alle Zwischenwerte bleiben ganzzahlige Cent bis zur Rückgabe an die UI.
   function totals(opts) {
     opts = opts || {};
-    var lineTotal = 0;
-    var lines = (opts.items || []).map(function (it) {
-      var ln = lineNet(it.qty, it.price, it.discVal, it.discType);
-      lineTotal += ln;
-      return ln;
-    });
-    lineTotal = q(lineTotal);
-
-    var d = num(opts.discount);
-    if (d < 0) d = 0;
-    var discount;
-    if (opts.discountType === "pct") {
-      if (d > 100) d = 100;
-      discount = q((lineTotal * d) / 100);
-    } else {
-      discount = q(d);
-      if (discount > lineTotal) discount = lineTotal;
-    }
-
-    var basis = q(lineTotal - discount);
-    var tax = q((basis * num(opts.rate)) / 100);
-    var grand = q(basis + tax);
-
-    var prepaid = num(opts.prepaid);
-    if (prepaid < 0) prepaid = 0;
-    prepaid = q(prepaid);
-    if (prepaid > grand) prepaid = grand;
-    var due = q(grand - prepaid);
-
+    const lines = (opts.items || []).map(it => lineCents(it.qty, it.price, it.discVal, it.discType));
+    const net = lines.reduce((sum, line) => sum + line, 0n);
+    const discount = deduction(net, opts.discount, opts.discountType === "pct");
+    const basis = net - discount;
+    const tax = percentage(basis, opts.rate);
+    const grand = basis + tax;
+    const prepaid = deduction(grand, opts.prepaid, false);
     return {
-      lines: lines, net: lineTotal, discount: discount, basis: basis,
-      tax: tax, grand: grand, prepaid: prepaid, due: due,
+      lines: lines.map(amount), net: amount(net), discount: amount(discount), basis: amount(basis),
+      tax: amount(tax), grand: amount(grand), prepaid: amount(prepaid), due: amount(grand - prepaid),
     };
   }
 
