@@ -160,7 +160,9 @@
     dialog.querySelectorAll('[data-property="signoff_position"]').forEach(button => { button.disabled = !positionedSignoff; });
     if ($('signoff').value !== draft.signoff) $('signoff').value = draft.signoff;
     $('table-stripes').checked = draft.table_stripes === 'on';
-    $('color').value = draft.accent; $('color-text').value = draft.accent;
+    $('color').value = draft.accent;
+    // Keep an incomplete hex value visible until corrected or explicitly replaced.
+    if (!$('color-text').hasAttribute('aria-invalid')) $('color-text').value = draft.accent;
     dialog.querySelectorAll('[data-color]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.color.toLowerCase() === draft.accent.toLowerCase())));
     const others = current().used_by.filter(p => p.id !== designIssuer);
     $('used-by').textContent = current().used_by.length ? text('used_by') + ': ' + current().used_by.map(p => p.label).join(', ') : '';
@@ -262,7 +264,8 @@
     try {
       const result = await readResponse(await fetch(issuerUrl(config.stateUrl), { cache: 'no-store', signal: ctrl.signal }));
       if (ctrl.signal.aborted || !dialog.open) return;
-      if (result.scope !== config.scope || result.issuer.id !== designIssuer) throw Object.assign(new Error(text('conflict')), { conflict: true });
+      // The form updates its scope after a confirmed directory move in this window.
+      if (result.scope !== (window.ISSUER_SCOPE ?? config.scope) || result.issuer.id !== designIssuer) throw Object.assign(new Error(text('conflict')), { conflict: true });
       state = result;
       renderTemplates();
       choose(state.assigned); baseline = snapshot(); sync();
@@ -322,9 +325,10 @@
   function draftChanged() {
     $('shared').checked = false;
     $('section-reset-status').textContent = ''; $('history-status').textContent = '';
-    $('color-text').removeAttribute('aria-invalid'); error(''); sync(); showHtml(); preview();
+    error(''); sync(); showHtml(); preview();
   }
   function edit(key, value, inputGroup = null) {
+    if (key === 'accent') $('color-text').removeAttribute('aria-invalid');
     if (key === 'page_footer_style') {
       draft.footer_position = value === 'off' ? 'flow' : 'page';
       if (value !== 'off') draft.page_footer_style = value;
@@ -338,8 +342,9 @@
   dialog.querySelectorAll('[data-line-property]').forEach(control => control.addEventListener('change', e => edit(control.dataset.lineProperty, e.target.value)));
   $('signoff').addEventListener('input', e => edit('signoff', e.target.value, 'signoff'));
   $('table-stripes').addEventListener('change', e => edit('table_stripes', e.target.checked ? 'on' : 'off'));
+  const validAccent = value => /^#[0-9a-f]{6}$/i.test(value);
   $('color-text').addEventListener('input', e => {
-    if (/^#[0-9a-f]{6}$/i.test(e.target.value)) edit('accent', e.target.value.toLowerCase(), 'color-text');
+    if (validAccent(e.target.value)) edit('accent', e.target.value.toLowerCase(), 'color-text');
     else e.target.setAttribute('aria-invalid', 'true');
   });
   for (const id of ['color', 'color-text', 'signoff']) {
@@ -350,6 +355,7 @@
     if (busy || !state || pendingDiscard) return;
     const restored = history[direction]();
     if (!restored) return;
+    if (restored.accent !== draft.accent) $('color-text').removeAttribute('aria-invalid');
     draft = restored; draftChanged();
     $('history-status').textContent = text(direction === 'undo' ? 'undone' : 'redone');
   }
@@ -376,6 +382,7 @@
     return [...properties];
   }
   $('reset-section').addEventListener('click', () => {
+    if (section === 'global') $('color-text').removeAttribute('aria-invalid');
     for (const key of sectionProperties()) draft[key] = current().settings[key];
     history.push(draft); draftChanged();
     $('section-reset-status').textContent = text(section === 'global' ? 'general_restored' : 'section_restored');
@@ -598,11 +605,15 @@
     // Painting a canvas must not recenter a preview the user has scrolled.
   });
   function data(pdf = false) {
-    const invoice = new FormData(document.getElementById('invoice-form'));
-    // A different issuer gets sample data only, never the active invoice's
-    // customer, payment-account selection or correction/revision context.
-    const form = designIssuer === config.issuer ? invoice : new FormData();
-    if (form !== invoice) for (const key of ['language', 'issue_date', 'due_date']) form.set(key, invoice.get(key) || '');
+    const invoice = document.getElementById('invoice-form');
+    // Samples only need the language and dates. Keep line items, customer and
+    // revision context exclusive to the active issuer's current invoice.
+    const currentInvoice = designIssuer === config.issuer && $('sample').value === 'current';
+    const form = currentInvoice ? new URLSearchParams(new FormData(invoice)) : new URLSearchParams();
+    if (!currentInvoice) for (const key of ['language', 'issue_date', 'due_date']) {
+      const field = invoice.elements.namedItem(key);
+      if (field && !field.disabled) form.set(key, field.value);
+    }
     form.set('issuer', designIssuer);
     form.set('design', JSON.stringify(draft)); form.set('design_scope', state.scope); form.set('design_sample', $('sample').value);
     form.set('design_sample_extra', $('sample-extra').checked ? '1' : '0');
@@ -632,7 +643,7 @@
     $('preview-status').textContent = text('loading');
     try {
       const form = data(pdf);
-      const cacheKey = !pdf && [...form.values()].every(value => typeof value === 'string') ? JSON.stringify([...form]) : null;
+      const cacheKey = pdf ? null : form.toString();
       let value = cacheKey && previewCache.get(cacheKey);
       if (!value) {
         const response = await fetch(issuerUrl(config.previewUrl), { method: 'POST', body: form, signal: ctrl.signal });
@@ -719,7 +730,7 @@
   });
   $('save').addEventListener('click', async () => {
     if (!state || busy) return;
-    if ($('color-text').getAttribute('aria-invalid') === 'true') { error(text('invalid')); selectSection('global'); $('color-text').focus(); return; }
+    if (!validAccent($('color-text').value)) { error(text('invalid')); selectSection('global'); $('color-text').focus(); return; }
     const operation = action();
     if (operation !== 'assign' && !$('name').value.trim()) { error(text('name_required')); selectTab('templates'); $('name').setAttribute('aria-invalid', 'true'); $('name').focus(); return; }
     if (!$('shared-row').hidden && !$('shared').checked) { error(text('shared_confirm')); selectTab('templates'); $('shared').focus(); return; }
