@@ -415,6 +415,7 @@ def test_archive_preview_download_csv_template_and_delete_are_scoped(client, fas
     for selected, buyer in [("default", "Private Client"), (issuer, "Company Client")]:
         export_invoice(client, data=dict(FORM, issuer=selected, buyer_name=buyer, profile="xrechnung"))
     filename = f"Invoice_{YEAR}-011.pdf"
+    assert client.get(f"/download-zip/{filename}?issuer={issuer}").status_code == 200
     (directory / "output" / filename).write_bytes(b"%PDF-company-original")
     assert client.get(f"/archive/preview/{filename}?issuer={issuer}").data == b"%PDF-company-original"
     assert client.get(f"/download/{filename}?issuer={issuer}").data == b"%PDF-company-original"
@@ -432,7 +433,9 @@ def test_archive_preview_download_csv_template_and_delete_are_scoped(client, fas
     monkeypatch.setattr(appmod, "reveal_in_finder", lambda path: paths.append(path) or True)
     confirmed_post(client, f"/reveal/{filename}?issuer={issuer}")
     assert paths == [directory / "output" / filename]
-    assert client.get(f"/download-zip/{filename}?issuer={issuer}").status_code == 200
+    # The chosen issuer's view PDF was replaced. The other archive is unaffected.
+    assert client.get(f"/download-zip/{filename}?issuer={issuer}").status_code == 409
+    assert client.get(f"/download-zip/{filename}?issuer=default").status_code == 200
     confirmed_post(client, f"/archive/delete?issuer={issuer}", data={"filename": filename})
     assert not (directory / "output" / filename).exists()
     assert not (directory / "output" / filename.replace(".pdf", ".xml")).exists()

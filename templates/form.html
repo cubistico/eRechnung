@@ -82,6 +82,15 @@
   </form>
 </dialog>
 
+<dialog id="archive-load-dialog" class="modal" aria-labelledby="archive-load-title">
+  <h3 id="archive-load-title">{{ t.archive_load_title }}</h3>
+  <p>{{ t.archive_load_warning }}</p>
+  <form method="dialog" class="modal-actions">
+    <button value="cancel" class="secondary" autofocus>{{ t.cancel }}</button>
+    <button value="load" class="danger">{{ t.archive_load_action }}</button>
+  </form>
+</dialog>
+
 <dialog id="reference-load-dialog" class="modal" aria-labelledby="reference-load-title">
   <h3 id="reference-load-title">{{ t.ref_load_title }}</h3>
   <p>{{ t.ref_load_warning }}</p>
@@ -271,6 +280,13 @@
 </details>
 
 <form method="post" action="{{ url_for('generate') }}" id="invoice-form">
+  {% if validation_errors %}
+  <div class="callout" id="export-validation-errors" role="alert">
+    <strong>{{ t.valid_err }}</strong>
+    <p>{{ t.archive_not_saved }}</p>
+    <ul>{% for message in validation_errors %}<li>{{ message }}</li>{% endfor %}</ul>
+  </div>
+  {% endif %}
   <input type="hidden" name="_customer_identity" value="">
   <input type="hidden" name="issuer" value="{{ issuer_id }}">
   <input type="hidden" name="seller_revision" value="{{ seller_revision }}">
@@ -567,6 +583,7 @@
   window.ISSUER_SCOPE = {{ issuer_scope|tojson }};
   window.MSG_MASTER_SAVED = {{ t.master_saved|tojson }};
   window.CUSTOMERS = {{ customers|tojson }};
+  window.BUYER_STATES = {{ buyer_states|tojson }};
   window.DRAFT = {{ draft|tojson }};
   window.SUBMITTED_FORM = {{ submitted_form|tojson }};
   window.FORM_ERRORS = {{ form_errors|tojson }};

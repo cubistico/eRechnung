@@ -25,8 +25,9 @@ from invoice_core import safe_name
 
 
 class ArchiveError(Exception):
-    def __init__(self, code: str, message: str):
+    def __init__(self, code: str, message: str, *, filename: str = ""):
         self.code = code
+        self.filename = filename
         super().__init__(message)
 
 
@@ -134,14 +135,10 @@ def is_sync_conflict(path: Path) -> bool:
     return True
 
 
-def correction_revision(document: Path, original: dict, issuer: str, scope: str) -> str:
-    """Bind the form to the actual original, including legacy and XML-only records."""
-    files = {}
-    for path in {document, document.with_suffix(".pdf"), document.with_suffix(".xml")}:
-        if path.is_symlink() or (path.exists() and not path.is_file()):
-            raise ArchiveError("revision_conflict", "Invalid correction source.")
-        if path == document or path.is_file():
-            files[path.name] = digest(path.read_bytes())
+def correction_revision(document: Path, original: dict, issuer: str, scope: str,
+                        contents: dict[str, bytes]) -> str:
+    """Bind the form to the same verified bytes used to accept the original."""
+    files = {name: digest(raw) for name, raw in contents.items()}
     return digest(canonical([scope, issuer, document.name, original, files]))
 
 
@@ -277,25 +274,60 @@ def archive_bundle_names(stem: str) -> set[str]:
         "." + stem + suffix + ".validation" for suffix in (".pdf", ".xml")}
 
 
-def _link_or_copy_checked(source: Path, target: Path, checksum: str) -> None:
-    """Make an exclusive, verified backup or restoration, also on non-linking volumes."""
+def _rename_exclusive(source: Path, target: Path) -> None:
+    """Atomically publish a complete file without replacing a concurrent arrival."""
+    if sys.platform == "win32":
+        source.rename(target)  # On Windows rename always refuses existing files.
+        return
+    # POSIX rename would overwrite an existing target. Use the no-replace
+    # variant of the host OS on volumes where hard links are unavailable.
+    import ctypes
+
+    libc = ctypes.CDLL(None, use_errno=True)
+    if sys.platform == "darwin":
+        result = libc.renamex_np(os.fsencode(source), os.fsencode(target), 4)  # RENAME_EXCL
+    elif sys.platform.startswith("linux") and hasattr(libc, "renameat2"):
+        # AT_FDCWD, RENAME_NOREPLACE
+        result = libc.renameat2(-100, os.fsencode(source), -100, os.fsencode(target), 1)
+    else:
+        raise OSError(errno.ENOTSUP, "No exclusive rename available")
+    if result:
+        error = ctypes.get_errno()
+        raise OSError(error, os.strerror(error), target)
+
+
+def copy_new_file(source: Path, target: Path, checksum: str) -> None:
+    """Stage a verified copy on the target volume. Never expose a partial file."""
+    fd, name = tempfile.mkstemp(prefix=".erechnung-copy-", dir=target.parent)
+    temporary = Path(name)
+    try:
+        os.close(fd)
+        shutil.copy2(source, temporary)
+        # Windows FlushFileBuffers requires a handle opened for writing.
+        with (temporary.open("r+b") if os.name == "nt" else temporary.open("rb")) as stream:
+            if hashlib.file_digest(stream, "sha256").hexdigest() != checksum:
+                raise OSError("Archive copy does not match the source")
+            os.fsync(stream.fileno())
+        _rename_exclusive(temporary, target)
+        _sync_dir(target.parent)
+    finally:
+        temporary.unlink(missing_ok=True)
+
+
+def _link_or_copy_checked(source: Path, target: Path, checksum: str, *, publishing: bool = False) -> None:
+    """Make an exclusive, verified backup, restoration or original invoice."""
     try:
         os.link(source, target)
     except FileExistsError:
         raise
-    except (OSError, NotImplementedError):
-        # A cloud folder or removable drive may not support hard links. Never
-        # replace a file arriving between preflight and restoration.
-        with source.open("rb") as src:
-            dst = target.open("xb")
-            try:
-                with dst:
-                    shutil.copyfileobj(src, dst)
-                    dst.flush()
-                    os.fsync(dst.fileno())
-            except OSError:
-                target.unlink(missing_ok=True)
-                raise
+    except (OSError, NotImplementedError) as exc:
+        # Keep genuine I/O failures recoverable through the pending journal.
+        if (publishing and isinstance(exc, OSError)
+                and exc.errno not in {errno.ENOTSUP, getattr(errno, "EOPNOTSUPP", errno.ENOTSUP),
+                                      errno.EPERM, errno.ENOSYS, errno.EXDEV}
+                and getattr(exc, "winerror", None) not in {1, 50}):
+            raise
+        copy_new_file(source, target, checksum)
     if not _matches(target, checksum):
         raise ArchiveError("changed_archive", f"Archive copy conflict: {target.name}.")
 
@@ -432,7 +464,7 @@ def recover_archive(output: Path, seller_file: Path) -> None:
         target = output / name
         if not target.exists():
             # Atomic and exclusive: the PDF cannot be observed half-written.
-            os.link(pending / name, target)
+            _link_or_copy_checked(pending / name, target, checksums[name], publishing=True)
             _sync_dir(output)
     _remember_number(seller_file, number)
     # Rename first: a crash during cleanup must not leave half a journal to replay.

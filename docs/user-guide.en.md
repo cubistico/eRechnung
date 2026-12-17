@@ -128,6 +128,11 @@ no existing files are moved or rewritten. Additional profiles are stored under
 data folder. Moving the data folder moves all profiles; conflicting copies of the
 same profile at the destination stop the move. Always back up the entire data folder.
 
+If the saved folder is unavailable, eRechnung pauses saving. Reconnect the drive
+and click **Try again**. If you moved your archive, select the entire data folder
+containing the `output` subfolder and click **Open existing archive**. This opens
+the archive without copying or merging files.
+
 The automatic `YYYY-NNN` numbering sequence is independent for each issuer. The
 suggested number follows the highest number for the current year in that profile's
 saved counter and archive. A new profile starts with `YYYY-001`. If invoices exist
@@ -261,7 +266,9 @@ split into pages. Quarter selection appears only in selection mode. Quarters use
 invoice date, falling back to the displayed creation time for older files without
 one. An export from **All issuers** includes an extra issuer column. In the macOS
 app, these exports are saved in the data folder's `exports` subfolder and revealed
-in Finder. Moving the data folder includes these CSV files. Conflicting files with
+in Finder. If Finder cannot show a saved CSV file, the app displays its location.
+You can open the file there without exporting it again.
+Moving the data folder includes these CSV files. Conflicting files with
 the same name at the destination abort the move without overwriting anything.
 Originals are removed only after copying succeeds and the new location is saved.
 

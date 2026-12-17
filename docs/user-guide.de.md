@@ -136,6 +136,12 @@ Profile liegen unter `issuers/<Profil-ID>/seller.json` und
 nimmt alle Profile mit; abweichende Kopien desselben Profils im Ziel stoppen den
 Umzug. Sichere immer den vollständigen Datenordner.
 
+Ist der gespeicherte Ordner nicht erreichbar, sperrt eRechnung das Speichern.
+Verbinde das Laufwerk wieder und klicke auf **Erneut versuchen**. Wenn du das
+Archiv verschoben hast, wähle den vollständigen Datenordner mit dem Unterordner
+`output` und klicke auf **Vorhandenes Archiv öffnen**. Dabei werden keine Dateien
+kopiert oder zusammengeführt.
+
 Die automatische Nummernfolge `JJJJ-NNN` läuft pro Aussteller unabhängig. Der
 Vorschlag folgt der höchsten Nummer des laufenden Jahres aus gespeichertem Zähler
 und Archiv dieses Profils. Bei einem neuen Profil beginnt er mit `JJJJ-001`;
@@ -283,6 +289,8 @@ sich nach dem Rechnungsdatum; fehlt es bei einer älteren Datei, wird der angeze
 Erstellungszeitpunkt verwendet. Ein Export aus der Ansicht **Alle Aussteller** enthält
 eine zusätzliche Aussteller-Spalte. In der macOS-App werden solche Exporte im
 Unterordner `exports` des Datenordners gespeichert und im Finder angezeigt.
+Kann der Finder die gespeicherte CSV-Datei nicht anzeigen, nennt die App ihren
+Speicherort. Du musst den Export in diesem Fall nicht wiederholen.
 Beim Wechsel des Datenordners werden diese CSV-Dateien mitgenommen. Abweichende
 gleichnamige CSV-Dateien im Zielordner brechen den Umzug ab; keine Datei wird
 überschrieben. Die Originale werden erst nach erfolgreichem Kopieren und Speichern

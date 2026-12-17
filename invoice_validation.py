@@ -76,6 +76,8 @@ def invoice_input_errors(form, *, items_only=False) -> list[dict]:
             error(end_field, "input_period_order", index)
 
     if not items_only:
+        if not re.fullmatch(r"[A-Za-z]{3}", form.get("currency", "EUR").strip()):
+            error("currency", "input_currency_invalid")
         note = form.get("closing_note", "").replace("\r\n", "\n").replace("\r", "\n").strip()
         if len(note) > 500 or len(note.splitlines()) > 6 or re.search(r"[\x00-\x08\x0b\x0c\x0e-\x1f\ud800-\udfff\ufffe\uffff]", note):
             error("closing_note", "input_closing_note_invalid")

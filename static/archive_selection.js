@@ -41,10 +41,31 @@
     } catch { return null; }
   }
 
+  // Both the inline and standalone archive use the desktop export endpoint.
+  // A file can be saved successfully even if Finder/Explorer couldn't open it.
+  async function singleCsv(button, card) {
+    const status = button.closest('.arch-row').querySelector('[data-archive-csv-status]');
+    if (button.disabled) return;
+    button.disabled = true;
+    status.textContent = '';
+    try {
+      const response = await fetch(button.dataset.url, {headers: {'X-Requested-With': 'fetch'}});
+      const result = await response.json();
+      status.textContent = result.message || (response.ok && result.ok ? '' : card.dataset.exportFailed);
+    } catch {
+      status.textContent = card.dataset.exportFailed;
+    } finally {
+      button.disabled = false;
+    }
+  }
+
   function init(root = document, selection = null) {
     root.querySelectorAll('.archive-card').forEach(card => {
       if (card.dataset.selectionReady) return;
       card.dataset.selectionReady = 'true';
+      card.querySelectorAll('.csv-export-btn').forEach(button => {
+        button.addEventListener('click', () => singleCsv(button, card));
+      });
       const toggle = card.querySelector('[data-archive-select]');
       const form = card.querySelector('#archive-selection');
       if (!toggle || !form) return;
@@ -137,7 +158,9 @@
             throw new Error('Export failed');
           }
           if (card.dataset.desktop === 'true') {
-            if (!(await response.json()).ok) throw new Error('Export failed');
+            const result = await response.json();
+            if (!result.ok) throw new Error('Export failed');
+            if (result.message) status.textContent = result.message;
           } else {
             const url = URL.createObjectURL(await response.blob());
             const link = document.createElement('a');

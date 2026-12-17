@@ -704,7 +704,8 @@ def test_generation_never_claims_unverified_success(client, monkeypatch, sch):
     _mock_generation(monkeypatch)
     monkeypatch.setattr(appmod.document_validation, 'validate_schematron', lambda xml: sch)
     response = export_invoice(client, data=_FORM)
-    assert response.status_code == 200
+    assert response.status_code == 422
+    assert 'id="invoice-form"' in response.text and 'id="export-validation-errors"' in response.text
     assert 'Validierung bestanden' not in response.get_data(as_text=True)
     assert not list(appmod.OUTPUT_DIR.glob("*.pdf"))
     assert "last_invoice_number" not in appmod.load_seller()
@@ -840,7 +841,10 @@ def test_failed_validation_leaves_archive_customers_and_counter_unchanged(client
     else:
         monkeypatch.setattr(appmod, "extract_xml_from_pdf", lambda _: None if failure == "missing_xml" else b"<other/>")
     response = export_invoice(client, data=_FORM)
-    assert response.status_code == 200
+    assert response.status_code == 422
+    assert 'id="export-validation-errors"' in response.text
+    assert 'id="invoice-form"' in response.text
+    assert _FORM["description"] in response.text
     assert not list(appmod.OUTPUT_DIR.iterdir())
     assert appmod.SELLER_FILE.read_bytes() == seller
     assert appmod.CUSTOMERS_FILE.read_bytes() == customers
