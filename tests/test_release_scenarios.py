@@ -160,6 +160,62 @@ def test_address_correction_prefills_all_fields_and_preserves_original(client, l
     expect(page.locator('.arch-row').filter(has_text=f'{YEAR}-012')).to_be_visible()
 
 
+@pytest.mark.parametrize('original_lang,target_lang,source_prefix,target_prefix', [
+    ('de', 'en', 'Rechnung', 'Invoice'), ('en', 'de', 'Invoice', 'Rechnung'),
+])
+@pytest.mark.parametrize('profile', ['en16931', 'xrechnung'])
+@pytest.mark.parametrize('kind,title', [('384', 'pdf_correction'), ('381', 'pdf_cancel')])
+def test_adjustment_in_another_language(client, live_page, original_lang, target_lang,
+                                        source_prefix, target_prefix, profile, kind, title):
+    from playwright.sync_api import expect
+    from pypdf import PdfReader
+
+    fields = FORM | {'language': original_lang, 'profile': profile, 'closing_note': 'Project ABC-123'}
+    assert export_invoice(client, data=fields).status_code == 200
+    source = m.OUTPUT_DIR / f"{source_prefix}_{fields['number']}.pdf"
+    original = {p: p.read_bytes() for p in m.OUTPUT_DIR.glob(source.stem + '.*')}
+    assert source in original
+
+    # Keep the editor in the original language and change only the new document.
+    page, base = live_page
+    page.context.add_cookies([{'name': 'lang', 'value': original_lang, 'url': base}])
+    open_editor(live_page)
+    page.locator('#doc_type').select_option(kind)
+    page.locator('[name="ref_number"]').click()
+    with page.expect_navigation():
+        page.locator('.combo-menu:visible .combo-opt').get_by_text(fields['number'], exact=True).click()
+    language = page.locator('#invoice-form [name="language"]')
+    expect(language).to_have_value(original_lang)
+    language.select_option(target_lang)
+    strings = m.translate(target_lang)
+    expect(page.frame_locator('#preview-frame').locator('.no')).to_contain_text(strings[title])
+    assert submit_invoice(page) == 200
+
+    number = f'{YEAR}-012'
+    pdf = m.OUTPUT_DIR / f'{target_prefix}_{number}.pdf'
+    assert sorted(m.OUTPUT_DIR.glob('*.pdf')) == sorted([source, pdf])
+    assert all(p.read_bytes() == content for p, content in original.items())
+    inv = json.loads(pdf.with_suffix('.json').read_bytes())['invoice']
+    assert (inv['language'], inv['profile'], inv['doc_type']) == (target_lang, profile, kind)
+    assert (inv['ref_number'], inv['ref_date']) == (fields['number'], fields['issue_date'])
+    text = ' '.join(PdfReader(pdf).pages[0].extract_text().split())
+    assert strings[title] in text and strings['pdf_ref_to'] in text
+    assert fields['number'] in text and number in text and fields['closing_note'] in text
+    assert strings['cancellation_terms' if kind == '381' else 'letter_intro'] in text
+
+    assert pdf.with_suffix('.xml').exists() == (profile == 'xrechnung')
+    xml = invoice_xml(pdf)
+    header = xml.xpath('//*[local-name()="ExchangedDocument"]')[0]
+    assert header.xpath('./*[local-name()="TypeCode"]/text()') == [kind]
+    assert header.xpath('./*[local-name()="ID"]/text()') == [number]
+    ref = xml.xpath('//*[local-name()="InvoiceReferencedDocument"]')[0]
+    assert ref.xpath('./*[local-name()="IssuerAssignedID"]/text()') == [fields['number']]
+    assert ref.xpath('.//*[local-name()="DateTimeString"]/text()') == [fields['issue_date'].replace('-', '')]
+    if kind == '381':
+        assert strings['cancellation_terms'] in xml.xpath('//*[local-name()="SpecifiedTradePaymentTerms"]/*/text()')
+        assert not xml.xpath('//*[local-name()="DueDateDateTime"]')
+
+
 @pytest.mark.parametrize('profile', ['en16931', 'xrechnung'])
 def test_edit_description_preserves_amounts_and_downloadable_previous_version(client, live_page, profile):
     from playwright.sync_api import expect
