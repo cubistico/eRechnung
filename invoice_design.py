@@ -264,6 +264,7 @@ def render_style(value=None) -> dict:
     luminance = sum(a * b for a, b in zip(linear, (.2126, .7152, .0722), strict=True))
     return settings | {
         "family": FONT_FAMILIES[settings["font"]],
+        "font_files": FONT_FILES[settings["font"]],
         "spacing_scale": {"compact": .75, "standard": 1, "airy": 1.25}[settings["density"]],
         "leading_adjustment": {"compact": -.1, "standard": 0, "airy": .15}[settings["density"]],
         "on_accent": "#ffffff" if luminance < .179 else "#000000",

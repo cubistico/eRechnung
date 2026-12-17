@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import math
 import re
 from datetime import date, datetime
 from decimal import Decimal
@@ -18,8 +19,10 @@ from zugferd import TAX_TREATMENTS, _dec, compute_totals, fmt_money, loc, paymen
 
 def price_filter(value, lang="de"):
     amount = _dec(value)
-    decimals = max(2, -int(amount.normalize().as_tuple().exponent))
-    text = f"{amount:,.{decimals}f}"
+    # Decimal.normalize() rounds to the active context. Trim only insignificant
+    # zeroes from the exact representation so PDF and XML keep the same price.
+    whole, _, fraction = (format(amount, ",f") if amount else "0").partition(".")
+    text = whole + "." + fraction.rstrip("0").ljust(2, "0")
     return text if lang == "en" else text.translate(str.maketrans(",.", ".,"))
 
 
@@ -40,7 +43,9 @@ def datefmt_filter(value):
 def qtyfmt_filter(value, lang="de"):
     """Menge ohne überflüssige Nachkommastellen, lokalisiertes Dezimaltrennzeichen."""
     d = Decimal(str(value))
-    s = format(d.normalize(), "f")
+    s = format(d, "f") if d else "0"
+    if "." in s:
+        s = s.rstrip("0").rstrip(".")
     if lang != "en" and "." in s:
         s = s.replace(".", ",")
     return s
@@ -249,6 +254,28 @@ def safe_name(text: str) -> str:
     return re.sub(r"[^A-Za-z0-9_-]", "_", text)
 
 
+def _item_column_widths(items, currency: str, lang: str, font: str) -> tuple[int, int, int, int]:
+    """Reserve space for both formatted amounts while retaining the usual table layouts."""
+    table_pt = 174 * 72 / 25.4
+    padding_pt = 4 * 72 / 25.4 + 2  # 2 mm on either side plus a small shaping allowance
+
+    def percent(value: str) -> int:
+        width = text_width(f"{currency} {value}", font, 10)
+        return math.ceil(100 * (width + padding_pt) / table_pt)
+
+    price = total = 0
+    for item in items:
+        price = max(price, percent(price_filter(item["unit_price"], lang)))
+        total = max(total, percent(money_filter(item["net"], lang)))
+    if max(price, total) <= 16:
+        return 46, 22, 16, 16
+    # Keep at least 26% for descriptions and 18% for quantity. Prefer fitting
+    # the line total on one line. Very long prices can wrap inside their cell.
+    total = min(34, max(22, total))
+    price = min(56 - total, max(22, price))
+    return 82 - price - total, 18, price, total
+
+
 def render_invoice_preview(seller, buyer, inv, items, mode=""):
     """Rechnungs-HTML für Live-Vorschau und neue Exporte rendern.
     Rückgabe: (html, (line_total, discount, tax_basis, tax_total, grand_total, treatment))."""
@@ -283,20 +310,13 @@ def render_invoice_preview(seller, buyer, inv, items, mode=""):
     compact_header = compact_header_layout(
         str(seller.get("name") or ""), compact_facts, design["font"], gap_mm=3 * design["spacing_scale"],
     ) if design["header"] == "line" else {}
-    # Keep room for descriptions on ordinary invoices; widen amount columns only
-    # when their formatted values need it, using the actual bundled font metrics.
-    amount_space = (174 * .16 - 4) * 72 / 25.4 - 2
-    wide_amounts = any(
-        text_width(f"{inv.get('currency', 'EUR')} {value}", design["font"], 10) > amount_space
-        for item in computed for value in (price_filter(item["unit_price"], inv_lang), money_filter(item["net"], inv_lang))
-    )
     html = _templates.get_template("invoice_pdf.html").render(
         ti=ti,
         design=design,
         logo_dimensions=logo_dimensions(seller.get("logo") or "", design),
         compact_facts=compact_facts,
         compact_header=compact_header,
-        wide_amounts=wide_amounts,
+        column_widths=_item_column_widths(computed, inv.get("currency", "EUR"), inv_lang, design["font"]),
         body_class=body_class,
         seller=seller,
         seller_country=seller_country,
