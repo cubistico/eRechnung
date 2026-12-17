@@ -12,6 +12,7 @@ import sys
 import tempfile
 import threading
 import time
+from collections import Counter
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
@@ -54,6 +55,7 @@ from invoice_archive import (
     correction_revision,
     data_lock,
     delete_archive_bundle,
+    has_alternate_invoice,
     is_sync_conflict,
     number_from_stem,
     recover_archive,
@@ -371,6 +373,8 @@ def _set_data_dir(raw: str):
                     return False, "data_dir_err_write"
             for relative in files:
                 src, dst = old / relative, target / relative
+                if relative.parent.name == "output" and has_alternate_invoice(dst):
+                    return False, "issuer_move_conflict"
                 if src.exists() and dst.exists() and (
                     not dst.is_file() or (not validation_status.is_receipt(relative)
                                          and not filecmp.cmp(src, dst, shallow=False))
@@ -1519,12 +1523,11 @@ def archived_invoices() -> list[dict]:
             row.update({kind: url_for("index", correction_source=document.name, doc_type=kind, revision_ticket=None)
                         for kind in ("381", "384")})
         rows.append(row)
-    seen, unique = set(), []
-    for row in sorted(rows, key=lambda row: (row["date"], row["number"]), reverse=True):
-        if row["number"] not in seen:
-            seen.add(row["number"])
-            unique.append(row)
-    return unique
+    # A synced duplicate must never silently select the wrong buyer or amount.
+    # The archive still lets the user open a specific document by filename.
+    counts = Counter(row["number"] for row in rows)
+    return sorted((row for row in rows if counts[row["number"]] == 1),
+                  key=lambda row: (row["date"], row["number"]), reverse=True)
 
 
 DEFAULT_TERM_DAYS = 14  # Standard-Zahlungsziel für neue Kunden (pro Kunde änderbar)

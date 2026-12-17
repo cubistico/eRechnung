@@ -78,6 +78,7 @@ def digest(data: bytes) -> str:
 
 _GERMAN_PREFIX = "Rechnung_"
 _ENGLISH_PREFIX = "Invoice_"
+_INVOICE_SUFFIXES = (".pdf", ".json", ".xml", ".csv")
 
 
 def invoice_stems(number: str, language: str = "de") -> tuple[str, str]:
@@ -93,6 +94,23 @@ def number_from_stem(stem: str) -> str | None:
         if stem.startswith(prefix):
             return stem[len(prefix):]
     return None
+
+
+def _stem_in_use(directory: Path, stem: str) -> bool:
+    for suffix in _INVOICE_SUFFIXES:
+        path = directory / (stem + suffix)
+        if path.exists() or path.is_symlink():
+            return True
+    return False
+
+
+def has_alternate_invoice(path: Path) -> bool:
+    """The other language's filename also reserves this number for this issuer."""
+    number = number_from_stem(path.stem)
+    if path.suffix not in _INVOICE_SUFFIXES or number is None or safe_name(number) != number:
+        return False
+    de, en = invoice_stems(number)
+    return _stem_in_use(path.parent, en if path.stem == de else de)
 
 
 def is_sync_conflict(path: Path) -> bool:
@@ -255,7 +273,7 @@ def _matches(path: Path, checksum: str) -> bool:
 
 
 def archive_bundle_names(stem: str) -> set[str]:
-    return {stem + suffix for suffix in (".pdf", ".json", ".xml", ".csv")} | {
+    return {stem + suffix for suffix in _INVOICE_SUFFIXES} | {
         "." + stem + suffix + ".validation" for suffix in (".pdf", ".xml")}
 
 
@@ -394,10 +412,14 @@ def recover_archive(output: Path, seller_file: Path) -> None:
     number, checksums = manifest.get("number"), manifest.get("sha256")
     if not isinstance(number, str) or not isinstance(checksums, dict):
         raise ArchiveError("invalid_archive", "Invalid pending archive transaction.")
-    if not any(set(checksums) in ({stem + ".pdf", stem + ".json"},
-                                  {stem + ".pdf", stem + ".json", stem + ".xml"})
-               for stem in invoice_stems(number)):
+    for stem in invoice_stems(number):
+        if set(checksums) in ({stem + ".pdf", stem + ".json"},
+                              {stem + ".pdf", stem + ".json", stem + ".xml"}):
+            break
+    else:
         raise ArchiveError("invalid_archive", "Invalid pending archive transaction.")
+    if has_alternate_invoice(output / (stem + ".pdf")):
+        raise ArchiveError("number_conflict", "Another invoice with this number arrived during recovery.")
     # Check everything before publishing anything. A changed file is a conflict,
     # even during recovery; never repair it by overwriting the user's version.
     for name, checksum in checksums.items():
@@ -420,6 +442,44 @@ def recover_archive(output: Path, seller_file: Path) -> None:
     pending.rename(completed)
     _sync_dir(output)
     shutil.rmtree(completed)
+
+
+def _verified_retry(output: Path, stem: str, identity: dict, fingerprint: str) -> dict | None:
+    """Reuse only a complete, unchanged record of this exact invoice."""
+    sidecar_path = output / (stem + ".json")
+    if not sidecar_path.exists():
+        return None
+    stored = _read(sidecar_path)
+    receipt = stored.get("_archive", {})
+    if not isinstance(receipt, dict):
+        raise ArchiveError("invalid_archive", "Invalid archive receipt.")
+    expected_fingerprint = fingerprint
+    previous_invoice = stored.get("invoice")
+    if (isinstance(previous_invoice, dict) and "closing_note" not in previous_invoice
+            and "closing_note" in identity["invoice"] and identity["invoice"]["closing_note"] is None):
+        # 1.4.1 omitted this field. Compare against its exact original
+        # identity, keeping the stored receipt and all file checks intact.
+        legacy_invoice = dict(identity["invoice"])
+        del legacy_invoice["closing_note"]
+        expected_fingerprint = digest(canonical(dict(identity, invoice=legacy_invoice)))
+    if receipt.get("fingerprint") != expected_fingerprint:
+        return None
+
+    hashes = receipt.get("sha256")
+    if (not isinstance(hashes, dict) or not isinstance(stored.get("seller"), dict)
+            or any(key not in stored for key in ("buyer", "invoice", "items"))):
+        raise ArchiveError("invalid_archive", "Invalid archive receipt.")
+    expected = {stem + ".pdf"}
+    if identity["invoice"]["profile"] == "xrechnung":
+        expected.add(stem + ".xml")
+    stored_identity = {key: stored[key] for key in ("seller", "buyer", "invoice", "items")}
+    stored_identity["issuer_id"] = stored.get("issuer_id", "default")
+    stored_identity["seller"] = seller_details(stored_identity["seller"])
+    if (set(hashes) != expected or digest(canonical(stored_identity)) != expected_fingerprint
+            or not all(_matches(output / name, checksum) for name, checksum in hashes.items())):
+        raise ArchiveError("changed_archive", "An archived invoice file changed; no files were overwritten.")
+    return {"reused": True, "filename": stem + ".pdf",
+            "files": [str(output / name) for name in [stem + ".json", *sorted(hashes)]]}
 
 
 def archive_invoice(data: dict, pdf: bytes, xml: bytes, output: Path,
@@ -446,33 +506,14 @@ def archive_invoice(data: dict, pdf: bytes, xml: bytes, output: Path,
         if expected_seller is not None and seller_details(current_seller) != seller_details(expected_seller):
             raise ArchiveError("stale_seller", "Issuer details changed. Create and review a fresh draft.")
         output.mkdir(parents=True, exist_ok=True)
-        for stem in stems:
-            sidecar_path = output / (stem + ".json")
-            if not sidecar_path.exists():
-                continue
-            stored = _read(sidecar_path)
-            receipt = stored.get("_archive", {})
-            if not isinstance(receipt, dict):
-                raise ArchiveError("invalid_archive", "Invalid archive receipt.")
-            if receipt.get("fingerprint") == fingerprint:
-                hashes = receipt.get("sha256")
-                if not isinstance(hashes, dict) or any(key not in stored for key in ("seller", "buyer", "invoice", "items")):
-                    raise ArchiveError("invalid_archive", "Invalid archive receipt.")
-                expected = {stem + ".pdf"}
-                if data["invoice"]["profile"] == "xrechnung":
-                    expected.add(stem + ".xml")
-                stored_identity = {key: stored[key] for key in ("seller", "buyer", "invoice", "items")}
-                stored_identity["issuer_id"] = stored.get("issuer_id", "default")
-                stored_identity["seller"] = seller_details(stored_identity["seller"])
-                if (set(hashes) != expected or digest(canonical(stored_identity)) != fingerprint
-                        or not all(_matches(output / name, checksum) for name, checksum in hashes.items())):
-                    raise ArchiveError("changed_archive", "An archived invoice file changed; no files were overwritten.")
-                return {"reused": True, "filename": stem + ".pdf",
-                        "files": [str(output / name) for name in [stem + ".json", *sorted(hashes)]]}
-        if number in archived_numbers(output, strict=True) or any(
-            (output / (stem + suffix)).exists() or (output / (stem + suffix)).is_symlink()
-            for stem in stems for suffix in (".pdf", ".json", ".xml", ".csv")
-        ):
+        # A sync or folder merge may have populated both names since the last
+        # export. Never report success for one of two conflicting originals.
+        occupied = [stem for stem in stems if _stem_in_use(output, stem)]
+        if len(occupied) == 1:
+            retry = _verified_retry(output, occupied[0], identity, fingerprint)
+            if retry is not None:
+                return retry
+        if occupied or number in archived_numbers(output, strict=True):
             raise ArchiveError("number_conflict", "The archive already contains this number or filename. Nothing was overwritten.")
         stem = stems[0]
         payloads = {stem + ".pdf": pdf}

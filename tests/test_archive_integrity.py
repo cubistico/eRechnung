@@ -119,6 +119,20 @@ def test_ambiguous_same_issuer_number_stops_range_and_selection_csv(client, fast
     assert client.post("/export/csv", json={"entries": entries[:1]}).status_code == 200
 
 
+def test_reference_picker_never_chooses_between_language_variants(client, fast_generation):
+    assert export_invoice(client, data=FORM).status_code == 200
+    source = m.OUTPUT_DIR / SOURCE
+    alternate = m.OUTPUT_DIR / f'Rechnung_{FORM["number"]}.pdf'
+    alternate.write_bytes(b"Another invoice")
+    data = json.loads(source.with_suffix(".json").read_bytes())
+    data["invoice"]["language"] = "de"
+    data["buyer"]["name"] = "Other buyer"
+    alternate.with_suffix(".json").write_bytes(archive.canonical(data))
+    page = client.get("/")
+    assert FORM["number"] in injected(page, "USED_NUMBERS")
+    assert injected(page, "REF_INVOICES") == []
+
+
 def test_range_requires_accounting_data_before_filtering_but_explicit_selection_is_scoped(client, fast_generation):
     assert export_invoice(client, data=FORM).status_code == 200
     assert export_invoice(client, data=dict(FORM, number=f"{YEAR}-012")).status_code == 200

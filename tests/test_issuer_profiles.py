@@ -506,6 +506,54 @@ def test_move_conflict_preserves_complete_source_profile(client, tmp_path, legac
     assert (directory / "output" / "example.pdf").read_bytes() == b"%PDF-source"
 
 
+@pytest.mark.parametrize("additional", [False, True])
+@pytest.mark.parametrize("source_lang,target_lang", [("de", "en"), ("en", "de")])
+def test_move_rejects_same_invoice_number_under_different_language_prefixes(
+        client, fast_generation, tmp_path, additional, source_lang, target_lang):
+    old = appmod.DATA_DIR
+    issuer, profile = add_issuer(client) if additional else ("default", old)
+    if additional:
+        (profile / "seller.json").write_text(json.dumps(SELLER), encoding="utf-8")
+    target = tmp_path / "conflicting"
+    destination = target / profile.relative_to(old)
+    destination.mkdir(parents=True)
+
+    # Two independent archives of this issuer agree on seller and counter,
+    # but contain different amounts under the same number.
+    fields = dict(FORM, issuer=issuer)
+    assert export_invoice(client, data=dict(fields, language=target_lang)).status_code == 200
+    (profile / "output").rename(destination / "output")
+    (destination / "seller.json").write_bytes((profile / "seller.json").read_bytes())
+    (profile / "output").mkdir()
+    assert export_invoice(client, data=dict(fields, language=source_lang, unit_price="400")).status_code == 200
+    assert (profile / "seller.json").read_bytes() == (destination / "seller.json").read_bytes()
+    assert {p.name for p in tmp_path.rglob("*.pdf")} == {
+        f"Rechnung_{FORM['number']}.pdf", f"Invoice_{FORM['number']}.pdf",
+    }
+
+    def snapshot():
+        return {p: p.read_bytes() for p in tmp_path.rglob("*") if p.is_file() and p.name != ".erechnung.lock"}
+
+    before = snapshot()
+    assert appmod.set_data_dir(str(target)) == (False, "issuer_move_conflict")
+    assert appmod.DATA_DIR == old
+    assert snapshot() == before
+
+
+def test_move_keeps_same_number_in_different_issuer_archives(client, fast_generation, tmp_path):
+    issuer, profile = add_issuer(client)
+    (profile / "seller.json").write_text(json.dumps(dict(SELLER, name="Second Studio")), encoding="utf-8")
+    assert export_invoice(client, data=dict(FORM, issuer=issuer, language="en")).status_code == 200
+    assert export_invoice(client, data=dict(FORM, issuer="default", language="de")).status_code == 200
+    target = tmp_path / "moved"
+    (target / "issuers").mkdir(parents=True)
+    profile.rename(target / "issuers" / issuer)
+
+    assert appmod.set_data_dir(str(target)) == (True, "data_dir_ok")
+    assert (target / "output" / f"Rechnung_{FORM['number']}.pdf").is_file()
+    assert (target / "issuers" / issuer / "output" / f"Invoice_{FORM['number']}.pdf").is_file()
+
+
 @pytest.mark.parametrize("legacy", [False, True])
 def test_cleanup_keeps_profile_together_until_every_file_is_copied(client, tmp_path, legacy):
     _, directory = add_issuer(client)
