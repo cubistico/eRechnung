@@ -76,6 +76,25 @@ def digest(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
+_GERMAN_PREFIX = "Rechnung_"
+_ENGLISH_PREFIX = "Invoice_"
+
+
+def invoice_stems(number: str, language: str = "de") -> tuple[str, str]:
+    """Preferred filename first. Older English invoices used the German prefix."""
+    suffix = safe_name(number)
+    de, en = _GERMAN_PREFIX + suffix, _ENGLISH_PREFIX + suffix
+    return (en, de) if language == "en" else (de, en)
+
+
+def number_from_stem(stem: str) -> str | None:
+    """Fallback for archived documents without readable invoice metadata."""
+    for prefix in (_GERMAN_PREFIX, _ENGLISH_PREFIX):
+        if stem.startswith(prefix):
+            return stem[len(prefix):]
+    return None
+
+
 def is_sync_conflict(path: Path) -> bool:
     """Use the same sync-copy markers for warnings and archive selection."""
     name = path.name.casefold()
@@ -86,14 +105,14 @@ def is_sync_conflict(path: Path) -> bool:
     # A user-assigned number can itself contain a marker. A normal app filename
     # is only a copy if its sidecar actually belongs to another filename. Keep
     # ambiguous records visible so the journal's completeness check can run.
-    if path.stem.startswith("Rechnung_") and path.stem == safe_name(path.stem):
+    if number_from_stem(path.stem) is not None and path.stem == safe_name(path.stem):
         try:
             invoice = _read(path.with_suffix(".json")).get("invoice")
         except (OSError, ArchiveError):
             return False
         number = invoice.get("number") if isinstance(invoice, dict) else None
         return bool(isinstance(number, str) and number.strip()
-                    and path.stem != "Rechnung_" + safe_name(number.strip()))
+                    and path.stem not in invoice_stems(number.strip()))
     return True
 
 
@@ -182,9 +201,10 @@ def archived_number_files(output: Path, *, strict: bool = False) -> dict[str, li
             if strict:
                 raise ArchiveError("invalid_archive", f"Cannot check invoice numbers in {path.name}.") from exc
     for path in archive_documents(output):
-        if path.stem.startswith("Rechnung_") and not path.with_suffix(".json").exists():
+        number = number_from_stem(path.stem)
+        if number is not None and not path.with_suffix(".json").exists():
             # Older app versions used " (2)", " (3)" for duplicate filenames.
-            number = re.sub(r" \(\d+\)$", "", path.stem[len("Rechnung_"):])
+            number = re.sub(r" \(\d+\)$", "", number)
             numbers.setdefault(number, []).append(path.name)
     return numbers
 
@@ -374,9 +394,9 @@ def recover_archive(output: Path, seller_file: Path) -> None:
     number, checksums = manifest.get("number"), manifest.get("sha256")
     if not isinstance(number, str) or not isinstance(checksums, dict):
         raise ArchiveError("invalid_archive", "Invalid pending archive transaction.")
-    stem = "Rechnung_" + safe_name(number)
-    if set(checksums) not in ({stem + ".pdf", stem + ".json"},
-                              {stem + ".pdf", stem + ".json", stem + ".xml"}):
+    if not any(set(checksums) in ({stem + ".pdf", stem + ".json"},
+                                  {stem + ".pdf", stem + ".json", stem + ".xml"})
+               for stem in invoice_stems(number)):
         raise ArchiveError("invalid_archive", "Invalid pending archive transaction.")
     # Check everything before publishing anything. A changed file is a conflict,
     # even during recovery; never repair it by overwriting the user's version.
@@ -417,7 +437,7 @@ def archive_invoice(data: dict, pdf: bytes, xml: bytes, output: Path,
     sidecar["issuer_id"] = data.get("issuer_id", "default")
     identity = dict(sidecar, seller=seller_details(sidecar["seller"]))
     fingerprint = digest(canonical(identity))
-    stem = "Rechnung_" + safe_name(number)
+    stems = invoice_stems(number, data["invoice"].get("language", "de"))
     with data_lock(lock_directory or seller_file.parent):
         recover_archive(output, seller_file)
         current_seller = _read(seller_file)
@@ -426,8 +446,10 @@ def archive_invoice(data: dict, pdf: bytes, xml: bytes, output: Path,
         if expected_seller is not None and seller_details(current_seller) != seller_details(expected_seller):
             raise ArchiveError("stale_seller", "Issuer details changed. Create and review a fresh draft.")
         output.mkdir(parents=True, exist_ok=True)
-        sidecar_path = output / (stem + ".json")
-        if sidecar_path.exists():
+        for stem in stems:
+            sidecar_path = output / (stem + ".json")
+            if not sidecar_path.exists():
+                continue
             stored = _read(sidecar_path)
             receipt = stored.get("_archive", {})
             if not isinstance(receipt, dict):
@@ -449,9 +471,10 @@ def archive_invoice(data: dict, pdf: bytes, xml: bytes, output: Path,
                         "files": [str(output / name) for name in [stem + ".json", *sorted(hashes)]]}
         if number in archived_numbers(output, strict=True) or any(
             (output / (stem + suffix)).exists() or (output / (stem + suffix)).is_symlink()
-            for suffix in (".pdf", ".json", ".xml", ".csv")
+            for stem in stems for suffix in (".pdf", ".json", ".xml", ".csv")
         ):
             raise ArchiveError("number_conflict", "The archive already contains this number or filename. Nothing was overwritten.")
+        stem = stems[0]
         payloads = {stem + ".pdf": pdf}
         if data["invoice"]["profile"] == "xrechnung":
             payloads[stem + ".xml"] = xml

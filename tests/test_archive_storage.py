@@ -110,9 +110,11 @@ def test_pending_folder_receiving_a_file_during_cleanup_is_preserved(setup, monk
     assert payload.read_bytes() == b"keep arriving invoice"
 
 
+@pytest.mark.parametrize("language,prefix", [("de", "Rechnung"), ("en", "Invoice")])
 @pytest.mark.parametrize("failure", ["sidecar", "pdf", "number"])
-def test_interrupted_commit_is_completed_on_retry(setup, monkeypatch, failure):
+def test_interrupted_commit_is_completed_on_retry(setup, monkeypatch, failure, language, prefix):
     source, data = setup
+    data["invoice"]["language"] = language
     output = source / "output"
     real_link, remember = archive.os.link, archive._remember_number
     def fail_link(src, dst):
@@ -129,7 +131,7 @@ def test_interrupted_commit_is_completed_on_retry(setup, monkeypatch, failure):
         with pytest.raises(OSError):
             publish(source, data)
     assert (output / ".archive-pending/manifest.json").exists()
-    staged_sidecar = next((output / ".archive-pending").glob("Rechnung_*.json"))
+    staged_sidecar = output / ".archive-pending" / f'{prefix}_{data["invoice"]["number"]}.json'
     original_created_at = json.loads(staged_sidecar.read_text())["_archive"]["created_at"]
     if failure != "number":
         assert not list(output.glob("*.pdf"))
@@ -158,15 +160,42 @@ def test_recovery_never_overwrites_external_conflict(setup, monkeypatch):
     assert target.read_text() == "keep this file"
 
 
+@pytest.mark.parametrize("language,prefix", [("de", "Rechnung"), ("de", "Invoice"), ("en", "Rechnung")])
 @pytest.mark.parametrize("file_kind", [".pdf", ".json", ".xml", ".csv"])
-def test_orphan_and_sanitized_filename_collisions_are_rejected(setup, file_kind):
+def test_orphan_and_sanitized_filename_collisions_are_rejected(setup, file_kind, language, prefix):
     source, data = setup
-    data["invoice"].update(number="A/B", profile="xrechnung")
-    existing = source / "output" / ("Rechnung_A_B" + file_kind)
+    data["invoice"].update(number="A/B", language=language, profile="xrechnung")
+    existing = source / "output" / (prefix + "_A_B" + file_kind)
     existing.write_bytes(b"keep")
     with pytest.raises(archive.ArchiveError):
         publish(source, data)
     assert existing.read_bytes() == b"keep"
+
+
+def test_language_change_cannot_reuse_an_invoice_number(setup):
+    source, data = setup
+    data["invoice"]["language"] = "en"
+    original = publish(source, data)
+    data["invoice"]["language"] = "de"
+    with pytest.raises(archive.ArchiveError) as error:
+        publish(source, data)
+    assert error.value.code == "number_conflict"
+    assert archive.archive_documents(source / "output") == [source / "output" / original["filename"]]
+
+
+def test_recovery_rejects_mixed_language_file_sets(setup):
+    source, data = setup
+    pending = source / "output" / ".archive-pending"
+    pending.mkdir()
+    files = {"Invoice_123.pdf": b"pdf", "Rechnung_123.json": b"{}"}
+    for name, content in files.items():
+        (pending / name).write_bytes(content)
+    hashes = {name: archive.digest(content) for name, content in files.items()}
+    (pending / "manifest.json").write_text(json.dumps({"number": "123", "sha256": hashes}))
+    with pytest.raises(archive.ArchiveError) as error:
+        publish(source, data)
+    assert error.value.code == "invalid_archive"
+    assert all(not (source / "output" / name).exists() for name in files)
 
 
 @pytest.mark.parametrize("changed", ["pdf", "sidecar"])

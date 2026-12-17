@@ -55,6 +55,7 @@ from invoice_archive import (
     data_lock,
     delete_archive_bundle,
     is_sync_conflict,
+    number_from_stem,
     recover_archive,
     recover_interrupted_deletion,
 )
@@ -1500,8 +1501,7 @@ def _record_number(data: dict | None) -> str:
 def used_invoice_numbers() -> list[str]:
     """Exact saved numbers, falling back to legacy filenames without usable metadata."""
     return sorted({number for document, data in archive_records()
-                   if (number := _record_number(data) or
-                       (document.stem[len("Rechnung_"):] if document.stem.startswith("Rechnung_") else ""))})
+                   if (number := _record_number(data) or number_from_stem(document.stem))})
 
 
 def archived_invoices() -> list[dict]:
@@ -2350,10 +2350,10 @@ def _settings_context() -> dict:
             except (ValueError, KeyError, AttributeError, TypeError):
                 problem = True
                 logger.warning("Cannot display archive metadata: %s", sidecar.name)
-        if not number and p.stem.startswith("Rechnung_"):
+        if not number:
             # Ohne Sidecar: Nummer aus dem Tool-Namensschema ableiten (wie
             # used_invoice_numbers); fremde Dateien zeigen den Dateinamen.
-            number = p.stem[len("Rechnung_"):]
+            number = number_from_stem(p.stem)
         # A known XRechnung always checks its XML, even if it went missing.
         # A stray XML beside a known ZUGFeRD PDF must not replace the checked PDF.
         check_xml = profile_kind == "xrechnung" or (not profile_kind and p.with_suffix(".xml").exists())
@@ -2582,7 +2582,7 @@ def export_csv():
     for identity, p in sources:
         sidecar = p.with_suffix(".json")
         if not p.is_file() or p.is_symlink() or not sidecar.is_file() or sidecar.is_symlink():
-            if selection or only or p.stem.startswith("Rechnung_"):
+            if selection or only or number_from_stem(p.stem) is not None:
                 raise JournalConflict(p.name, "unreadable")
             continue
         try:

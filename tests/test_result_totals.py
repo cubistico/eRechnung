@@ -78,7 +78,8 @@ def test_result_amounts_match_exported_xml(client, language, changes, amounts):
     assert summary.xpath('.//tr[@class="grand"]/td[2]/text()') == [money(due)]
     assert not summary.xpath('.//b')  # Optional reasons and references remain text.
 
-    xml = extract_xml_from_pdf((appmod.OUTPUT_DIR / "Rechnung_SUMMARY-1.pdf").read_bytes())
+    prefix = "Invoice" if form["language"] == "en" else "Rechnung"
+    xml = extract_xml_from_pdf((appmod.OUTPUT_DIR / f"{prefix}_SUMMARY-1.pdf").read_bytes())
     root = etree.fromstring(xml)
     for tag, amount in [("LineTotalAmount", line), ("AllowanceTotalAmount", discount),
                         ("TaxBasisTotalAmount", net), ("TaxTotalAmount", vat),

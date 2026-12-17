@@ -1345,7 +1345,7 @@ def test_windows_harness_waits_for_export_despite_hidden_settings_success(browse
             document.body.innerHTML = '<div class="card status ok">Valid</div>' +
                 '<div class="actions"><a href="/view/Rechnung_TEST-0000.pdf?issuer=default">PDF</a></div>';
         }, 350)''')
-        wait_for_invoice_result(page, 'TEST-0000')
+        wait_for_invoice_result(page, 'Rechnung_TEST-0000.pdf')
         assert page.locator('#invoice-form').count() == 0
         assert page.locator('.actions a').count() == 1
     finally:
@@ -1425,7 +1425,7 @@ def test_description_typo_correction_preserves_original_amounts(client, live_pag
     customers = m.load_customers()
     customers[0]['items'] = [{'description': 'Design', 'quantity': '1', 'unit': 'C62', 'unit_price': '100'}]
     m._write_json(m.CUSTOMERS_FILE, customers)
-    page = open_editor(live_page, f'/?correction_source=Rechnung_{FORM["number"]}.pdf&doc_type=384')
+    page = open_editor(live_page, f'/?correction_source=Invoice_{FORM["number"]}.pdf&doc_type=384')
     page.locator('[name="description"]').fill('Design')
     page.locator('[name="description"]').press('Tab')
     expect(page.locator('[name="quantity"]')).to_have_value('5')
@@ -1724,7 +1724,7 @@ def test_invoice_closing_note_form_restore_clear_and_validation(client, live_pag
 
     note = "Vielen Dank für das Projekt.\nIhre Referenz: TEST-123"
     assert export_invoice(client, data=FORM | {"closing_note": note}).status_code == 200
-    page = open_editor(live_page, f'/?from=Rechnung_{FORM["number"]}.pdf')
+    page = open_editor(live_page, f'/?from=Invoice_{FORM["number"]}.pdf')
     field = page.locator('#invoice-form [name="closing_note"]')
     expect(field).to_have_value(note)
     preview = page.frame_locator('#preview-frame')

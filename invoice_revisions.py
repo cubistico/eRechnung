@@ -24,10 +24,10 @@ from invoice_archive import (
     canonical,
     data_lock,
     digest,
+    invoice_stems,
     recover_archive,
     seller_details,
 )
-from invoice_core import safe_name
 
 
 def _fail() -> NoReturn:
@@ -64,7 +64,7 @@ def snapshot(output: Path, source: str, issuer: str) -> tuple[dict, dict]:
     if (data.get("issuer_id", "default") != issuer or not isinstance(inv, dict)
             or not isinstance(receipt, dict) or not isinstance(inv.get("number"), str)
             or inv.get("profile") not in {"en16931", "xrechnung"}
-            or stem != "Rechnung_" + safe_name(inv.get("number", ""))):
+            or stem not in invoice_stems(inv["number"])):
         _fail()
     expected = {stem + ".pdf"} | ({stem + ".xml"} if inv["profile"] == "xrechnung" else set())
     hashes = receipt.get("sha256")

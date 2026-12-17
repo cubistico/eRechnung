@@ -76,7 +76,7 @@ def test_priced_line_requires_description_and_can_be_repaired(live_page, profile
     assert not list(m.OUTPUT_DIR.glob('*.pdf'))
     second.locator('[name="description"]').fill('Second service')
     assert submit_invoice(page) == 200
-    pdf = m.OUTPUT_DIR / f'Rechnung_{FORM["number"]}.pdf'
+    pdf = m.OUTPUT_DIR / f'Invoice_{FORM["number"]}.pdf'
     root = invoice_xml(pdf)
     assert root.xpath('string(//*[local-name()="GrandTotalAmount"])') == '357.00'
     assert len(root.xpath('//*[local-name()="IncludedSupplyChainTradeLineItem"]')) == 2
@@ -96,7 +96,8 @@ def test_address_correction_prefills_all_fields_and_preserves_original(client, l
         'prepaid': '50', 'prepaid_ref': 'Advance 001', 'order_reference': 'PO-ORIGINAL',
         'note': 'Original note'}
     assert export_invoice(client, data=fields).status_code == 200
-    source = m.OUTPUT_DIR / f'Rechnung_{FORM["number"]}.pdf'
+    prefix = 'Invoice' if language == 'en' else 'Rechnung'
+    source = m.OUTPUT_DIR / f'{prefix}_{FORM["number"]}.pdf'
     original = {p.name: p.read_bytes() for p in m.OUTPUT_DIR.iterdir() if p.suffix in {'.pdf', '.json', '.xml'}}
     data = json.loads(source.with_suffix('.json').read_text())
     page, base = live_page
@@ -139,7 +140,7 @@ def test_address_correction_prefills_all_fields_and_preserves_original(client, l
     with page.expect_response(lambda response: '/customers/save?' in response.url and response.status == 200):
         page.locator('#change-confirm-button').click()
     assert submit_invoice(page) == 200
-    corrected_path = m.OUTPUT_DIR / f'Rechnung_{YEAR}-012.pdf'
+    corrected_path = m.OUTPUT_DIR / f'{prefix}_{YEAR}-012.pdf'
     corrected = json.loads(corrected_path.with_suffix('.json').read_text())
     assert corrected['items'] == data['items']
     assert corrected['buyer'] == data['buyer'] | {'address_line': 'Corrected Street 99'}
@@ -165,7 +166,7 @@ def test_edit_description_preserves_amounts_and_downloadable_previous_version(cl
 
     fields = FORM | {'profile': profile, 'description': 'Desgin', 'quantity': '5', 'unit': 'HUR', 'unit_price': '200'}
     assert export_invoice(client, data=fields).status_code == 200
-    source = m.OUTPUT_DIR / f'Rechnung_{FORM["number"]}.pdf'
+    source = m.OUTPUT_DIR / f'Invoice_{FORM["number"]}.pdf'
     old_pdf = source.read_bytes()
     old_data = json.loads(source.with_suffix('.json').read_text())
     seller = m.SELLER_FILE.read_bytes()

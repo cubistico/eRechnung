@@ -146,42 +146,58 @@ def test_storno_requires_reference(client):
     assert not list(appmod.OUTPUT_DIR.glob("*.pdf"))
 
 
+# Die Rechnungssprache bestimmt den Dateinamen, auch bei anderssprachiger Oberfläche.
+_EXPORT_NAMES = [("en", "de", "Invoice_2026-001"), ("de", "en", "Rechnung_2026-001")]
+
+
 @pytest.mark.skipif(not HAS_WEASYPRINT, reason="braucht WeasyPrint/Pango (Rendering)")
-def test_generate_creates_pdf_and_sidecar(client):
-    r = export_invoice(client, data=dict(_FORM))
+@pytest.mark.parametrize("language,ui_language,stem", _EXPORT_NAMES)
+def test_generate_creates_pdf_and_sidecar(client, language, ui_language, stem):
+    client.set_cookie("lang", ui_language)
+    r = export_invoice(client, data=dict(_FORM, language=language))
     assert r.status_code == 200
-    pdfs = list(appmod.OUTPUT_DIR.glob("*.pdf"))
-    assert len(pdfs) == 1
-    assert (appmod.OUTPUT_DIR / "Rechnung_2026-001.json").exists()  # Sidecar
-    assert appmod.validation_status.read(pdfs[0], appmod.validation_ruleset())["state"] == "valid"
+    pdf = appmod.OUTPUT_DIR / f"{stem}.pdf"
+    assert list(appmod.OUTPUT_DIR.glob("*.pdf")) == [pdf]
+    assert pdf.with_suffix(".json").exists()
+    assert appmod.validation_status.read(pdf, appmod.validation_ruleset())["state"] == "valid"
+    assert f"/download/{pdf.name}" in r.text
+    download = client.get(f"/download/{pdf.name}")
+    assert download.headers["Content-Disposition"] == f'attachment; filename="{pdf.name}"'
+    csv = client.get(f"/export/csv?file={pdf.name}")
+    assert csv.headers["Content-Disposition"] == f'attachment; filename="{stem}.csv"'
 
 
 @pytest.mark.skipif(not HAS_WEASYPRINT, reason="braucht WeasyPrint/Pango (Rendering)")
-def test_xrechnung_writes_standalone_xml(client):
+@pytest.mark.parametrize("language,ui_language,stem", _EXPORT_NAMES)
+def test_xrechnung_writes_standalone_xml(client, language, ui_language, stem):
     # XRechnung-Modus: einreichbare .xml + PDF-Sichtexemplar; .xml herunterladbar.
+    client.set_cookie("lang", ui_language)
     r = export_invoice(client, data=dict(
-        _FORM, profile="xrechnung",
+        _FORM, profile="xrechnung", language=language,
         buyer_city="Köln", buyer_postcode="50667", buyer_address_line="Domkloster 4",
         buyer_email="k@muster.de", buyer_reference="04011000-12345-67",
     ))
     assert r.status_code == 200
-    out = appmod.OUTPUT_DIR
-    assert (out / "Rechnung_2026-001.pdf").exists()  # Sichtexemplar
-    xml = out / "Rechnung_2026-001.xml"
+    pdf = appmod.OUTPUT_DIR / f"{stem}.pdf"
+    assert pdf.exists()  # Sichtexemplar
+    xml = pdf.with_suffix(".xml")
     assert xml.exists()  # einreichbare XRechnung
     assert b"xrechnung_3.0" in xml.read_bytes()  # korrekte CIUS-Spec-ID
     assert appmod.validation_status.read(xml, appmod.validation_ruleset())["state"] == "valid"
-    assert appmod.validation_status.read(out / "Rechnung_2026-001.pdf", appmod.validation_ruleset()) is None
-    d = client.get("/download/Rechnung_2026-001.xml")
+    assert appmod.validation_status.read(pdf, appmod.validation_ruleset()) is None
+    d = client.get(f"/download/{xml.name}")
     assert d.status_code == 200 and "xml" in d.headers["Content-Type"]
+    assert d.headers["Content-Disposition"] == f'attachment; filename="{xml.name}"'
     assert "PDF + XML" in r.get_data(as_text=True)  # kombinierter Download angeboten
     # ZIP-Bundle enthält PDF + XML
     import io
     import zipfile
-    z = client.get("/download-zip/Rechnung_2026-001.pdf")
+    assert f"/download-zip/{pdf.name}" in r.text
+    z = client.get(f"/download-zip/{pdf.name}")
     assert z.status_code == 200 and "zip" in z.headers["Content-Type"]
+    assert z.headers["Content-Disposition"] == f'attachment; filename="{stem}.zip"'
     names = sorted(zipfile.ZipFile(io.BytesIO(z.data)).namelist())
-    assert names == ["Rechnung_2026-001.pdf", "Rechnung_2026-001.xml"]
+    assert names == [pdf.name, xml.name]
 
 
 @pytest.mark.skipif(not HAS_WEASYPRINT, reason="braucht WeasyPrint/Pango (Rendering)")

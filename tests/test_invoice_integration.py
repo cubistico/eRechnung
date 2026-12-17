@@ -53,7 +53,8 @@ def test_generated_invoice_roundtrip(tmp_path, monkeypatch, profile, language, a
         client.set_cookie("lang", language)
         response = export_invoice(client, data=form)
     assert response.status_code == 200
-    pdf = (out / "Rechnung_ROUNDTRIP-1.pdf").read_bytes()
+    pdf_path = out / ("Invoice_ROUNDTRIP-1.pdf" if language == "en" else "Rechnung_ROUNDTRIP-1.pdf")
+    pdf = pdf_path.read_bytes()
     reader = PdfReader(io.BytesIO(pdf))
     text = "\n".join(page.extract_text() for page in reader.pages)
     assert "ROUNDTRIP-1" in text and "Integrationstest" in text
@@ -76,7 +77,7 @@ def test_generated_invoice_roundtrip(tmp_path, monkeypatch, profile, language, a
     embedded = extract_xml_from_pdf(pdf)
     if profile == "xrechnung":
         assert embedded is None  # PDF ist ausschließlich Sichtexemplar
-        xml = (out / "Rechnung_ROUNDTRIP-1.xml").read_bytes()
+        xml = pdf_path.with_suffix(".xml").read_bytes()
         assert b"xrechnung_3.0" in xml
     else:
         assert embedded is not None
@@ -89,7 +90,7 @@ def test_generated_invoice_roundtrip(tmp_path, monkeypatch, profile, language, a
     assert result["error"] is None
     assert result["xrechnung"] == (profile == "xrechnung")
     assert (b">217.75<" if adjustments else b">238.00<") in xml
-    sidecar = json.loads((out / "Rechnung_ROUNDTRIP-1.json").read_text())
+    sidecar = json.loads(pdf_path.with_suffix(".json").read_text(encoding="utf-8"))
     assert sidecar["invoice"]["profile"] == profile
     assert sidecar["invoice"]["order_reference"] == form["order_reference"]
     from lxml import etree

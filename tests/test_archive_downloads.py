@@ -36,7 +36,7 @@ def test_interrupted_revision_blocks_existing_links_without_recovery(client, mon
     # Real PDF/XML generation reproduces the reported old-PDF/new-XML ZIP.
     assert export_invoice(client, data=dict(FORM, profile="xrechnung")).status_code == 200
     original = files(appmod.OUTPUT_DIR)
-    other = f"Rechnung_{YEAR}-012.pdf"
+    other = f"Invoice_{YEAR}-012.pdf"
     assert export_invoice(client, data=dict(FORM, profile="xrechnung", number=f"{YEAR}-012")).status_code == 200
     other_issuer, directory = add_issuer(client)
     (directory / "output" / SOURCE).write_bytes(b"Another issuer's invoice")

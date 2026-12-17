@@ -2,6 +2,7 @@
 
 ## 1.5.0
 
+- Neue englischsprachige Rechnungen erhalten den Dateinamen `Invoice_<Nummer>`, deutsche weiterhin `Rechnung_<Nummer>`. Die Sprache der Bedienoberfläche ist dafür unerheblich. Archivierte Dateien behalten ihren Namen.
 - Neuer Rechnungsdesigner direkt aus der Live-Vorschau: die mitgelieferten Vorlagen Original, Klar, Editorial und Kompakt lassen sich mit Schrift, Akzentfarbe, Abständen und Einstellungen für einzelne Rechnungsbereiche anpassen.
 - Benannte Layoutvorlagen können kopiert, mehreren Ausstellern zugeordnet und gelöscht werden. Gemeinsam verwendete Vorlagen und ungespeicherte Änderungen sind durch Rückfragen geschützt. Das Original-Layout bleibt jederzeit verfügbar; archivierte Rechnungen bleiben unverändert.
 - Logo-Upload, Ersetzen und Entfernen liegen in den allgemeinen Einstellungen des Designers. Das Logo gehört zum Aussteller; Größe und Anordnung zur Vorlage. Vorschau-Logos werden weder gespeichert noch exportiert.

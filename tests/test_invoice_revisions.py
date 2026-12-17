@@ -15,7 +15,7 @@ import app as appmod
 import invoice_archive as archive
 import invoice_revisions as revisions
 
-SOURCE = f"Rechnung_{FORM['number']}.pdf"
+SOURCE = f"Invoice_{FORM['number']}.pdf"
 
 
 def begin(client, *, acknowledged=True, issuer="default", source=SOURCE):
@@ -44,6 +44,22 @@ def save(client, editor_url, **updates):
 
 def files(directory):
     return {p.relative_to(directory): p.read_bytes() for p in directory.rglob("*") if p.is_file()}
+
+
+@pytest.mark.parametrize("first,second,prefix", [("de", "en", "Rechnung"), ("en", "de", "Invoice")])
+def test_revision_and_retry_keep_original_filename_after_language_change(
+        client, fast_generation, first, second, prefix):
+    source = f"{prefix}_{FORM['number']}.pdf"
+    assert export_invoice(client, data=dict(FORM, language=first)).status_code == 200
+    assert save(client, begin(client, source=source), language=second).status_code == 200
+    # Older English invoices also have a German filename. A retry must reuse it.
+    before = files(appmod.OUTPUT_DIR)
+    response = export_invoice(client, data=dict(FORM, language=second))
+    assert response.status_code == 200 and f"/download/{source}" in response.text
+    assert files(appmod.OUTPUT_DIR) == before
+    assert len(revisions.versions(appmod.OUTPUT_DIR, source)) == 1
+    assert save(client, begin(client, source=source), language=second, description="Revised").status_code == 200
+    assert len(revisions.versions(appmod.OUTPUT_DIR, source)) == 2
 
 
 def test_unchecked_confirmation_starts_correction_and_never_grants_revision(client, fast_generation):
@@ -274,7 +290,7 @@ def test_interrupted_format_change_hides_all_invoice_documents(client, fast_gene
                                                              old_profile, new_profile):
     assert export_invoice(client, data=dict(FORM, profile=old_profile)).status_code == 200
     original = files(appmod.OUTPUT_DIR)
-    other = f"Rechnung_{YEAR}-012.pdf"
+    other = f"Invoice_{YEAR}-012.pdf"
     assert export_invoice(client, data=dict(FORM, number=f"{YEAR}-012")).status_code == 200
     seller_before = appmod.SELLER_FILE.read_bytes()
     url = begin(client)
