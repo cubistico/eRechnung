@@ -56,7 +56,7 @@
   const previewCache = new Map();
   const history = createHistory();
   let hoveredModule = null, keyboardModule = null;
-  let retainedView = null, preservePreview = false;
+  let retainedView = null, preservePreview = false, htmlPending = false;
   let scaleGeneration = 0, zoomAnimation;
   let previewAbort, loadAbort, previewTimer, generation = 0, displayedGeneration = 0, pdfUrl = null;
   const current = () => state.templates.find(t => t.id === selected);
@@ -627,13 +627,19 @@
     pdfVisible = false; $('pdf-frame').hidden = true; $('paper').hidden = false;
     $('pdf').textContent = text('pdf');
     if (!canFocusSection()) focused = false;
-    syncNavigation(); if (returningFromPdf) scale();
+    syncNavigation();
+    if (returningFromPdf) {
+      // Opening the PDF cancels any delayed or in-flight HTML preview.
+      if (htmlPending) preview(preservePreview);
+      else { displayedGeneration = generation; scale(); }
+    }
   }
   function preview(preserve = true) {
     preservePreview = preserve;
     clearTimeout(previewTimer); if (previewAbort) previewAbort.abort();
     generation++;
     if (!state || !dialog.open) return;
+    htmlPending = true;
     $('preview-status').textContent = text('loading');
     previewTimer = setTimeout(() => render(false), 100);
   }
@@ -669,7 +675,7 @@
         hoveredModule = dialog.querySelector('[data-module]:hover')?.dataset.module || null;
         keyboardModule = dialog.querySelector('[data-module]:focus-visible')?.dataset.module || null;
         syncHover();
-        displayedGeneration = serial; $('frame').srcdoc = value;
+        htmlPending = false; displayedGeneration = serial; $('frame').srcdoc = value;
       }
       if (pdf) $('preview-status').textContent = '';
     } catch (e) { if (e.name !== 'AbortError' && serial === generation) $('preview-status').textContent = text('preview_failed'); }

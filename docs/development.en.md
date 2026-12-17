@@ -54,13 +54,13 @@ The build does not require Finder or AppleScript automation.
 ### New-feature announcements
 
 `whats_new.py` contains the curated “What's new in eRechnung” highlights in German
-and English. Update the `id` and short descriptions together. The displayed version comes
-automatically from `version.py`.
-Set `auto_open: True` **only for selected major feature releases**. For smaller
-features and fixes, keep it `False`; omitting the field also makes the dialog
-manual-only. A new ID or version alone does not open it automatically. The invoice
-designer highlights in 1.5.0 appear automatically once. `ANNOUNCEMENT = None`
-disables both the dialog and menu entry entirely.
+and English. The app displays the version from `version.py`. Update the `id` and
+the text together when adding new highlights. For bug-fix releases, keep the
+existing ID and set `auto_open` to `False`. The highlights then remain available
+only from Settings. Omitting the field has the same effect. Set `auto_open: True`
+only for selected major features. The invoice designer highlights in 1.5.0 appear
+automatically once. Setting `ANNOUNCEMENT = None` disables the dialog and menu
+entry entirely.
 
 Read announcement IDs are stored in the app's local `config.json`, independently
 of browser storage and the selected invoice folder. Initial folder selection takes
@@ -112,7 +112,7 @@ To prepare a draft release, upload both files after updating the version and rel
 
 ```bash
 TAG="v$(.venv/bin/python -c 'from version import __version__; print(__version__)')"
-gh release create "$TAG" --verify-tag --draft --notes-file release-notes.md \
+gh release create "$TAG" --verify-tag --draft --notes-file "release-notes/$TAG.md" \
   'dist/eRechnung.dmg#macOS – DMG (recommended)' \
   'dist/eRechnung.app.zip#macOS – ZIP (alternative)'
 ```

@@ -34,6 +34,10 @@ jobs:
     outputs:
       digests: ${{ steps.archive.outputs.digests }}
       dmg: ${{ steps.source.outputs.dmg }}
+      release_id: ${{ steps.source.outputs.release_id }}
+      target: ${{ steps.source.outputs.target }}
+      sha: ${{ steps.source.outputs.sha }}
+      tagged: ${{ steps.source.outputs.tagged }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -57,9 +61,11 @@ jobs:
           if not re.fullmatch(r'v\d+\.\d+\.\d+', tag):
               raise SystemExit('Expected release tag vX.Y.Z')
           release = json.loads(subprocess.check_output([
-              'gh', 'release', 'view', tag, '--json', 'tagName,targetCommitish,assets']))
+              'gh', 'release', 'view', tag, '--json', 'id,isDraft,tagName,targetCommitish,assets']))
           if release['tagName'] != tag:
               raise SystemExit('Release tag mismatch')
+          if os.environ['PUBLISH'] == 'true' and not release['isDraft']:
+              raise SystemExit('Publishing requires a draft release')
           tagged = subprocess.run(['git', 'rev-parse', '--verify', f'refs/tags/{tag}'],
                                   capture_output=True, text=True)
           ref = tagged.stdout.strip() if tagged.returncode == 0 else release['targetCommitish']
@@ -81,6 +87,10 @@ jobs:
                                    os.environ['PUBLISH'] == 'true', release['assets'])
           print('Verified Windows Beta run and all three Windows files.' if windows else 'macOS-only verification.')
           with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
+              print('release_id=' + release['id'], file=output)
+              print('target=' + release['targetCommitish'], file=output)
+              print('sha=' + ref, file=output)
+              print(f'tagged={str(tagged.returncode == 0).lower()}', file=output)
               print(f'dmg={str(has_dmg).lower()}', file=output)
               print('windows=' + json.dumps(windows), file=output)
           PY
@@ -121,12 +131,33 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RELEASE_TAG: ${{ inputs.tag }}
+      EXPECTED_SHA: ${{ needs.verify.outputs.sha }}
+      EXPECTED_TARGET: ${{ needs.verify.outputs.target }}
     steps:
+      - name: Recheck the live tag or draft target against the verified commit
+        env:
+          TAGGED: ${{ needs.verify.outputs.tagged }}
+        run: |
+          set -euo pipefail
+          # A draft may have a branch as its target even when a tag already exists.
+          # Check the effective ref, including annotated tags, just before publication.
+          tags=$(gh api "repos/{owner}/{repo}/git/matching-refs/tags/$RELEASE_TAG" --jq '.[].ref')
+          if grep -Fxq "refs/tags/$RELEASE_TAG" <<< "$tags"; then
+            test "$TAGGED" = true
+            ref="refs/tags/$RELEASE_TAG"
+          else
+            test "$TAGGED" = false
+            ref="$EXPECTED_TARGET"
+          fi
+          sha=$(gh api --method GET 'repos/{owner}/{repo}/commits' -f sha="$ref" -F per_page=1 --jq '.[0].sha')
+          test -n "$EXPECTED_SHA" && test "$sha" = "$EXPECTED_SHA"
       - name: Ensure all checked downloads are unchanged and publish
         env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          RELEASE_TAG: ${{ inputs.tag }}
+          EXPECTED_RELEASE_ID: ${{ needs.verify.outputs.release_id }}
           EXPECTED_DIGESTS: ${{ needs.verify.outputs.digests }}
           HAS_DMG: ${{ needs.verify.outputs.dmg }}
           WINDOWS_RUN_ID: ${{ inputs.windows_run_id }}
@@ -134,7 +165,12 @@ jobs:
           python - <<'PY'
           import json, os, subprocess
           tag = os.environ['RELEASE_TAG']
-          release = json.loads(subprocess.check_output(['gh', 'release', 'view', tag, '--json', 'assets']))
+          release = json.loads(subprocess.check_output([
+              'gh', 'release', 'view', tag, '--json', 'id,isDraft,tagName,targetCommitish,assets']))
+          if (not release['isDraft'] or release['tagName'] != tag
+                  or release['id'] != os.environ['EXPECTED_RELEASE_ID']
+                  or release['targetCommitish'] != os.environ.get('EXPECTED_TARGET', os.environ['EXPECTED_SHA'])):
+              raise SystemExit('The verified draft or its target changed')
           expected = json.loads(os.environ['EXPECTED_DIGESTS'])
           required = {'eRechnung.app.zip'}
           if os.environ['HAS_DMG'] == 'true':
@@ -148,8 +184,8 @@ jobs:
               required.update({installer, installer + '.sha256', 'README-Beta.txt'})
           if shared:
               required.add('eRechnung.dmg')
-          if set(expected) != required:
-              raise SystemExit('Missing verification result for a release download')
+          if set(expected) != required or len(release['assets']) != len(required):
+              raise SystemExit('Release downloads do not match the verified set')
           for name, digest in expected.items():
               assets = [a for a in release['assets'] if a['name'] == name]
               if len(assets) != 1 or assets[0].get('digest') != digest:

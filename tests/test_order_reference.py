@@ -39,7 +39,7 @@ def test_xml_keeps_buyer_and_order_references_separate(profile, order):
 @pytest.mark.parametrize("order", ["", "PO-2026/017 & A"])
 def test_saved_order_is_visible_when_opening_invoice(client, fast_generation, journey, order):
     assert export_invoice(client, data=dict(FORM, order_reference=order)).status_code == 200
-    source = f"Rechnung_{FORM['number']}.pdf"
+    source = f"Invoice_{FORM['number']}.pdf"
     if journey == "revision":
         response = client.get(begin(client))
     elif journey == "template":
@@ -62,7 +62,7 @@ def test_saved_order_is_visible_when_opening_invoice(client, fast_generation, jo
 @pytest.mark.parametrize("order", ["PO-ORIGINAL", "PO-REVISED", ""])
 def test_adjustment_can_keep_change_or_remove_order_without_changing_original(client, fast_generation, journey, order):
     assert export_invoice(client, data=dict(FORM, order_reference="PO-ORIGINAL")).status_code == 200
-    original = appmod.OUTPUT_DIR / f"Rechnung_{FORM['number']}.json"
+    original = appmod.OUTPUT_DIR / f"Invoice_{FORM['number']}.json"
     before = original.read_bytes()
     if journey == "revision":
         assert save(client, begin(client), order_reference=order).status_code == 200
@@ -74,7 +74,7 @@ def test_adjustment_can_keep_change_or_remove_order_without_changing_original(cl
         fields = dict(FORM, number=f"{YEAR}-012", correction_source=original.with_suffix(".pdf").name,
                       doc_type="384" if journey == "correction" else "381", order_reference=order)
         assert export_invoice(client, data=fields).status_code == 200
-        current = json.loads((appmod.OUTPUT_DIR / f"Rechnung_{YEAR}-012.json").read_bytes())
+        current = json.loads((appmod.OUTPUT_DIR / f"Invoice_{YEAR}-012.json").read_bytes())
         assert original.read_bytes() == before
     assert current["invoice"]["order_reference"] == (order or None)
     assert current["buyer"]["reference"] == FORM["buyer_reference"]
@@ -87,7 +87,7 @@ def test_order_belongs_to_invoice_not_saved_customer(client, fast_generation):
     assert customer["reference"] == FORM["buyer_reference"]
     assert "order_reference" not in customer
     assert export_invoice(client, data=fields).status_code == 200
-    saved = json.loads((appmod.OUTPUT_DIR / f"Rechnung_{FORM['number']}.json").read_bytes())
+    saved = json.loads((appmod.OUTPUT_DIR / f"Invoice_{FORM['number']}.json").read_bytes())
     assert saved["invoice"]["order_reference"] == "PO-17 & <A>"
     preview = client.post("/preview-html", data=fields).get_data(as_text=True)
     assert "PO-17 &amp; &lt;A&gt;" in preview
@@ -101,7 +101,7 @@ def test_failed_export_does_not_restore_removed_order_from_original(client, fast
 
     monkeypatch.setattr(appmod, "archive_invoice", unavailable)
     response = export_invoice(client, data=dict(FORM, number=f"{YEAR}-012", order_reference="",
-                              correction_source=f"Rechnung_{FORM['number']}.pdf", doc_type="384"))
+                              correction_source=f"Invoice_{FORM['number']}.pdf", doc_type="384"))
     assert response.status_code == 409
     page = html.fromstring(response.data)
     assert page.get_element_by_id("order-reference").get("value") == ""

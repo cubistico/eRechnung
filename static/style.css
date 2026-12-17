@@ -72,6 +72,7 @@
 .archive-selection-export { grid-area: export; align-self: center; display: grid; gap: 8px; justify-items: end; max-width: 240px; }
 .archive-selection-export button { padding: calc(14px - var(--button-label-offset)) 22px calc(14px + var(--button-label-offset)); white-space: nowrap; }
 .archive-selection-bar [data-archive-export-status] { grid-column: 1 / -1; }
+.archive-card [data-archive-export-status], .archive-card [data-archive-csv-status] { overflow-wrap: anywhere; }
 .archive-selection-bar [data-archive-export-status]:empty { display: none; }
 @container (max-width: 660px) {
   .archive-selection-bar { grid-template-columns: minmax(0, 1fr); grid-template-areas: "selection" "quarters" "export"; }

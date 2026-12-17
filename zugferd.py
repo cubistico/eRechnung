@@ -555,14 +555,10 @@ def _pdf_url_fetcher():
 
     from weasyprint.urls import URLFetcher
 
+    from invoice_design import FONT_FILES
+
     fonts = Path(__file__).resolve().parent / "static" / "fonts"
-    allowed_files = {(fonts / name).resolve() for name in (
-        "IBMPlexSans-400.woff2", "IBMPlexSans-600.woff2",
-        "IBMPlexSerif-400.ttf", "IBMPlexSerif-600.ttf",
-        "IBMPlexMono-400.woff2", "IBMPlexMono-500.woff2",
-        "GeistMono-Regular.woff2", "GeistMono-Medium.woff2",
-        "DMMono-Regular.ttf", "DMMono-Medium.ttf",
-    )}
+    allowed_files = {(fonts / name).resolve() for faces in FONT_FILES.values() for name in faces}
 
     class InvoiceURLFetcher(URLFetcher):
         def fetch(self, url, headers=None):
@@ -586,13 +582,19 @@ def _render_pdf_document(html: str, *, pdf_a: bool = False):
     from pathlib import Path
 
     import weasyprint
+    from weasyprint.text.fonts import FontConfiguration
 
     base_url = str(Path(__file__).resolve().parent)
-    kwargs = {"pdf_variant": "pdf/a-3b"} if pdf_a else {}
+    # Reuse the loaded faces across layout passes, scoped to this invoice.
+    kwargs: dict[str, Any] = {"font_config": FontConfiguration()}
+    if pdf_a:
+        kwargs["pdf_variant"] = "pdf/a-3b"
     source = weasyprint.HTML(string=html, base_url=base_url, url_fetcher=_pdf_url_fetcher())
     document = source.render(**kwargs)
     stylesheets = []
-    if '<footer id="invoice-page-footer"' in html:
+    has_footer = '<footer id="invoice-page-footer"' in html
+    if has_footer:
+        no_counter = weasyprint.CSS(string=".page-footer::after { content: none !important; }")
         # Running footers do not reserve their own height. Measure the rendered
         # footer (including wrapped bank details) before choosing the page margin.
         margin = max(page._page_box.margin_bottom for page in document.pages)
@@ -603,6 +605,12 @@ def _render_pdf_document(html: str, *, pdf_a: bool = False):
                     needed = max(needed, page.height - box.border_box_y() + 6 * 96 / 25.4)
         if abs(needed - margin) > .5:
             stylesheets.append(weasyprint.CSS(string=f"@page {{ margin-bottom: {needed:.2f}px !important; }}"))
+            if len(document.pages) == 1:
+                # Combine the margin correction and counter removal. A tall
+                # footer can still force a page break, so verify before returning.
+                fitted = source.render(stylesheets=[*stylesheets, no_counter], **kwargs)
+                if len(fitted.pages) == 1:
+                    return fitted
             document = source.render(stylesheets=stylesheets, **kwargs)
 
     def item_rows(page):
@@ -720,9 +728,8 @@ def _render_pdf_document(html: str, *, pdf_a: bool = False):
                     # again on an extreme cover. Retain the compact fit then.
                     stylesheets.append(compact_table)
                     document = source.render(stylesheets=stylesheets, **kwargs)
-    if len(document.pages) == 1 and '<footer id="invoice-page-footer"' in html:
+    if len(document.pages) == 1 and has_footer:
         # Business details remain on a single page; only omit its page counter.
-        no_counter = weasyprint.CSS(string=".page-footer::after { content: none !important; }")
         document = source.render(stylesheets=[*stylesheets, no_counter], **kwargs)
     elif len(document.pages) == 1:
         # Erst nach der Paginierung steht fest, ob ein Seitenfuß nötig ist.

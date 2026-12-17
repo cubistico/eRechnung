@@ -1345,7 +1345,7 @@ def test_windows_harness_waits_for_export_despite_hidden_settings_success(browse
             document.body.innerHTML = '<div class="card status ok">Valid</div>' +
                 '<div class="actions"><a href="/view/Rechnung_TEST-0000.pdf?issuer=default">PDF</a></div>';
         }, 350)''')
-        wait_for_invoice_result(page, 'TEST-0000')
+        wait_for_invoice_result(page, 'Rechnung_TEST-0000.pdf')
         assert page.locator('#invoice-form').count() == 0
         assert page.locator('.actions a').count() == 1
     finally:
@@ -1395,13 +1395,37 @@ def test_windows_harness_waits_for_editor_handlers_before_opening_archive(live_p
             timer.join(timeout=5)
 
 
+def test_windows_harness_waits_for_order_reference_after_language_switch(live_page, client, monkeypatch):
+    from time import sleep
+
+    from scripts.windows_ui_test import verify_order_reference_forms
+
+    order = 'PO-WINDOWS-2'
+    assert export_invoice(client, data=dict(FORM, order_reference=order)).status_code == 200
+    m.CONFIG_FILE.write_text(json.dumps({'seen_announcements': [m.ANNOUNCEMENT['id']]}))
+    page = open_editor(live_page)
+    # Disable the browser cache so the editor script is fetched on every navigation.
+    page.route('**/static/app.js*', lambda route: route.continue_())
+    send_static = m.app.send_static_file
+
+    def delayed_script(filename):
+        if filename == 'app.js':
+            # Serve the form first, as on a slow WebView2 startup. The correction
+            # already contains the order number before the remove handler exists.
+            sleep(0.6)
+        return send_static(filename)
+
+    monkeypatch.setattr(m.app, 'send_static_file', delayed_script)
+    verify_order_reference_forms(page, FORM['number'], order)
+
+
 def test_description_typo_correction_preserves_original_amounts(client, live_page):
     from playwright.sync_api import expect
     assert export_invoice(client, data=dict(FORM, description='Desgin', quantity='5', unit_price='200')).status_code == 200
     customers = m.load_customers()
     customers[0]['items'] = [{'description': 'Design', 'quantity': '1', 'unit': 'C62', 'unit_price': '100'}]
     m._write_json(m.CUSTOMERS_FILE, customers)
-    page = open_editor(live_page, f'/?correction_source=Rechnung_{FORM["number"]}.pdf&doc_type=384')
+    page = open_editor(live_page, f'/?correction_source=Invoice_{FORM["number"]}.pdf&doc_type=384')
     page.locator('[name="description"]').fill('Design')
     page.locator('[name="description"]').press('Tab')
     expect(page.locator('[name="quantity"]')).to_have_value('5')
@@ -1700,7 +1724,7 @@ def test_invoice_closing_note_form_restore_clear_and_validation(client, live_pag
 
     note = "Vielen Dank für das Projekt.\nIhre Referenz: TEST-123"
     assert export_invoice(client, data=FORM | {"closing_note": note}).status_code == 200
-    page = open_editor(live_page, f'/?from=Rechnung_{FORM["number"]}.pdf')
+    page = open_editor(live_page, f'/?from=Invoice_{FORM["number"]}.pdf')
     field = page.locator('#invoice-form [name="closing_note"]')
     expect(field).to_have_value(note)
     preview = page.frame_locator('#preview-frame')

@@ -268,6 +268,23 @@ for (const choice of ["cancel", "load"]) {
   });
 }
 
+test("reselecting a customer keeps compatible tax choices but updates mismatches", () => {
+  const app = loadApp();
+  const treatment = {options: ["de_19", "non_eu"].map(value => ({value}))};
+  const country = {value: "US"};
+  app.document.querySelector = selector => selector === "#tax_treatment" ? treatment : country;
+  app.showNote = () => {};
+  treatment.value = "non_eu_g";
+  app.autoSelectTreatment(true);
+  assert.equal(treatment.value, "non_eu_g");
+  country.value = "DE";
+  app.autoSelectTreatment(true);
+  assert.equal(treatment.value, "de_19");
+  treatment.value = "kleinunternehmer";
+  app.autoSelectTreatment(true);
+  assert.equal(treatment.value, "kleinunternehmer");
+});
+
 test("external references and already linked corrections do not reload the editor", async () => {
   const app = loadApp();
   app.document.getElementById = id => id === "doc_type" ? {value: "384"} : null;
@@ -1843,7 +1860,9 @@ for (const mode of ['customer', 'template', 'correction', 'revision']) {
       assert.equal(state, buyer.state);
       assert.equal(fields.order_reference.value, 'INVOICE-PO');
       assert.equal(vm.runInContext('lastSavedCustomerName', app), buyer.name);
-      assert.equal(term, mode === 'customer' ? (empty ? 14 : 30) : undefined);
+      const expectedTerm = mode === 'customer' ? (empty ? 14 : 30)
+        : mode === 'template' && !empty ? 30 : undefined;
+      assert.equal(term, expectedTerm);
     });
   }
 }

@@ -80,6 +80,20 @@ def _record(xml: bytes) -> dict:
     }
 
 
+def verify_document(document: Path, raw: bytes, expected: dict) -> None:
+    """Compare the supplied bytes with the accounting record, including legacy invoices."""
+    try:
+        xml = raw if document.suffix.lower() == ".xml" else extract_xml_from_pdf(raw)
+        if not xml:
+            raise ValueError("No embedded XML")
+        actual = _record(xml)
+    except Exception as exc:
+        # A corrupt external PDF can raise different parser exceptions.
+        raise JournalConflict(document.name, "unreadable") from exc
+    if actual != expected:
+        raise JournalConflict(document.name)
+
+
 def verify_csv_source(document: Path, data: dict, sidecar_bytes: bytes,
                       expected: dict, issuer: str) -> dict[Path, str]:
     """Return snapshots for a final recheck, or refuse the entire export.
@@ -97,17 +111,11 @@ def verify_csv_source(document: Path, data: dict, sidecar_bytes: bytes,
             contents[source] = _read(source)
         snapshots = {p: digest(raw) for p, raw in contents.items()}
         snapshots[document.with_suffix(".json")] = digest(sidecar_bytes)
-        raw = contents[source]
-        xml = raw if source.suffix.lower() == ".xml" else extract_xml_from_pdf(raw)
-        if not xml:
-            raise ValueError("No embedded XML")
-        actual = _record(xml)
+        verify_document(source, contents[source], expected)
+    except JournalConflict as exc:
+        raise JournalConflict(document.name, exc.reason) from exc
     except Exception as exc:
-        # PDF parsers can raise different exceptions for corrupt external files.
-        # Do not expose parser details or silently fall back to the saved JSON.
         raise JournalConflict(document.name, "unreadable") from exc
-    if actual != expected:
-        raise JournalConflict(document.name)
     return snapshots
 
 

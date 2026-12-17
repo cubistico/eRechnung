@@ -7,7 +7,7 @@ import pytest
 from helpers import export_invoice
 from lxml import etree
 from pypdf import PdfReader
-from test_invoice_revisions import begin, files, save
+from test_invoice_revisions import SOURCE, begin, files, save
 from test_issuer_profiles import FORM, YEAR
 from test_issuer_profiles import client as client
 from test_issuer_profiles import fast_generation as fast_generation
@@ -96,7 +96,7 @@ def test_rejected_adjustment_keeps_original_and_editing_context(client, fast_gen
         response = save(client, url, unit_price='100 EUR', order_reference='KEEP')
     else:
         response = export_invoice(client, data=dict(FORM, number=f'{YEAR}-012', doc_type='384',
-            correction_source=f'Rechnung_{FORM["number"]}.pdf', unit_price='100 EUR', order_reference='KEEP'))
+            correction_source=SOURCE, unit_price='100 EUR', order_reference='KEEP'))
     assert response.status_code == 422
     draft = injected(response, 'SUBMITTED_FORM')
     assert draft['unit_price'] == ['100 EUR'] and draft['order_reference'] == ['KEEP']

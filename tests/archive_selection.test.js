@@ -30,7 +30,7 @@ function fixture({restore, scope = 'folder-a:all:2026', storage = memoryStorage(
   card.querySelector = selector => ({'[data-archive-select]': toggle, '#archive-selection': form,
     '[data-archive-all]': all, '[data-archive-count]': count, '[data-archive-export-status]': status,
     '[data-archive-candidates]': candidates ? {textContent: JSON.stringify(candidates)} : null}[selector]);
-  card.querySelectorAll = selector => ({'[data-archive-entry]:not(:disabled)': entries, '[data-archive-quarter]': quarters}[selector]);
+  card.querySelectorAll = selector => ({'[data-archive-entry]:not(:disabled)': entries, '[data-archive-quarter]': quarters}[selector] || []);
   const calls = [];
   const context = {window: {location: {href}}, document: {querySelector: () => card, querySelectorAll: () => restore === undefined ? [card] : []},
     sessionStorage: storage, URL, URLSearchParams,

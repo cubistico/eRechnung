@@ -24,10 +24,10 @@ from invoice_archive import (
     canonical,
     data_lock,
     digest,
+    invoice_stems,
     recover_archive,
     seller_details,
 )
-from invoice_core import safe_name
 
 
 def _fail() -> NoReturn:
@@ -54,30 +54,40 @@ def _verify_files(directory: Path, hashes: dict) -> None:
         _fail()
 
 
+def receipt_hashes(data: dict, source: str, issuer: str) -> dict[str, str]:
+    """Validate the saved billing data before trusting its document checksums."""
+    stem = _stem(source)
+    inv, receipt = data.get("invoice", {}), data.get("_archive", {})
+    if (data.get("issuer_id", "default") != issuer or not isinstance(inv, dict)
+            or not isinstance(receipt, dict) or not isinstance(inv.get("number"), str)
+            or inv.get("profile") not in {"en16931", "xrechnung"}
+            or stem not in invoice_stems(inv["number"])):
+        _fail()
+    expected = {stem + ".pdf"} | ({stem + ".xml"} if inv["profile"] == "xrechnung" else set())
+    hashes = receipt.get("sha256")
+    if (not isinstance(hashes, dict) or set(hashes) != expected or source not in expected
+            or not all(isinstance(value, str) for value in hashes.values())):
+        _fail()
+    try:
+        identity = {k: data[k] for k in ("seller", "buyer", "invoice", "items")}
+        identity.update(issuer_id=issuer, seller=seller_details(data["seller"]))
+        fingerprint = digest(canonical(identity))
+    except (KeyError, TypeError, AttributeError, ValueError):
+        _fail()
+    if fingerprint != receipt.get("fingerprint"):
+        _fail()
+    return hashes
+
+
 def snapshot(output: Path, source: str, issuer: str) -> tuple[dict, dict]:
     """Capture a complete modern archive record, never guess from a loose PDF."""
     stem = _stem(source)
     if output.is_symlink():
         _fail()
     data = _read(output / (stem + ".json"))
-    inv, receipt = data.get("invoice", {}), data.get("_archive", {})
-    if (data.get("issuer_id", "default") != issuer or not isinstance(inv, dict)
-            or not isinstance(receipt, dict) or not isinstance(inv.get("number"), str)
-            or inv.get("profile") not in {"en16931", "xrechnung"}
-            or stem != "Rechnung_" + safe_name(inv.get("number", ""))):
-        _fail()
-    expected = {stem + ".pdf"} | ({stem + ".xml"} if inv["profile"] == "xrechnung" else set())
-    hashes = receipt.get("sha256")
-    if not isinstance(hashes, dict) or set(hashes) != expected or source not in expected:
-        _fail()
+    hashes = receipt_hashes(data, source, issuer)
     _verify_files(output, hashes)
-    try:
-        identity = {k: data[k] for k in ("seller", "buyer", "invoice", "items")}
-        identity.update(issuer_id=issuer, seller=seller_details(data["seller"]))
-    except (KeyError, TypeError, AttributeError):
-        _fail()
-    if digest(canonical(identity)) != receipt.get("fingerprint"):
-        _fail()
+    inv = data["invoice"]
     if archived_number_files(output, strict=True).get(inv["number"]) != [stem + ".json"]:
         _fail()
     captured = {}
