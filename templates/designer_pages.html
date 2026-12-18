@@ -5,6 +5,7 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='designer_pages.css') }}">
 </head>
 <body data-paged="true" data-preview-id="{{ preview_id }}" data-render-state="loading"
+      {% if logo_placeholder %}data-logo-placeholder{% endif %}
       {% for key, value in settings.items() %}data-design-{{ key|replace('_', '-') }}="{{ value }}" {% endfor %}>
   {% for page in preview.pages %}
   <section class="designer-page" data-page="{{ loop.index }}" style="width:{{ page.width }}px;height:{{ page.height }}px" aria-label="{{ t.pdf_page }} {{ loop.index }} {{ t.pdf_of }} {{ preview.pages|length }}">

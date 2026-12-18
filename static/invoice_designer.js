@@ -601,6 +601,7 @@
         || e.source !== $('frame').contentWindow || e.origin !== location.origin
         || e.data?.type !== 'designer-pages' || e.data.identity !== doc?.body?.dataset.previewId) return;
     $('preview-status').textContent = e.data.state === 'ready' ? '' : text('preview_failed');
+    $('logo-placeholder').hidden = !doc.body.hasAttribute('data-logo-placeholder');
     // PDF pages and hit areas have fixed dimensions from iframe load onward.
     // Painting a canvas must not recenter a preview the user has scrolled.
   });
