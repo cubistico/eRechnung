@@ -1078,21 +1078,33 @@ def test_invoice_note_normalizes_line_endings_and_does_not_inherit_design(client
     assert record['invoice']['closing_note'] is None
 
 
+@pytest.mark.parametrize('header', ['right', 'split'])
 @pytest.mark.parametrize('alignment', ['left', 'right'])
 @pytest.mark.parametrize('font', ['sans', 'serif'])
 @pytest.mark.parametrize('long', [False, True])
-def test_sender_alignment_changes_text_only(alignment, font, long):
+def test_sender_alignment_and_right_margin(header, alignment, font, long):
     seller = SELLER | ({'name': 'Gesellschaft für internationale Gestaltung und Kommunikation GmbH',
                         'email': 'rechnungseingang@internationales-designbeispiel.example'} if long else {})
+    if header == 'split':
+        seller['logo'] = design.preview_logo('wide')
     inv = {'number': 'ALIGN-1', 'issue_date': '2026-12-05', 'currency': 'EUR', 'language': 'en',
-           'tax_treatment': 'de_19', 'design': design.DEFAULT | {'font': font, 'sender_align': alignment}}
+           'tax_treatment': 'de_19', 'design': design.DEFAULT | {'header': header, 'font': font, 'sender_align': alignment}}
     html, _ = render_invoice_preview(seller, BUYER, inv, [])
     document = HTML(string=html, base_url=str(Path(m.__file__).parent)).render()
-    sender = next(box for box in document.pages[0]._page_box.descendants()
+    head = next(box for box in document.pages[0]._page_box.descendants()
+                if box.element is not None and box.element.get('class') == 'head')
+    sender = next(box for box in head.descendants()
                   if box.element is not None and box.element.get('class') == 'sender')
     cells = [box for box in sender.descendants()
              if type(box).__name__ == 'TableCellBox' and box.element is not None
              and 'v' in (box.element.get('class') or '').split()]
+    # Measure the printed content. A full-width cell can hide a large empty gap.
+    right = max(line.position_x + line.width for cell in cells for line in cell.descendants()
+                if type(line).__name__ == 'LineBox')
+    margin = head.content_box_x() + head.width - right
+    assert margin >= -.2
+    if not long:
+        assert margin == pytest.approx(2, abs=.2)  # outer table border-spacing
     for cell in cells:
         for line in (box for box in cell.descendants() if type(box).__name__ == 'LineBox'):
             if alignment == 'right':

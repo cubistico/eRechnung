@@ -49,7 +49,19 @@ url("data:image/svg+xml,{{ line_samples.hatch_tile(weight, design.accent)|urlenc
 .sender .contact .v { white-space: normal; overflow-wrap: anywhere; }
 .head { gap: 8mm; }
 .sender { max-width: 83mm; min-width: 0; flex: 1; line-height: {{ 1.4 + design.leading_adjustment }}; }
-.sender .contact { width: 100%; table-layout: fixed; border-spacing: 2px; }
+{# Only reserve the full column when a logo above or the details below
+   share the left edge of the sender values. #}
+{% set shared_logo = design.header == 'right' and seller.logo and design.logo_align == 'right' %}
+{% set shared_details = design.details_align == 'left' and
+    (design.details == 'row' or (design.details == 'right' and design.details_position == 'right')) %}
+.sender .contact {
+  border-spacing: 2px;
+  {% if design.header in ['right', 'split'] and design.sender_align == 'left' and not (shared_logo or shared_details) %}
+  width: auto; max-width: 100%; margin-left: auto;
+  {% else %}
+  width: 100%; table-layout: fixed;
+  {% endif %}
+}
 {% if design.header in ['right', 'split'] %}
 [data-design-sender-align="right"] .sender .contact .v { text-align: right; }
 {% endif %}
