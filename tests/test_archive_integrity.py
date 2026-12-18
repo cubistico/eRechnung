@@ -46,7 +46,7 @@ def test_adjustment_requires_review_after_original_was_revised(client, fast_gene
     fields["correction_revision"] = checkbox.get("value")
     fields["unit_price"] = "999"
     assert confirmed_post(client, "/generate", data=fields).status_code == 200
-    saved = json.loads((m.OUTPUT_DIR / f"Rechnung_{YEAR}-012.json").read_bytes())
+    saved = json.loads((m.OUTPUT_DIR / f"Invoice_{YEAR}-012.json").read_bytes())
     assert saved["invoice"]["ref_date"] == f"{YEAR}-10-07"
     assert saved["invoice"]["doc_type"] == kind
 
@@ -92,15 +92,18 @@ def test_sync_conflicts_are_reported_but_excluded_from_all_archive_selections(cl
 
 
 @pytest.mark.parametrize("number", ["2026-Konfliktkopie-01", "IN-KONFLIKT-02"])
-def test_real_invoice_number_containing_marker_is_never_hidden(client, fast_generation, number):
-    assert export_invoice(client, data=dict(FORM, number=number)).status_code == 200
-    pdf = m.OUTPUT_DIR / f"Rechnung_{number}.pdf"
+@pytest.mark.parametrize("language,prefix", [("de", "Rechnung"), ("en", "Invoice")])
+def test_real_invoice_number_containing_marker_is_never_hidden(client, fast_generation, number, language, prefix):
+    assert export_invoice(client, data=dict(FORM, number=number, language=language)).status_code == 200
+    pdf = m.OUTPUT_DIR / f"{prefix}_{number}.pdf"
     assert archive.archive_documents(m.OUTPUT_DIR) == [pdf]
     assert archive.archived_numbers(m.OUTPUT_DIR, strict=True) == {number}
     assert not m.data_conflicts()
     assert number.encode() in client.get("/export/csv").data
     pdf.with_suffix(".json").unlink()
     assert archive.archive_documents(m.OUTPUT_DIR) == [pdf]
+    assert archive.archived_numbers(m.OUTPUT_DIR, strict=True) == {number}
+    assert injected(client.get("/"), "USED_NUMBERS") == [number]
     assert client.get("/export/csv").status_code == 409
 
 
@@ -116,6 +119,20 @@ def test_ambiguous_same_issuer_number_stops_range_and_selection_csv(client, fast
     assert client.post("/export/csv", json={"entries": entries[:1]}).status_code == 200
 
 
+def test_reference_picker_never_chooses_between_language_variants(client, fast_generation):
+    assert export_invoice(client, data=FORM).status_code == 200
+    source = m.OUTPUT_DIR / SOURCE
+    alternate = m.OUTPUT_DIR / f'Rechnung_{FORM["number"]}.pdf'
+    alternate.write_bytes(b"Another invoice")
+    data = json.loads(source.with_suffix(".json").read_bytes())
+    data["invoice"]["language"] = "de"
+    data["buyer"]["name"] = "Other buyer"
+    alternate.with_suffix(".json").write_bytes(archive.canonical(data))
+    page = client.get("/")
+    assert FORM["number"] in injected(page, "USED_NUMBERS")
+    assert injected(page, "REF_INVOICES") == []
+
+
 def test_range_requires_accounting_data_before_filtering_but_explicit_selection_is_scoped(client, fast_generation):
     assert export_invoice(client, data=FORM).status_code == 200
     assert export_invoice(client, data=dict(FORM, number=f"{YEAR}-012")).status_code == 200
@@ -126,7 +143,7 @@ def test_range_requires_accounting_data_before_filtering_but_explicit_selection_
         response = client.get("/export/csv", query_string={"from": f"{year}-01-01"},
                               headers={"X-Requested-With": "fetch"})
         assert response.status_code == 409 and SOURCE in response.json["message"]
-    selected = client.post("/export/csv", json={"entries": [["default", f"Rechnung_{YEAR}-012.pdf"]]})
+    selected = client.post("/export/csv", json={"entries": [["default", f"Invoice_{YEAR}-012.pdf"]]})
     assert selected.status_code == 200
 
 

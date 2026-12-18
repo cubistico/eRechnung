@@ -12,6 +12,7 @@ import sys
 import tempfile
 import threading
 import time
+from collections import Counter
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
@@ -34,12 +35,14 @@ from flask import (
 from itsdangerous import BadSignature, URLSafeTimedSerializer
 from lxml.etree import XMLSyntaxError
 
+import designer_preview
 import document_validation
+import invoice_design
 import invoice_revisions
 import issuer_store
 import validation_status
 from change_confirmation import Confirmations
-from countries import COUNTRIES
+from countries import BUYER_STATES, COUNTRIES
 from desktop_platform import can_browse_folder
 from i18n import LANGUAGES, get_ui_lang, localize_rule
 from i18n import t as translate
@@ -49,10 +52,14 @@ from invoice_archive import (
     archive_created_at,
     archive_documents,
     archive_invoice,
+    copy_new_file,
     correction_revision,
     data_lock,
     delete_archive_bundle,
+    digest,
+    has_alternate_invoice,
     is_sync_conflict,
+    number_from_stem,
     recover_archive,
     recover_interrupted_deletion,
 )
@@ -73,7 +80,12 @@ from invoice_core import (
 )
 from invoice_core import safe_name as safe_name
 from invoice_core import seller_accounts as seller_accounts
-from invoice_journal import JournalConflict, verify_csv_snapshots, verify_csv_source
+from invoice_journal import (
+    JournalConflict,
+    verify_csv_snapshots,
+    verify_csv_source,
+    verify_document,
+)
 from invoice_validation import input_number, invoice_input_errors
 from invoice_validation import normalize_number as _num_str
 from issuer_store import seller_revision as seller_revision
@@ -185,19 +197,23 @@ def _load_app_config() -> dict:
 
 
 def _resolve_data_dir() -> Path:
-    """Datenordner aus config.json (vom Nutzer wählbar, z. B. Dropbox);
-    Fallback auf den App-Ordner. App bleibt offline – nur dieser Ordner zählt."""
+    """Keep the selected archive even while its volume is disconnected."""
     if TEST_MODE:
         return BASE
     raw = (_load_app_config().get("data_dir") or "").strip()
-    if raw:
-        p = Path(raw).expanduser()
-        try:
-            p.mkdir(parents=True, exist_ok=True)
-            return p
-        except OSError:
-            pass
-    return BASE
+    return Path(raw) if raw else BASE
+
+
+def _data_dir_ready(directory: Path) -> bool:
+    # Do not resolve a legacy relative setting against a possibly different
+    # working directory. Reconnect it explicitly using an absolute path.
+    try:
+        return (directory.is_absolute() and directory.is_dir()
+                and (directory / "output").is_dir() and not (directory / "output").is_symlink()
+                and os.access(directory, os.R_OK | os.W_OK | os.X_OK)
+                and os.access(directory / "output", os.R_OK | os.W_OK | os.X_OK))
+    except OSError:
+        return False
 
 
 def _drop_identical(src_dir: Path, ref_dir: Path) -> None:
@@ -217,6 +233,7 @@ def _drop_identical(src_dir: Path, ref_dir: Path) -> None:
 
     rm(src_dir / "customers.json", ref_dir / "customers.json")
     rm(src_dir / "issuer_preferences.json", ref_dir / "issuer_preferences.json")
+    rm(src_dir / invoice_design.FILE_NAME, ref_dir / invoice_design.FILE_NAME)
     if not (ref_dir / "exports").is_symlink():
         for relative in _shared_export_files(src_dir):
             if not (ref_dir / relative).is_symlink():
@@ -253,6 +270,9 @@ def _drop_identical(src_dir: Path, ref_dir: Path) -> None:
 
 def _issuer_data_files(directory: Path) -> list[Path]:
     """Files of all issuers, including the legacy root; never follow symlinks."""
+    def fail_scan(error: OSError) -> None:
+        raise error
+
     profiles = [directory]
     root = directory / "issuers"
     if root.is_dir() and not root.is_symlink():
@@ -268,7 +288,7 @@ def _issuer_data_files(directory: Path) -> list[Path]:
             if history.is_symlink():
                 raise OSError("Linked invoice history")
             if history.is_dir():
-                for parent, directories, filenames in os.walk(history, followlinks=False):
+                for parent, directories, filenames in os.walk(history, onerror=fail_scan, followlinks=False):
                     children = [Path(parent) / name for name in [*directories, *filenames]]
                     if any(p.is_symlink() for p in children):
                         raise OSError("Linked invoice history")
@@ -290,17 +310,21 @@ DATA_DIR = _resolve_data_dir()
 SELLER_FILE = DATA_DIR / "seller.json"
 CUSTOMERS_FILE = DATA_DIR / "customers.json"
 OUTPUT_DIR = DATA_DIR / "output"
-OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+if DATA_DIR == BASE:
+    OUTPUT_DIR.mkdir(exist_ok=True)
 # Eigener Datenordner aktiv? Dann im App-Ordner verbliebene identische
 # Kopien aufräumen (z. B. nach einem früheren Umzug).
-_drop_identical(BASE, DATA_DIR)
+if _data_dir_ready(DATA_DIR):
+    _drop_identical(BASE, DATA_DIR)
 
 
 def set_data_dir(raw: str):
-    target = BASE if not (raw or "").strip() else Path(raw.strip()).expanduser()
-    if TEST_MODE and target.resolve() != BASE.resolve():
-        return False, "test_data_dir_locked"
     try:
+        target = BASE if not (raw or "").strip() else Path(raw.strip()).expanduser().resolve()
+        if TEST_MODE and target != BASE.resolve():
+            return False, "test_data_dir_locked"
+        if not _data_dir_ready(DATA_DIR):
+            return False, "data_dir_unavailable"
         target.mkdir(parents=True, exist_ok=True)
         # Keep profiles in place while another process finalizes an invoice.
         # Nonblocking target acquisition also avoids opposing moves deadlocking.
@@ -313,20 +337,39 @@ def set_data_dir(raw: str):
                     directory = issuer_store.issuer_directory(target, profile["id"])
                     if (directory / "output" / ".archive-pending").exists():
                         return False, "data_dir_err_write"
-            return _set_data_dir(raw)
-    except (OSError, ValueError, ArchiveError):
+            return _set_data_dir(str(target))
+    except (OSError, ValueError, RuntimeError, ArchiveError):
         return False, "data_dir_err_write"
+
+
+_SHARED_FILES = (Path("issuer_preferences.json"), Path("customers.json"), Path(invoice_design.FILE_NAME))
+
+
+def _check_shared_paths(directory: Path) -> None:
+    # Even files absent from the source become active when opening the target.
+    if any((directory / name).is_symlink() for name in (Path("exports"), *_SHARED_FILES)):
+        raise OSError("Linked shared data")
+
+
+def _move_files(directory: Path) -> list[Path]:
+    _check_shared_paths(directory)
+    return [*_issuer_data_files(directory), *_shared_export_files(directory),
+            *(path for path in _SHARED_FILES if (directory / path).is_file())]
+
+
+def _file_hash(path: Path) -> str:
+    if path.is_symlink():
+        raise OSError("Linked archive data")
+    with path.open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
 def _set_data_dir(raw: str):
     """Datenordner umstellen: prüfen, vorhandene Daten in den neuen Ordner
     verschieben (ohne zu überschreiben; Original erst nach verifizierter
     Kopie entfernt), Pfad speichern, globale Pfade aktualisieren. -> (ok, key)."""
-    global DATA_DIR, SELLER_FILE, CUSTOMERS_FILE, OUTPUT_DIR
-    import shutil
-
     raw = (raw or "").strip()
-    target = BASE if not raw else Path(raw).expanduser()
+    target = BASE if not raw else Path(raw).expanduser().resolve()
     if TEST_MODE and target.resolve() != BASE.resolve():
         return False, "test_data_dir_locked"
     try:
@@ -349,13 +392,11 @@ def _set_data_dir(raw: str):
     if target.resolve() != old.resolve():
         # Reject partial merges of the same profile before moving anything.
         # A conflicting copy needs a deliberate choice, not an automatic overwrite.
-        import filecmp
-
         try:
-            if (old / "exports").is_symlink() or (old / "customers.json").is_symlink():
-                return False, "data_dir_err_write"
-            exports = _shared_export_files(old)
-            files = [*_issuer_data_files(old), *exports, Path("issuer_preferences.json"), Path("customers.json")]
+            _check_shared_paths(target)
+            files = _move_files(old)
+            hashes = {p: _file_hash(old / p) for p in files}
+            exports = {p for p in files if p.parent == Path("exports")}
             archive_dirs = {Path("output"), *(p.parent / "output" for p in files
                                              if p.name == "seller.json" and p.parent.name != "output")}
             if exports:
@@ -365,10 +406,12 @@ def _set_data_dir(raw: str):
                 if any((target / p).is_symlink() for p in (relative, *relative.parents)):
                     return False, "data_dir_err_write"
             for relative in files:
-                src, dst = old / relative, target / relative
-                if src.exists() and dst.exists() and (
+                dst = target / relative
+                if relative.parent.name == "output" and has_alternate_invoice(dst):
+                    return False, "issuer_move_conflict"
+                if dst.exists() and (
                     not dst.is_file() or (not validation_status.is_receipt(relative)
-                                         and not filecmp.cmp(src, dst, shallow=False))
+                                         and hashes[relative] != _file_hash(dst))
                 ):
                     if relative == Path("customers.json"):
                         return False, "data_dir_err_customer_conflict"
@@ -378,27 +421,26 @@ def _set_data_dir(raw: str):
                 (target / relative).mkdir(parents=True, exist_ok=True)
             for relative in files:
                 src, dst = old / relative, target / relative
-                if src.is_file() and (not dst.exists() or validation_status.is_receipt(relative)):
+                if not dst.exists() or validation_status.is_receipt(relative):
                     dst.parent.mkdir(parents=True, exist_ok=True)
                     if validation_status.is_receipt(relative):
                         validation_status.copy_receipt(src, dst)
                     else:
-                        shutil.copy2(src, dst)
+                        copy_new_file(src, dst, hashes[relative])
+            # A sync client can add a revision or change either tree during
+            # the copy. Only switch after a complete, verified second scan.
+            if set(_move_files(old)) != set(hashes) or any(
+                _file_hash(old / p) != checksum or _file_hash(target / p) != checksum
+                for p, checksum in hashes.items()
+            ):
+                return False, "data_dir_err_write"
         except OSError:
             return False, "data_dir_err_write"
 
-    cfg = _load_app_config()
-    cfg["data_dir"] = "" if target.resolve() == BASE.resolve() else str(target)
-    try:
-        _write_json(CONFIG_FILE, cfg)
-    except OSError:
+    if not _data_dir_ready(target):
+        return False, "data_dir_err_write"
+    if not _activate_data_dir(target):
         return False, "data_dir_err_save"
-
-    DATA_DIR = target
-    SELLER_FILE = target / "seller.json"
-    CUSTOMERS_FILE = target / "customers.json"
-    OUTPUT_DIR = target / "output"
-    OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
     # Verschieben abschließen: identische Originale im alten Ordner entfernen.
     if target.resolve() != old.resolve():
         validation_status.relocate_unsaved(old, target)
@@ -406,6 +448,26 @@ def _set_data_dir(raw: str):
     if has_request_context():
         _select_issuer()
     return True, "data_dir_ok"
+
+
+def _activate_data_dir(target: Path) -> bool:
+    global DATA_DIR, SELLER_FILE, CUSTOMERS_FILE, OUTPUT_DIR
+
+    # Recheck after the copy and cover explicit reconnection without a move.
+    _check_shared_paths(target)
+    cfg = _load_app_config()
+    cfg["data_dir"] = "" if target.resolve() == BASE.resolve() else str(target)
+    try:
+        _write_json(CONFIG_FILE, cfg)
+    except OSError:
+        return False
+
+    DATA_DIR = target
+    SELLER_FILE = target / "seller.json"
+    CUSTOMERS_FILE = target / "customers.json"
+    OUTPUT_DIR = target / "output"
+    return True
+
 
 def _file_info(p: Path) -> dict:
     try:
@@ -423,7 +485,7 @@ def data_conflicts() -> list:
 
     out = []
     if DATA_DIR.resolve() != BASE.resolve():
-        for name in ("seller.json", "customers.json", "issuer_preferences.json"):
+        for name in ("seller.json", "customers.json", "issuer_preferences.json", invoice_design.FILE_NAME):
             s, r = BASE / name, DATA_DIR / name
             if s.is_file() and r.is_file():
                 try:
@@ -438,12 +500,36 @@ def data_conflicts() -> list:
             elif s.is_file() and not r.is_file():
                 out.append({"type": "orphan", "name": name, "a": _file_info(s)})
 
-    profile_dirs = {p.parent for p in _issuer_data_files(DATA_DIR)}
-    for d in sorted({DATA_DIR, DATA_DIR / "output", *(DATA_DIR / p for p in profile_dirs)}):
-        if d.is_dir():
-            for f in sorted(d.iterdir()):
-                if f.is_file() and not validation_status.is_receipt(f) and is_sync_conflict(f):
-                    out.append({"type": "sync", "name": f.name, "a": _file_info(f)})
+    # Diagnostics are best-effort, unlike a data move. A damaged history
+    # must not hide another issuer's settings or prevent other warnings.
+    def unavailable(path: Path) -> None:
+        out.append({"type": "unavailable", "name": path.name, "a": {"path": str(path)}})
+
+    def on_error(error: OSError) -> None:
+        unavailable(Path(error.filename) if error.filename else DATA_DIR)
+
+    for parent, directories, filenames in os.walk(DATA_DIR, onerror=on_error, followlinks=False):
+        directory = Path(parent)
+        parts = directory.relative_to(DATA_DIR).parts
+        if not parts:
+            directories[:] = [name for name in directories if name in {"output", "issuers"}]
+        elif parts == ("issuers",):
+            directories[:] = [name for name in directories if re.fullmatch(r"[a-f0-9]{32}", name)]
+        elif ".versions" not in parts:
+            child = ".versions" if directory.name == "output" else "output"
+            directories[:] = [child] if child in directories else []
+        for name in directories.copy():
+            path = directory / name
+            if path.is_symlink():
+                directories.remove(name)
+                unavailable(path)
+        for name in filenames:
+            path = directory / name
+            if path.is_symlink():
+                if name in {"output", ".versions"} or ".versions" in parts:
+                    unavailable(path)
+            elif not validation_status.is_receipt(path) and is_sync_conflict(path):
+                out.append({"type": "sync", "name": name, "a": _file_info(path)})
     return out
 
 
@@ -461,6 +547,18 @@ app.config["MAX_CONTENT_LENGTH"] = 25 * 1024 * 1024  # 25 MB
 # barer Aufwand lokal; verhindert „neues CSS auf altem HTML" nach einem git pull.
 app.config["TEMPLATES_AUTO_RELOAD"] = True
 app.jinja_env.auto_reload = True
+
+
+@app.after_request
+def static_javascript_mimetype(response):
+    # Windows registry entries can map .mjs/.js to text/plain. Module scripts
+    # require a JavaScript MIME type, regardless of the machine's file mappings.
+    filename = (request.view_args or {}).get("filename", "")
+    if (request.endpoint == "static" and response.status_code in {200, 206}
+            and filename.endswith((".js", ".mjs"))):
+        response.mimetype = "text/javascript"
+    return response
+
 
 # Die App ist ein rein lokales Tool (127.0.0.1). Hostnamen, die als „lokal"
 # gelten – schützt gegen DNS-Rebinding und Cross-Site-Zugriffe von Webseiten.
@@ -619,6 +717,22 @@ ARCHIVE_READ_ENDPOINTS = {
 }
 
 
+def _unavailable_folder(error_key: str = ""):
+    ui = translate(get_ui_lang(request))
+    if request.is_json or request.headers.get("X-Requested-With") == "fetch":
+        return {"ok": False, "message": ui[error_key or "data_dir_unavailable"]}, 503
+    return render_template("data_unavailable.html", folder=str(DATA_DIR),
+                           error=ui.get(error_key, ""), can_browse=can_browse_folder(app.config)), 503
+
+
+@app.before_request
+def _guard_data_dir():
+    # This runs after the local-only check and before any data lock, issuer
+    # lookup, recovery or write. Reconnecting the original volume suffices.
+    if request.endpoint not in {"static", "data_dir_browse", "data_dir_reconnect"} and not _data_dir_ready(DATA_DIR):
+        return _unavailable_folder()
+
+
 @app.before_request
 def _lock_data_changes():
     # Serialize writes in the threaded local server, including read-modify-write
@@ -629,7 +743,7 @@ def _lock_data_changes():
         "settings", "settings_autosave", "customers_autosave",
         "customers_items_save", "customers_save", "customers_delete",
         "generate", "archive_delete", "archive_revise", "data_dir_set", "whats_new_seen", "issuer_create", "issuer_delete",
-        "issuer_set_default", "issuer_restore",
+        "issuer_set_default", "issuer_restore", "design_save", "design_logo_save",
         "validate", "settings_panel",
     }) or (request.method in {"GET", "HEAD", "POST"} and request.endpoint in ARCHIVE_READ_ENDPOINTS):
         DATA_LOCK.acquire()
@@ -691,11 +805,11 @@ CORRECTION_ENDPOINTS = {
 
 @app.before_request
 def _select_issuer():
-    if request.endpoint in {"static", "change_confirmation_cancel"}:
+    if request.endpoint in {"static", "change_confirmation_cancel", "data_dir_reconnect", "data_dir_browse"}:
         return
     # Older clients submit nine multipart fields per line item. Keep the
     # ordinary upload limit and allow larger field counts only for previews.
-    if request.endpoint in {"preview_html", "preview_pdf", "preview"}:
+    if request.endpoint in {"preview_html", "preview_pdf", "preview", "design_preview"}:
         request.max_form_parts = 5000
     values = request.args.getlist("issuer") + request.form.getlist("issuer")
     if len(set(values)) > 1:
@@ -741,20 +855,29 @@ def _select_issuer():
         except (OSError, ArchiveError):
             flash(translate(get_ui_lang(request))["archive_delete_failed"], "err")
     retired = _issuer_deleted(g.issuer_seller_file)
+    # Only current-invoice designer previews use the active form context.
+    # Samples use today's issuer details and their own invoice data.
+    # Keep designer URLs context-free so switching issuers cannot carry a grant
+    # in the query string; the form supplies it when it is actually needed.
+    invoice_context = request.endpoint in CORRECTION_ENDPOINTS or (
+        request.endpoint == "design_preview" and request.form.get("design_sample") not in {"short", "long"}
+    )
     source = request.form.get("correction_source", request.args.get("correction_source", ""))
     if (retired and request.endpoint not in archive_endpoints
-            or source and request.endpoint in CORRECTION_ENDPOINTS):
+            or source and invoice_context):
         kind = request.form.get("doc_type", request.args.get("doc_type"))
         original = correction_original(source) if source else None
         if original is None and request.endpoint == "generate" and request.form.get("correction_revision"):
             raise ArchiveError("revision_conflict", "The correction source is no longer available.")
-        if request.endpoint not in CORRECTION_ENDPOINTS or kind not in {"381", "384"} or original is None:
+        if not invoice_context or kind not in {"381", "384"} or original is None:
             abort(410)
         g.correction_source = source
         g.correction_kind = kind
         g.correction_original = original
+        # Also validate previews and autosaves carrying a correction context.
+        _correction_revision()
     ticket = request.form.get("revision_ticket", request.args.get("revision_ticket", ""))
-    if ticket and request.endpoint in CORRECTION_ENDPOINTS:
+    if ticket and invoice_context:
         try:
             grant = URLSafeTimedSerializer(cast(str, app.secret_key), salt="invoice-revision").loads(ticket, max_age=4 * 60 * 60)
             if (retired or source or grant["issuer"] != issuer or grant["scope"] != issuer_scope()
@@ -821,6 +944,8 @@ def default_issuer(profiles: list[dict] | None = None) -> str:
 
 @app.context_processor
 def _issuer_context():
+    if not g.get("issuer_id"):
+        return {}
     seller = invoice_seller()
     return {"issuer_id": current_issuer(), "issuer_name": issuer_label(seller),
             "issuer_deleted": seller.get("_deleted") is True,
@@ -1226,14 +1351,16 @@ def save_customer_items(name: str, items: list, buyer: dict) -> list:
 
 
 def buyer_from_form(form) -> dict:
+    country = form.get("buyer_country", "").strip().upper() or "DE"
+    state = form.get("buyer_state", "").strip().upper()
     return {
         "name": form.get("buyer_name", "").strip(),
         "contact": form.get("buyer_contact", "").strip(),
         "address_line": form.get("buyer_address_line", "").strip(),
         "postcode": form.get("buyer_postcode", "").strip(),
         "city": form.get("buyer_city", "").strip(),
-        "state": form.get("buyer_state", "").strip(),
-        "country": form.get("buyer_country", "").strip() or "DE",
+        "state": state if any(code == state for code, _ in BUYER_STATES.get(country, [])) else "",
+        "country": country,
         "vat_id": form.get("buyer_vat_id", "").strip(),
         "email": form.get("buyer_email", "").strip(),
         "reference": form.get("buyer_reference", "").strip(),
@@ -1305,6 +1432,56 @@ def load_draft(src: str | None) -> dict | None:
         return None
 
 
+def _journal_record(data: dict) -> dict:
+    """Accounting values shared by CSV verification and older correction sources."""
+    inv = data["invoice"]
+    treatment = TAX_TREATMENTS[inv.get("tax_treatment") or "de_19"]
+    *_, net, vat, gross = compute_totals(
+        data.get("items") or [], cast(Decimal, treatment["rate"]),
+        _dec(inv.get("discount") or "0"), inv.get("discount_type") or "abs",
+    )
+    prepaid, due = payment_amounts(gross, inv.get("prepaid"))
+    buyer = data.get("buyer") or {}
+    return {
+        "number": inv.get("number", ""), "date": inv.get("issue_date") or "",
+        "buyer": buyer.get("name", ""), "country": buyer.get("country", ""),
+        "seller": (data.get("seller") or {}).get("name", ""),
+        "currency": inv.get("currency", "EUR"), "type": inv.get("doc_type") or "380",
+        "reference": inv.get("ref_number") or "", "category": treatment["category"],
+        "rate": treatment["rate"], "net": net, "vat": vat, "gross": gross,
+        "prepaid": prepaid, "due": due, "tax_basis": net, "tax_amount": vat,
+    }
+
+
+def _verified_documents(document: Path, data: dict, issuer: str) -> dict[str, bytes]:
+    """Capture exactly the verified bytes, also for an XML-only XRechnung."""
+    checking = document.with_suffix(".json")
+    try:
+        if document.parent.is_symlink() or data.get("issuer_id", issuer) != issuer:
+            raise ValueError("Invalid archive location or issuer")
+        primary = document.with_suffix(".xml") if data["invoice"].get("profile") == "xrechnung" else document
+        paths = {document, primary}
+        pdf = document.with_suffix(".pdf")
+        if pdf.exists() or pdf.is_symlink():
+            paths.add(pdf)
+        expected = invoice_revisions.receipt_hashes(data, document.name, issuer) if "_archive" in data else None
+        contents = {}
+        for checking in sorted(paths):
+            if checking.is_symlink() or not checking.is_file():
+                raise ValueError("Missing or linked invoice document")
+            raw = checking.read_bytes()
+            if expected is not None and digest(raw) != expected.get(checking.name):
+                raise ValueError("Archived document changed")
+            contents[checking.name] = raw
+        if expected is None:
+            checking = primary
+            verify_document(primary, contents[primary.name], _journal_record(data))
+        return contents
+    except (OSError, ValueError, TypeError, KeyError, AttributeError, ArithmeticError,
+            ArchiveError, JournalConflict) as exc:
+        raise ArchiveError("revision_conflict", "Cannot verify the original invoice.", filename=checking.name) from exc
+
+
 def correction_original(source: str, *, issuer: str | None = None) -> dict | None:
     """Load a correction source only from the selected issuer's own archive."""
     if Path(source).name != source or Path(source).suffix.lower() not in {".pdf", ".xml"}:
@@ -1341,13 +1518,17 @@ def invoice_seller() -> dict:
     return seller
 
 
-def _assemble(form):
+def _assemble(form, *, design_override=None, logo_override=None, seller_override=None):
     """Formulardaten -> (data-dict, gerendertes HTML, totals-bundle)."""
-    if request.endpoint in {"preview", "preview_html", "preview_pdf"}:
+    if request.endpoint in {"preview", "preview_html", "preview_pdf", "design_preview"}:
         form = form.copy()
         for field in ("quantity", "unit_price", "item_discount", "discount", "prepaid"):
             form.setlist(field, [value if input_number(value) is not None else "0" for value in form.getlist(field)])
     seller = invoice_seller()
+    if seller_override is not None:
+        seller = {**seller, **seller_override}
+    if logo_override is not None:
+        seller = {**seller, "logo": logo_override}
     items = parse_items(form)
     inv_lang = form.get("language", "") or get_ui_lang(request)
     _pay_days = payment_days(form)
@@ -1362,25 +1543,29 @@ def _assemble(form):
     doc_type = g.get("correction_kind") or form.get("doc_type") or "380"
     if doc_type not in ("380", "381", "384", "386"):
         doc_type = "380"
+    show_reference = doc_type in ("381", "384") or (
+        request.endpoint == "design_preview" and form.get("design_sample") in {"short", "long"}
+    )
     inv = {
         "number": form.get("number", "").strip(),
         "issue_date": form.get("issue_date"),
         "due_date": form.get("due_date") or None,
         "service_start": form.get("service_start") or None,
         "service_end": form.get("service_end") or None,
-        "currency": form.get("currency", "EUR"),
+        "currency": form.get("currency", "EUR").strip().upper(),
         "tax_treatment": tax_treatment,
         "language": inv_lang,
         "profile": profile,
         "note": form.get("note", "").strip() or None,
+        "closing_note": form.get("closing_note", "").replace("\r\n", "\n").replace("\r", "\n").strip() or None,
         # Zahlungsbedingung aus dem Fälligkeitsdatum ableiten und in der
         # Rechnungssprache formulieren (erscheint im PDF-Schluss + BT-20).
         "payment_terms": (
             payment_terms_text(_pay_days, inv_lang) if _pay_days is not None else None
         ),
         "doc_type": doc_type,
-        "ref_number": (form.get("ref_number", "").strip() or None) if doc_type in ("381", "384") else None,
-        "ref_date": (form.get("ref_date") or None) if doc_type in ("381", "384") else None,
+        "ref_number": (form.get("ref_number", "").strip() or None) if show_reference else None,
+        "ref_date": (form.get("ref_date") or None) if show_reference else None,
         "order_reference": form.get("order_reference", "").strip() or None,
         "discount": _num_str(form.get("discount", "0")),
         "discount_type": "abs" if form.get("discount_type") == "abs" else "pct",
@@ -1389,6 +1574,10 @@ def _assemble(form):
         "prepaid_ref": form.get("prepaid_ref", "").strip() or None,
         "bank_account": form.get("bank_account", ""),
     }
+    design = (invoice_design.validate_settings(design_override) if design_override is not None else
+              invoice_design.assigned_settings(invoice_design.read(SELLER_FILE.parent), current_issuer()))
+    if design != invoice_design.DEFAULT:
+        inv["design"] = design
     buyer = buyer_from_form(form)
     if g.get("correction_original"):
         original = g.correction_original["invoice"]
@@ -1465,8 +1654,7 @@ def _record_number(data: dict | None) -> str:
 def used_invoice_numbers() -> list[str]:
     """Exact saved numbers, falling back to legacy filenames without usable metadata."""
     return sorted({number for document, data in archive_records()
-                   if (number := _record_number(data) or
-                       (document.stem[len("Rechnung_"):] if document.stem.startswith("Rechnung_") else ""))})
+                   if (number := _record_number(data) or number_from_stem(document.stem))})
 
 
 def archived_invoices() -> list[dict]:
@@ -1484,12 +1672,11 @@ def archived_invoices() -> list[dict]:
             row.update({kind: url_for("index", correction_source=document.name, doc_type=kind, revision_ticket=None)
                         for kind in ("381", "384")})
         rows.append(row)
-    seen, unique = set(), []
-    for row in sorted(rows, key=lambda row: (row["date"], row["number"]), reverse=True):
-        if row["number"] not in seen:
-            seen.add(row["number"])
-            unique.append(row)
-    return unique
+    # A synced duplicate must never silently select the wrong buyer or amount.
+    # The archive still lets the user open a specific document by filename.
+    counts = Counter(row["number"] for row in rows)
+    return sorted((row for row in rows if counts[row["number"]] == 1),
+                  key=lambda row: (row["date"], row["number"]), reverse=True)
 
 
 DEFAULT_TERM_DAYS = 14  # Standard-Zahlungsziel für neue Kunden (pro Kunde änderbar)
@@ -1500,8 +1687,10 @@ def _correction_revision() -> str:
         return ""
     if "correction_revision" not in g:
         try:
+            path = output_dir() / g.correction_source
+            contents = _verified_documents(path, g.correction_original, current_issuer())
             g.correction_revision = correction_revision(
-                output_dir() / g.correction_source, g.correction_original, current_issuer(), issuer_scope(),
+                path, g.correction_original, current_issuer(), issuer_scope(), contents,
             )
         except (OSError, ValueError) as exc:
             raise ArchiveError("revision_conflict", "Cannot read the correction source.") from exc
@@ -1509,7 +1698,8 @@ def _correction_revision() -> str:
 
 
 @app.route("/")
-def index(submitted_form=None, master_conflict=False, form_errors=None, correction_conflict=False):
+def index(submitted_form=None, master_conflict=False, form_errors=None, correction_conflict=False,
+          validation_errors=None):
     seller = invoice_seller()
     numbers = used_invoice_numbers()
     profiles = issuer_profiles(include_deleted=True)
@@ -1534,6 +1724,19 @@ def index(submitted_form=None, master_conflict=False, form_errors=None, correcti
     # export. Submitted values take precedence so removing a reference stays removed.
     defaults["order_reference"] = (submitted_form.get("order_reference", "") if submitted_form is not None
                                    else (draft or {}).get("invoice", {}).get("order_reference")) or ""
+    # Keep old template notes visible and editable when starting a fresh invoice.
+    # Explicitly cleared/submitted and archived values always take precedence.
+    if submitted_form is not None:
+        defaults["closing_note"] = submitted_form.get("closing_note", "")
+    elif draft is not None:
+        defaults["closing_note"] = draft.get("invoice", {}).get("closing_note") or ""
+    else:
+        try:
+            defaults["closing_note"] = invoice_design.assigned_settings(
+                invoice_design.read(SELLER_FILE.parent), current_issuer())["closing_note"]
+        except invoice_design.DesignError:
+            # A damaged design file must not prevent opening the invoice form.
+            defaults["closing_note"] = ""
     # Erststart: noch kein Datenordner gewählt UND keine Stammdaten -> beim ersten
     # Öffnen aktiv nach dem Speicherort fragen (Vorschlag: sichtbarer Dokumente-Ordner
     # statt des versteckten Application-Support-Standards).
@@ -1549,6 +1752,7 @@ def index(submitted_form=None, master_conflict=False, form_errors=None, correcti
         default_issuer_id=default_issuer(),
         issuer_scope=issuer_scope(),
         treatments=TAX_TREATMENTS,
+        buyer_states=BUYER_STATES,
         defaults=defaults,
         customers=load_customers(),
         units=UNITS,
@@ -1556,6 +1760,7 @@ def index(submitted_form=None, master_conflict=False, form_errors=None, correcti
         submitted_form=submitted_form.to_dict(flat=False) if submitted_form is not None else None,
         master_conflict=master_conflict,
         form_errors=form_errors or [],
+        validation_errors=validation_errors,
         used_numbers=numbers,
         ref_invoices=archived_invoices(),
         first_run=first_run,
@@ -1661,6 +1866,132 @@ def customers_delete():
 def preview_html():
     """Live-HTML-Vorschau (gleiches Layout wie das PDF), für das Panel rechts."""
     _, html, _ = _assemble(request.form)
+    return html
+
+
+def _design_issuer():
+    seller = load_seller()
+    return {"id": current_issuer(), "has_logo": bool(seller.get("logo")),
+            "logo": seller.get("logo", ""), "revision": seller_revision(seller)}
+
+
+def _design_response(state):
+    profiles = issuer_profiles(include_deleted=True)
+    ui = translate(get_ui_lang(request))
+    templates = [{"id": identity, "name": ui["design_" + identity.split("-")[0]],
+                  "description": ui["design_preset_" + identity.split("-")[0]],
+                  "settings": settings, "bundled": True, "used_by": []}
+                 for identity, settings in invoice_design.BUNDLED.items()]
+    for identity, template in state["templates"].items():
+        templates.append({**template, "settings": invoice_design.validate_settings(template["settings"]), "id": identity, "used_by": [
+            {"id": profile["id"], "label": profile["label"]} for profile in profiles
+            if state["assignments"].get(profile["id"]) == identity
+        ]})
+    return {"templates": templates, "assigned": state["assignments"].get(current_issuer(), "standard"),
+            "issuer": _design_issuer(),
+            "revision": invoice_design.revision(state), "scope": issuer_scope()}
+
+
+@app.errorhandler(invoice_design.DesignError)
+def _design_error(error):
+    return {"error": translate(get_ui_lang(request))[error.code]}, error.status
+
+
+@app.route("/designs")
+def design_state():
+    response = app.json.response(_design_response(invoice_design.read(SELLER_FILE.parent)))
+    response.headers["Cache-Control"] = "no-store"
+    return response
+
+
+@app.route("/designs/save", methods=["POST"])
+def design_save():
+    payload = request.get_json(silent=True)
+    if not isinstance(payload, dict):
+        raise invoice_design.DesignError()
+    if payload.get("scope") != issuer_scope():
+        raise invoice_design.DesignError("design_conflict", 409)
+    state = invoice_design.read(SELLER_FILE.parent)
+    updated = invoice_design.changed_state(state, payload, current_issuer())
+    try:
+        _write_json(SELLER_FILE.parent / invoice_design.FILE_NAME, updated)
+    except OSError as exc:
+        code = "design_delete_failed" if payload.get("action") == "delete" else "design_save_failed"
+        raise invoice_design.DesignError(code, 500) from exc
+    return _design_response(updated)
+
+
+@app.route("/designs/logo", methods=["POST"])
+def design_logo_save():
+    """Change only the selected issuer's logo, independently of its template."""
+    payload = request.get_json(silent=True)
+    if not isinstance(payload, dict):
+        raise invoice_design.DesignError()
+    seller = load_seller()
+    if payload.get("scope") != issuer_scope() or payload.get("revision") != seller_revision(seller):
+        raise invoice_design.DesignError("design_conflict", 409)
+    logo = invoice_design.validate_logo(payload.get("logo"))
+    if logo != seller.get("logo", ""):
+        updated = seller | {"logo": logo}
+        ui = translate(get_ui_lang(request))
+        confirm_change(ui["design_logo_issuer"], ui["design_logo_change"], seller, updated, change_details(seller, updated))
+        try:
+            save_seller(updated)
+        except OSError as exc:
+            raise invoice_design.DesignError("design_logo_save_failed", 500) from exc
+    return {"issuer": _design_issuer()}
+
+
+@app.route("/designs/preview", methods=["POST"])
+def design_preview():
+    if request.form.get("design_scope") != issuer_scope():
+        raise invoice_design.DesignError("design_conflict", 409)
+    try:
+        settings = invoice_design.validate_settings(json.loads(request.form.get("design", "")))
+    except (ValueError, TypeError) as exc:
+        raise invoice_design.DesignError() from exc
+    form = request.form.copy()
+    sample_seller = None
+    if form.get("design_sample") in {"short", "long"}:
+        english = form.get("language") == "en"
+        for key, value in {
+            "number": "2026-001", "buyer_name": "Nordlicht Studio · " + ("Example" if english else "Beispiel"),
+            "buyer_address_line": "Musterstraße 12", "buyer_postcode": "10115", "buyer_city": "Berlin",
+            "buyer_country": "DE", "buyer_contact": "", "buyer_vat_id": "", "buyer_reference": "",
+            "doc_type": "380", "ref_number": "", "ref_date": "", "tax_treatment": "de_19",
+            "order_reference": "", "service_start": "", "service_end": "",
+            "discount": "0", "prepaid": "0", "note": "", "closing_note": "", "currency": "EUR",
+        }.items():
+            form[key] = value
+        if form.get("design_sample_extra") == "1":
+            # Only replace the preview copy; saved issuer details and the current
+            # invoice draft must retain their real addresses.
+            sample_seller = {"address_line": "An der Alten Musterwerkstatt 123–125, Hinterhaus, 3. Obergeschoss"}
+            for key, value in {
+                "buyer_address_line": "Bürgermeister-Friedrich-Wilhelm-Straße 47, Gebäude B, 2. Obergeschoss",
+                "buyer_reference": "PROJECT-2026-0042", "order_reference": "ORDER-2026-0187",
+                "ref_number": "2026-042", "ref_date": "2026-11-02",
+                "service_start": "2026-11-01", "service_end": "2026-11-30",
+            }.items():
+                form[key] = value
+        count = 32 if form.get("design_sample") == "long" else 3
+        form.setlist("description", [("Design and implementation" if english else "Konzeption und Gestaltung") + f" · {i + 1}" for i in range(count)])
+        for key, value in {"quantity": "2", "unit": "HUR", "unit_price": "95", "item_start": "", "item_end": "", "item_discount": "0"}.items():
+            form.setlist(key, [value] * count)
+    form["_full"] = "designer"
+    _, html, _ = _assemble(
+        form, design_override=settings,
+        logo_override=invoice_design.preview_logo(request.form.get("design_logo", "issuer")),
+        seller_override=sample_seller,
+    )
+    if request.form.get("design_pdf") == "1":
+        return Response(render_html_pdf(html), mimetype="application/pdf")
+    if request.form.get("design_pages") == "1":
+        response = Response(render_template('designer_pages.html', preview=designer_preview.paginated_preview(html),
+                            settings=settings, preview_id=secrets.token_urlsafe(12), language=form.get('language', 'de'),
+                            t=translate(get_ui_lang(request))), mimetype='text/html')
+        response.headers['Cache-Control'] = 'no-store'
+        return response
     return html
 
 
@@ -1790,38 +2121,50 @@ def generate():
     if not is_xr and checked_xml is not None and checked_xml != xml:
         checked.xsd_ok = False
         checked.xsd_messages.append(ui["archive_xml_mismatch"])
-    valid, messages, sch = checked.ok, checked.xsd_messages, checked.sch
+    if not checked.ok:
+        # Keep the draft and diagnostics together. Large validator reports do
+        # not belong in the session cookie or a transient notification.
+        messages = list(checked.xsd_messages)
+        sch = checked.sch or {}
+        rules = sch.get("errors", [])
+        messages.extend(localize_rule(msg, get_ui_lang(request)) for msg in rules)
+        if sch.get("error"):
+            messages.append(sch["error"])
+        elif checked.sch and not sch.get("available"):
+            messages.append(ui["val_sch_unavailable"])
+        field_errors = []
+        if any("BR-CL-04" in msg for msg in rules):
+            field_errors.append({"field": "currency", "index": 0, "message": ui["input_currency_invalid"]})
+        return index(submitted_form=request.form, form_errors=field_errors,
+                     validation_errors=messages or [ui["input_xml_invalid"]]), 422
 
-    filename = xml_filename = None
-    reused = False
     validation_save_failed = False
     customer_save_failed = False
-    if valid:
-        try:
-            archived = archive_invoice(dict(data, issuer_id=current_issuer()), pdf, xml, output_dir(), seller_file(),
-                                       lock_directory=SELLER_FILE.parent,
-                                       allow_inactive=bool(g.get("correction_original")),
-                                       revision=g.get("revision_grant"))
-        except ArchiveError:
-            raise
-        except (OSError, ValueError) as exc:
-            logger.exception("Invoice could not be archived")
-            raise ArchiveError("archive_io", str(exc)) from exc
-        filename = archived["filename"]
-        reused = archived["reused"]
-        xml_filename = str(Path(filename).with_suffix(".xml")) if is_xr else None
-        if not reused:
-            validation_save_failed = not _remember_validation(
-                output_dir() / (xml_filename or filename), xml if is_xr else pdf, ruleset, "valid",
-                data["invoice"]["profile"])
-        # Only update customer data after a successful final archive operation.
-        try:
-            _write_json(CUSTOMERS_FILE, customers)
-        except OSError:
-            # Publication is already committed. Keep its success, links and number
-            # visible; a failed customer update must not invite another invoice.
-            logger.warning("Invoice archived, but customer update failed", exc_info=True)
-            customer_save_failed = True
+    try:
+        archived = archive_invoice(dict(data, issuer_id=current_issuer()), pdf, xml, output_dir(), seller_file(),
+                                   lock_directory=SELLER_FILE.parent,
+                                   allow_inactive=bool(g.get("correction_original")),
+                                   revision=g.get("revision_grant"))
+    except ArchiveError:
+        raise
+    except (OSError, ValueError) as exc:
+        logger.exception("Invoice could not be archived")
+        raise ArchiveError("archive_io", str(exc)) from exc
+    filename = archived["filename"]
+    reused = archived["reused"]
+    xml_filename = str(Path(filename).with_suffix(".xml")) if is_xr else None
+    if not reused:
+        validation_save_failed = not _remember_validation(
+            output_dir() / (xml_filename or filename), xml if is_xr else pdf, ruleset, "valid",
+            data["invoice"]["profile"])
+    # Only update customer data after a successful final archive operation.
+    try:
+        _write_json(CUSTOMERS_FILE, customers)
+    except OSError:
+        # Publication is already committed. Keep its success, links and number
+        # visible; a failed customer update must not invite another invoice.
+        logger.warning("Invoice archived, but customer update failed", exc_info=True)
+        customer_save_failed = True
 
     return render_template(
         "result.html",
@@ -1831,9 +2174,6 @@ def generate():
         inv=data["invoice"],
         buyer=data["buyer"],
         totals=totals,
-        valid=valid,
-        messages=messages,
-        sch=sch,
         reused=reused,
         validation_save_failed=validation_save_failed,
         customer_save_failed=customer_save_failed,
@@ -1843,13 +2183,16 @@ def generate():
 @app.errorhandler(ArchiveError)
 def archive_error(error):
     ui = translate(get_ui_lang(request))
+    bundle_conflict = error.code == "revision_conflict" and request.endpoint == "download_zip" and error.filename
     key = ("archive_number_conflict" if error.code == "number_conflict" else
            "revision_conflict" if error.code == "revision_conflict" else "archive_save_failed")
+    message = ui["archive_zip_conflict"].format(filename=error.filename) if bundle_conflict else ui[key]
     if request.headers.get("X-Requested-With") == "fetch":
-        return {"ok": False, "message": ui[key]}, 409
+        return {"ok": False, "message": message}, 409
     if error.code == "revision_conflict" and not g.get("revision_original"):
-        return render_template("revision_error.html", message=ui[key]), 409
-    flash(ui[key], "err")
+        title = ui["pdf_xml_download" if bundle_conflict else "revision_title"]
+        return render_template("revision_error.html", title=title, message=message), 409
+    flash(message, "err")
     if request.endpoint == "generate":
         return index(submitted_form=request.form), 409
     return redirect(url_for("index"))
@@ -1885,12 +2228,14 @@ def download_zip(filename):
     if Path(filename).suffix.lower() != ".pdf":
         abort(404)
     path = _archive_file(filename)
+    data = correction_original(filename)
+    if not data or data["invoice"].get("profile") != "xrechnung":
+        raise ArchiveError("revision_conflict", "Invalid XRechnung metadata.", filename=path.with_suffix(".json").name)
+    contents = _verified_documents(path, data, current_issuer())
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
-        z.write(path, arcname=path.name)
-        xml = output_dir() / f"{path.stem}.xml"
-        if xml.exists() or xml.is_symlink():
-            z.write(_archive_file(xml.name), arcname=xml.name)
+        for name, raw in contents.items():
+            z.writestr(name, raw)
     return Response(
         buf.getvalue(),
         mimetype="application/zip",
@@ -2176,10 +2521,10 @@ def _settings_context() -> dict:
             except (ValueError, KeyError, AttributeError, TypeError):
                 problem = True
                 logger.warning("Cannot display archive metadata: %s", sidecar.name)
-        if not number and p.stem.startswith("Rechnung_"):
+        if not number:
             # Ohne Sidecar: Nummer aus dem Tool-Namensschema ableiten (wie
             # used_invoice_numbers); fremde Dateien zeigen den Dateinamen.
-            number = p.stem[len("Rechnung_"):]
+            number = number_from_stem(p.stem)
         # A known XRechnung always checks its XML, even if it went missing.
         # A stray XML beside a known ZUGFeRD PDF must not replace the checked PDF.
         check_xml = profile_kind == "xrechnung" or (not profile_kind and p.with_suffix(".xml").exists())
@@ -2408,7 +2753,7 @@ def export_csv():
     for identity, p in sources:
         sidecar = p.with_suffix(".json")
         if not p.is_file() or p.is_symlink() or not sidecar.is_file() or sidecar.is_symlink():
-            if selection or only or p.stem.startswith("Rechnung_"):
+            if selection or only or number_from_stem(p.stem) is not None:
                 raise JournalConflict(p.name, "unreadable")
             continue
         try:
@@ -2419,27 +2764,11 @@ def export_csv():
         if not isinstance(d, dict):
             raise JournalConflict(p.name, "unreadable")
         try:
-            inv = d.get("invoice") or {}
-            issue = inv.get("issue_date") or ""
-            treatment = TAX_TREATMENTS.get(inv.get("tax_treatment") or "de_19", TAX_TREATMENTS["de_19"])
-            _c, _lt, _disc, net, vat, gross = compute_totals(
-                d.get("items") or [], cast(Decimal, treatment["rate"]),
-                _dec(inv.get("discount") or "0"), inv.get("discount_type") or "abs",
-            )
-            prepaid, due = payment_amounts(gross, inv.get("prepaid"))
-            buyer = d.get("buyer") or {}
-            doc_type = inv.get("doc_type") or "380"
-            sign = -1 if doc_type == "381" else 1
-            snapshots.update(verify_csv_source(p, d, sidecar_bytes, {
-                "number": inv.get("number", ""), "date": issue,
-                "buyer": buyer.get("name", ""), "country": buyer.get("country", ""),
-                "seller": (d.get("seller") or {}).get("name", ""),
-                "currency": inv.get("currency", "EUR"), "type": doc_type,
-                "reference": inv.get("ref_number") or "", "category": treatment["category"],
-                "rate": treatment["rate"], "net": net, "vat": vat, "gross": gross,
-                "prepaid": prepaid, "due": due,
-                "tax_basis": net, "tax_amount": vat,
-            }, identity))
+            record = _journal_record(d)
+            snapshots.update(verify_csv_source(p, d, sidecar_bytes, record, identity))
+            issue = record["date"]
+            treatment = TAX_TREATMENTS[d["invoice"].get("tax_treatment") or "de_19"]
+            sign = -1 if record["type"] == "381" else 1
             # Check number and date before filtering: conflicting copies may
             # disagree on the date. Recheck even excluded files at the end.
             number = _record_number(d)
@@ -2452,15 +2781,15 @@ def export_csv():
             if (frm and issue < frm) or (to and issue > to):
                 continue
             rows.append([
-                inv.get("number", ""), issue, buyer.get("name", ""), buyer.get("country", ""),
-                loc(treatment["label"], lang), treatment["category"], str(treatment["rate"]),
-                fnum(sign * net), fnum(sign * vat), fnum(sign * gross),
-                fnum(sign * prepaid if prepaid else Decimal("0")),
-                fnum(sign * due if due else Decimal("0")), inv.get("currency", "EUR"),
-                doc_type, inv.get("ref_number") or "",
+                number, issue, record["buyer"], record["country"],
+                loc(treatment["label"], lang), record["category"], str(record["rate"]),
+                fnum(sign * record["net"]), fnum(sign * record["vat"]), fnum(sign * record["gross"]),
+                fnum(sign * record["prepaid"] if record["prepaid"] else Decimal("0")),
+                fnum(sign * record["due"] if record["due"] else Decimal("0")),
+                record["currency"], record["type"], record["reference"],
                 *([profiles[identity]["label"]] if all_issuers else []),
             ])
-        except (ValueError, ArithmeticError, AttributeError, TypeError):
+        except (ValueError, ArithmeticError, AttributeError, TypeError, KeyError):
             raise JournalConflict(p.name, "unreadable") from None
     rows.sort(key=lambda r: (r[1], r[0]))  # nach Datum, dann Nummer
 
@@ -2520,7 +2849,9 @@ def export_csv():
             except FileExistsError:
                 out = directory / f"{Path(name).stem} ({count}).csv"
                 count += 1
-        reveal_in_finder(out)
+        if not reveal_in_finder(out):
+            message = translate(get_ui_lang(request))["csv_reveal_failed"].format(path=out)
+            return {"ok": True, "name": out.name, "revealed": False, "message": message}
         return {"ok": True, "name": out.name}
     return Response(
         data, mimetype="text/csv",  # Flask ergänzt charset=utf-8 automatisch
@@ -2536,6 +2867,29 @@ def journal_conflict(error):
         return {"ok": False, "message": message}, 409
     flash(message, "err")
     return render_template("validate.html", result=None, depinfo={}, **_settings_context()), 409
+
+
+@app.route("/data-dir/reconnect", methods=["POST"])
+def data_dir_reconnect():
+    """Reopen an existing archive explicitly, without copying or deleting anything."""
+    with DATA_LOCK:
+        if TEST_MODE or _data_dir_ready(DATA_DIR):
+            return redirect(url_for("index", issuer=None), code=303)
+        try:
+            target = Path(request.form.get("data_dir", "").strip()).expanduser()
+            if not target.is_absolute():
+                return _unavailable_folder("data_dir_reconnect_invalid")
+            target = target.resolve(strict=True)
+            if not _data_dir_ready(target) or (
+                target.parent.name == "issuers" and re.fullmatch(r"[a-f0-9]{32}", target.name)
+            ):
+                return _unavailable_folder("data_dir_reconnect_invalid")
+            with data_lock(target, blocking=False):
+                if not _activate_data_dir(target):
+                    return _unavailable_folder("data_dir_err_save")
+        except (OSError, ValueError, RuntimeError, ArchiveError):
+            return _unavailable_folder("data_dir_reconnect_invalid")
+    return redirect(url_for("index", issuer=None), code=303)
 
 
 @app.route("/data-dir", methods=["POST"])

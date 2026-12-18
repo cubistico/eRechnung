@@ -10,6 +10,7 @@ Downloads, prerequisites, installation and app builds are covered together in th
 - [Languages](#languages-german--english)
 - [Invoice formats](#generated-files)
 - [Buyer reference and purchase order number](#buyer-reference-and-purchase-order-number)
+- [Invoice design and logo](#invoice-design-and-logo)
 - [Multiple invoice issuers](#multiple-invoice-issuers)
 - [Confirming changes](#confirming-changes)
 - [Revising or correcting invoices](#revising-or-correcting-invoices)
@@ -70,6 +71,45 @@ is retained and the field opens automatically. **Remove** clears and collapses i
 Brand-new invoices start without a purchase order number. Old buyer-reference values
 are not moved automatically.
 
+## Invoice design and logo
+
+Open **Customize** in the live preview header. The designer edits the layout for
+the invoice issuer selected at the top.
+
+1. Choose a starting point under **Templates**: **Original** preserves the previous
+   layout, **Clear** combines blue accents and row stripes, **Editorial** uses a
+   serif typeface and centered sender details, and **Compact** uses a narrow header,
+   tighter spacing and yellow accents.
+2. Choose font, accent color and spacing in **General settings**. You can also
+   upload, replace or remove the issuer’s logo here (PNG, JPG or SVG, up to 512 KB).
+   Logo changes are confirmed separately and saved immediately. They do not require
+   **Save and use**; discarding design edits does not undo a confirmed logo change.
+3. Click a preview section or its button on the left to change its arrangement,
+   alignment, lines or table header. **Row stripes** can be enabled independently
+   of the table header. **Back to general settings** returns to the overall view.
+   Undo and redo apply to unsaved design edits.
+4. Under **General settings → Live preview**, check the current draft or examples
+   with three or 32 items. **With extra details** adds long addresses and references.
+   Preview logos are only for testing; they are neither saved as issuer logos nor
+   included in actual invoices. **Open PDF view** also shows the result as a PDF.
+5. Choose **Save and use** to apply the design. **Save as a new template** creates an
+   independent copy. Before confirming changes to a shared template, you will see
+   the issuers affected.
+
+To remove your own template, select it under **Templates** and choose **Delete template**. The confirmation lists affected issuers, who will use the original
+layout afterwards. Deletion is immediate and cannot be undone. Included templates
+cannot be deleted. The logo remains assigned to the issuer; switching templates
+does not replace it.
+
+Set **Page footer** to **Off**, **Three columns**, **Two columns** or **Compact**.
+Even when off, its area remains selectable in the designer preview. Page numbers
+appear on multi-page invoices and follow the chosen alignment for compact footers.
+Preview and export use the same page breaks.
+
+Design changes apply to new exports. Archived PDFs are not restyled. Layout
+templates are saved in `invoice_designs.json` in the data folder and move with it.
+They are separate from invoice templates for recurring customers and line items.
+
 ## Multiple invoice issuers
 
 Use **Add another issuer** at the bottom left of the sender details to create
@@ -87,6 +127,11 @@ no existing files are moved or rewritten. Additional profiles are stored under
 `issuers/<profile-id>/seller.json` and `issuers/<profile-id>/output/` in the shared
 data folder. Moving the data folder moves all profiles; conflicting copies of the
 same profile at the destination stop the move. Always back up the entire data folder.
+
+If the saved folder is unavailable, eRechnung pauses saving. Reconnect the drive
+and click **Try again**. If you moved your archive, select the entire data folder
+containing the `output` subfolder and click **Open existing archive**. This opens
+the archive without copying or merging files.
 
 The automatic `YYYY-NNN` numbering sequence is independent for each issuer. The
 suggested number follows the highest number for the current year in that profile's
@@ -221,7 +266,9 @@ split into pages. Quarter selection appears only in selection mode. Quarters use
 invoice date, falling back to the displayed creation time for older files without
 one. An export from **All issuers** includes an extra issuer column. In the macOS
 app, these exports are saved in the data folder's `exports` subfolder and revealed
-in Finder. Moving the data folder includes these CSV files. Conflicting files with
+in Finder. If Finder cannot show a saved CSV file, the app displays its location.
+You can open the file there without exporting it again.
+Moving the data folder includes these CSV files. Conflicting files with
 the same name at the destination abort the move without overwriting anything.
 Originals are removed only after copying succeeds and the new location is saved.
 

@@ -212,7 +212,7 @@ def test_retired_issuer_archive_is_accessible_but_cannot_issue_or_edit(client, f
     archive = appmod.OUTPUT_DIR if retire_default else directory / "output"
     assert export_invoice(client, data=dict(FORM, issuer=target, profile="xrechnung")).status_code == 200
     before = {p.name: p.read_bytes() for p in archive.iterdir()}
-    filename = f"Rechnung_{YEAR}-011.pdf"
+    filename = f"Invoice_{YEAR}-011.pdf"
     assert confirmed_post(client, "/issuers/delete", data={"issuer": target, "confirm": "delete"}).json["ok"]
     assert {p.name: p.read_bytes() for p in archive.iterdir()} == before
     for route in ("view", "download", "archive/preview"):
@@ -376,7 +376,7 @@ def test_same_number_in_two_profiles_has_independent_files_and_counters(client, 
     confirmed_post(client, f"/settings?issuer={issuer}", data=dict(SELLER, name="Company Example", seller_revision=revision(client, issuer)))
     for selected in ("default", issuer):
         assert export_invoice(client, data=dict(FORM, issuer=selected)).status_code == 200
-    filename = f"Rechnung_{YEAR}-011.pdf"
+    filename = f"Invoice_{YEAR}-011.pdf"
     assert (appmod.OUTPUT_DIR / filename).exists() and (directory / "output" / filename).exists()
     assert number_on_page(client) == number_on_page(client, issuer) == f"{YEAR}-012"
     assert export_invoice(client, data=dict(FORM, issuer=issuer, number=f"{YEAR}-020")).status_code == 200
@@ -414,7 +414,8 @@ def test_archive_preview_download_csv_template_and_delete_are_scoped(client, fas
     confirmed_post(client, f"/settings?issuer={issuer}", data=dict(SELLER, name="Company Example", seller_revision=revision(client, issuer)))
     for selected, buyer in [("default", "Private Client"), (issuer, "Company Client")]:
         export_invoice(client, data=dict(FORM, issuer=selected, buyer_name=buyer, profile="xrechnung"))
-    filename = f"Rechnung_{YEAR}-011.pdf"
+    filename = f"Invoice_{YEAR}-011.pdf"
+    assert client.get(f"/download-zip/{filename}?issuer={issuer}").status_code == 200
     (directory / "output" / filename).write_bytes(b"%PDF-company-original")
     assert client.get(f"/archive/preview/{filename}?issuer={issuer}").data == b"%PDF-company-original"
     assert client.get(f"/download/{filename}?issuer={issuer}").data == b"%PDF-company-original"
@@ -432,7 +433,9 @@ def test_archive_preview_download_csv_template_and_delete_are_scoped(client, fas
     monkeypatch.setattr(appmod, "reveal_in_finder", lambda path: paths.append(path) or True)
     confirmed_post(client, f"/reveal/{filename}?issuer={issuer}")
     assert paths == [directory / "output" / filename]
-    assert client.get(f"/download-zip/{filename}?issuer={issuer}").status_code == 200
+    # The chosen issuer's view PDF was replaced. The other archive is unaffected.
+    assert client.get(f"/download-zip/{filename}?issuer={issuer}").status_code == 409
+    assert client.get(f"/download-zip/{filename}?issuer=default").status_code == 200
     confirmed_post(client, f"/archive/delete?issuer={issuer}", data={"filename": filename})
     assert not (directory / "output" / filename).exists()
     assert not (directory / "output" / filename.replace(".pdf", ".xml")).exists()
@@ -504,6 +507,54 @@ def test_move_conflict_preserves_complete_source_profile(client, tmp_path, legac
     appmod._drop_identical(before, target)
     assert (directory / "seller.json").exists()
     assert (directory / "output" / "example.pdf").read_bytes() == b"%PDF-source"
+
+
+@pytest.mark.parametrize("additional", [False, True])
+@pytest.mark.parametrize("source_lang,target_lang", [("de", "en"), ("en", "de")])
+def test_move_rejects_same_invoice_number_under_different_language_prefixes(
+        client, fast_generation, tmp_path, additional, source_lang, target_lang):
+    old = appmod.DATA_DIR
+    issuer, profile = add_issuer(client) if additional else ("default", old)
+    if additional:
+        (profile / "seller.json").write_text(json.dumps(SELLER), encoding="utf-8")
+    target = tmp_path / "conflicting"
+    destination = target / profile.relative_to(old)
+    destination.mkdir(parents=True)
+
+    # Two independent archives of this issuer agree on seller and counter,
+    # but contain different amounts under the same number.
+    fields = dict(FORM, issuer=issuer)
+    assert export_invoice(client, data=dict(fields, language=target_lang)).status_code == 200
+    (profile / "output").rename(destination / "output")
+    (destination / "seller.json").write_bytes((profile / "seller.json").read_bytes())
+    (profile / "output").mkdir()
+    assert export_invoice(client, data=dict(fields, language=source_lang, unit_price="400")).status_code == 200
+    assert (profile / "seller.json").read_bytes() == (destination / "seller.json").read_bytes()
+    assert {p.name for p in tmp_path.rglob("*.pdf")} == {
+        f"Rechnung_{FORM['number']}.pdf", f"Invoice_{FORM['number']}.pdf",
+    }
+
+    def snapshot():
+        return {p: p.read_bytes() for p in tmp_path.rglob("*") if p.is_file() and p.name != ".erechnung.lock"}
+
+    before = snapshot()
+    assert appmod.set_data_dir(str(target)) == (False, "issuer_move_conflict")
+    assert appmod.DATA_DIR == old
+    assert snapshot() == before
+
+
+def test_move_keeps_same_number_in_different_issuer_archives(client, fast_generation, tmp_path):
+    issuer, profile = add_issuer(client)
+    (profile / "seller.json").write_text(json.dumps(dict(SELLER, name="Second Studio")), encoding="utf-8")
+    assert export_invoice(client, data=dict(FORM, issuer=issuer, language="en")).status_code == 200
+    assert export_invoice(client, data=dict(FORM, issuer="default", language="de")).status_code == 200
+    target = tmp_path / "moved"
+    (target / "issuers").mkdir(parents=True)
+    profile.rename(target / "issuers" / issuer)
+
+    assert appmod.set_data_dir(str(target)) == (True, "data_dir_ok")
+    assert (target / "output" / f"Rechnung_{FORM['number']}.pdf").is_file()
+    assert (target / "issuers" / issuer / "output" / f"Invoice_{FORM['number']}.pdf").is_file()
 
 
 @pytest.mark.parametrize("legacy", [False, True])
@@ -587,7 +638,7 @@ def test_real_pdf_and_xml_use_selected_issuer_and_preserve_original(client, prof
     response = export_invoice(client, data=dict(FORM, issuer=issuer, profile=profile))
     assert response.status_code == 200
     assert "Validierung bestanden" in response.get_data(as_text=True)
-    file = directory / "output" / f"Rechnung_{YEAR}-011.pdf"
+    file = directory / "output" / f"Invoice_{YEAR}-011.pdf"
     pdf = file.read_bytes()
     xml = (file.with_suffix(".xml").read_bytes() if profile == "xrechnung"
            else appmod.extract_xml_from_pdf(pdf))
@@ -706,7 +757,7 @@ def test_export_rechecks_master_revision_without_writing_and_preserves_draft(cli
     # Explicit retry with the now reviewed master data succeeds with the same draft.
     result = confirmed_post(client, "/generate", data=fields)
     assert result.status_code == 200 and "Validation passed" in result.get_data(as_text=True)
-    saved = json.loads((folder / "output" / f"Rechnung_{YEAR}-011.json").read_text())
+    saved = json.loads((folder / "output" / f"Invoice_{YEAR}-011.json").read_text())
     assert saved["seller"]["address_line"] == "Changed in another window 42"
     assert [item["description"] for item in saved["items"]] == ["First line", "Second line"]
 
@@ -715,7 +766,7 @@ def test_retired_correction_rejects_revision_from_before_reactivation(client, fa
     add_issuer(client)
     assert export_invoice(client, data=FORM).status_code == 200
     assert confirmed_post(client, "/issuers/delete", data={"issuer": "default", "confirm": "delete"}).json["ok"]
-    context = {"issuer": "default", "correction_source": f"Rechnung_{YEAR}-011.pdf", "doc_type": "384"}
+    context = {"issuer": "default", "correction_source": f"Invoice_{YEAR}-011.pdf", "doc_type": "384"}
     page = html.fromstring(client.get("/", query_string=context).data)
     token = page.xpath('//*[@id="invoice-form"]/input[@name="seller_revision"]/@value')[0]
     before = {p.name: p.read_bytes() for p in appmod.OUTPUT_DIR.iterdir()}
@@ -729,7 +780,7 @@ def test_retired_correction_rejects_revision_from_before_reactivation(client, fa
     page = html.fromstring(response.data)
     fields["seller_revision"] = page.xpath('//*[@id="invoice-form"]/input[@name="seller_revision"]/@value')[0]
     assert confirmed_post(client, "/generate", data=fields).status_code == 200
-    saved = json.loads((appmod.OUTPUT_DIR / f"Rechnung_{YEAR}-012.json").read_text())
+    saved = json.loads((appmod.OUTPUT_DIR / f"Invoice_{YEAR}-012.json").read_text())
     assert saved["invoice"]["doc_type"] == "384"
     assert saved["invoice"]["ref_number"] == FORM["number"]
 
@@ -746,7 +797,7 @@ def test_retired_issuer_can_issue_linked_adjustment_only(client, fast_generation
     issuer, directory = add_issuer(client)
     (directory / "seller.json").write_text(json.dumps(dict(SELLER, name="Retired Company")))
     assert export_invoice(client, data=dict(FORM, issuer=issuer)).status_code == 200
-    source = f"Rechnung_{FORM['number']}.pdf"
+    source = f"Invoice_{FORM['number']}.pdf"
     before = {p.name: p.read_bytes() for p in (directory / "output").iterdir()}
     assert confirmed_post(client, "/issuers/delete", data={"issuer": issuer, "confirm": "delete"}).json["ok"]
     if legacy_marker:
@@ -767,7 +818,7 @@ def test_retired_issuer_can_issue_linked_adjustment_only(client, fast_generation
         assert export_invoice(client, data=dict(fields, doc_type=forbidden)).status_code == 410
     assert confirmed_post(client, "/settings/autosave", query_string=query, data={"name": "Changed"}).status_code == 410
     assert export_invoice(client, data=fields).status_code == 200
-    adjustment = json.loads((directory / "output" / f"Rechnung_{YEAR}-012.json").read_text())
+    adjustment = json.loads((directory / "output" / f"Invoice_{YEAR}-012.json").read_text())
     assert adjustment["issuer_id"] == issuer
     assert adjustment["seller"]["name"] == "Retired Company"
     assert adjustment["invoice"]["doc_type"] == kind
@@ -788,7 +839,7 @@ def test_retired_issuer_can_issue_linked_adjustment_only(client, fast_generation
 
 def test_retired_adjustments_reject_missing_foreign_or_invalid_originals(client, fast_generation):
     issuer, directory = add_issuer(client)
-    source = f"Rechnung_{FORM['number']}.pdf"
+    source = f"Invoice_{FORM['number']}.pdf"
     assert export_invoice(client, data=FORM).status_code == 200
     assert confirmed_post(client, "/issuers/delete", data={"issuer": issuer, "confirm": "delete"}).json["ok"]
     for name in (source, "../output/" + source, "missing.pdf", "example.xml"):
@@ -804,11 +855,11 @@ def test_retired_adjustment_uses_verified_kind_when_it_is_only_in_url(client, fa
     add_issuer(client)
     export_invoice(client, data=FORM)
     confirmed_post(client, "/issuers/delete", data={"issuer": "default", "confirm": "delete"})
-    query = {"issuer": "default", "correction_source": f"Rechnung_{FORM['number']}.pdf", "doc_type": kind}
+    query = {"issuer": "default", "correction_source": f"Invoice_{FORM['number']}.pdf", "doc_type": kind}
     # Like customer actions, a request may carry its correction context in the URL.
     response = export_invoice(client, query_string=query, data=dict(FORM, number=f"{YEAR}-012"))
     assert response.status_code == 200
-    adjustment = json.loads((appmod.OUTPUT_DIR / f"Rechnung_{YEAR}-012.json").read_text())
+    adjustment = json.loads((appmod.OUTPUT_DIR / f"Invoice_{YEAR}-012.json").read_text())
     assert adjustment["invoice"]["doc_type"] == kind
     assert adjustment["invoice"]["ref_number"] == FORM["number"]
 
@@ -817,7 +868,7 @@ def test_retired_adjustment_uses_verified_kind_when_it_is_only_in_url(client, fa
 def test_real_adjustment_for_retired_issuer_validates(client, kind, profile):
     add_issuer(client)
     assert export_invoice(client, data=FORM).status_code == 200
-    original = appmod.OUTPUT_DIR / f"Rechnung_{FORM['number']}.pdf"
+    original = appmod.OUTPUT_DIR / f"Invoice_{FORM['number']}.pdf"
     before = original.read_bytes()
     assert confirmed_post(client, "/issuers/delete", data={"issuer": "default", "confirm": "delete"}).json["ok"]
     response = export_invoice(client, data=dict(FORM, issuer="default", doc_type=kind, profile=profile,
@@ -836,9 +887,9 @@ def test_archive_correction_opens_prefilled_editor_without_changing_original(
     output = directory / "output"
     # XML-only archive entries can also serve as correction sources.
     if extension == "xml":
-        (output / f"Rechnung_{FORM['number']}.pdf").unlink()
+        (output / f"Invoice_{FORM['number']}.pdf").unlink()
     before = {p: p.read_bytes() for p in directory.rglob("*") if p.is_file()}
-    source = f"Rechnung_{FORM['number']}.{extension}"
+    source = f"Invoice_{FORM['number']}.{extension}"
     for selected in (issuer, "all"):
         page = html.fromstring(client.get("/settings/panel", query_string={"issuer": selected}).data)
         links = page.xpath('//a[@role="menuitem" and contains(@href, "doc_type=384")]')
@@ -856,7 +907,7 @@ def test_archive_correction_opens_prefilled_editor_without_changing_original(
         assert not editor.xpath('//*[@id="settings-form"]/fieldset[@disabled]')
         script = "\n".join(editor.xpath("//script/text()"))
         draft = json.loads(script.split("window.DRAFT = ", 1)[1].split(";\n", 1)[0])
-        original = json.loads((output / f"Rechnung_{FORM['number']}.json").read_bytes())
+        original = json.loads((output / f"Invoice_{FORM['number']}.json").read_bytes())
         assert draft == original
         form_query = parse_qs(urlparse(editor.get_element_by_id("invoice-form").get("action")).query)
         assert form_query == query
@@ -867,7 +918,7 @@ def test_archive_correction_opens_prefilled_editor_without_changing_original(
 def test_active_corrections_reject_invalid_or_foreign_sources(client, fast_generation):
     issuer, directory = add_issuer(client)
     assert export_invoice(client, data=FORM).status_code == 200
-    source = f"Rechnung_{FORM['number']}.pdf"
+    source = f"Invoice_{FORM['number']}.pdf"
     for invalid in ("../output/" + source, "missing.pdf", "seller.json"):
         assert client.get("/", query_string={"correction_source": invalid, "doc_type": "384"}).status_code == 410
     assert client.get("/", query_string={"issuer": issuer, "correction_source": source, "doc_type": "384"}).status_code == 410
@@ -880,7 +931,7 @@ def test_active_corrections_reject_invalid_or_foreign_sources(client, fast_gener
 
 def test_archive_without_saved_invoice_data_has_no_correction_action(client, fast_generation):
     assert export_invoice(client, data=FORM).status_code == 200
-    (appmod.OUTPUT_DIR / f"Rechnung_{FORM['number']}.json").unlink()
+    (appmod.OUTPUT_DIR / f"Invoice_{FORM['number']}.json").unlink()
     archive = html.fromstring(client.get("/settings/panel").data)
     assert not archive.xpath('//a[contains(@href, "correction_source=")]')
 
@@ -889,7 +940,7 @@ def test_archive_without_saved_invoice_data_has_no_correction_action(client, fas
 def test_active_correction_exports_valid_document_and_keeps_original(client, profile):
     assert export_invoice(client, data=dict(FORM, profile=profile)).status_code == 200
     before = {p: p.read_bytes() for p in appmod.OUTPUT_DIR.iterdir()}
-    source = f"Rechnung_{FORM['number']}.pdf"
+    source = f"Invoice_{FORM['number']}.pdf"
     fields = dict(FORM, profile=profile, doc_type="384", correction_source=source,
                   number=f"{YEAR}-012", issue_date=date.today().isoformat(),
                   service_start=FORM["issue_date"], service_end=FORM["issue_date"],
@@ -900,14 +951,14 @@ def test_active_correction_exports_valid_document_and_keeps_original(client, pro
     new_invoice = result.xpath('//a[@class="link" and contains(@href, "issuer=")]')
     assert new_invoice
     assert parse_qs(urlparse(new_invoice[0].get("href")).query) == {"issuer": ["default"]}
-    corrected = json.loads((appmod.OUTPUT_DIR / f"Rechnung_{YEAR}-012.json").read_bytes())
+    corrected = json.loads((appmod.OUTPUT_DIR / f"Invoice_{YEAR}-012.json").read_bytes())
     assert corrected["invoice"]["doc_type"] == "384"
     assert corrected["invoice"]["ref_number"] == FORM["number"]
     assert corrected["invoice"]["ref_date"] == FORM["issue_date"]
     assert corrected["invoice"]["due_date"] == FORM["due_date"]
     assert corrected["invoice"]["service_end"] == FORM["issue_date"]
     assert corrected["buyer"]["address_line"] == fields["buyer_address_line"]
-    original = json.loads(before[appmod.OUTPUT_DIR / f"Rechnung_{FORM['number']}.json"])
+    original = json.loads(before[appmod.OUTPUT_DIR / f"Invoice_{FORM['number']}.json"])
     assert corrected["items"] == original["items"]
     assert all(p.read_bytes() == content for p, content in before.items())
 
@@ -923,7 +974,7 @@ def test_address_and_name_changes_keep_identity_numbering_and_originals(client, 
         "name": "Updated Studio", "address_line": "New address 42"}).status_code == 204
     assert number_on_page(client, issuer) == f"{YEAR}-012"
     assert export_invoice(client, data=dict(FORM, issuer=issuer, number=f"{YEAR}-012")).status_code == 200
-    new = json.loads((folder / "output" / f"Rechnung_{YEAR}-012.json").read_text())
+    new = json.loads((folder / "output" / f"Invoice_{YEAR}-012.json").read_text())
     assert new["issuer_id"] == issuer
     assert new["seller"]["name"] == "Updated Studio"
     assert new["seller"]["address_line"] == "New address 42"
@@ -937,7 +988,7 @@ def test_restore_keeps_identity_archive_numbering_and_startup_default(client, fa
     (folder / "seller.json").write_text(json.dumps(dict(SELLER, profile_label=SELLER["name"])))
     assert confirmed_post(client, "/issuers/default", data={"issuer": issuer}).json["ok"]
     assert export_invoice(client, data=dict(FORM, issuer=issuer)).status_code == 200
-    source = f"Rechnung_{FORM['number']}.pdf"
+    source = f"Invoice_{FORM['number']}.pdf"
     old_token = revision(client, issuer)
     assert confirmed_post(client, "/issuers/delete", data={"issuer": issuer, "confirm": "delete"}).json["ok"]
     assert export_invoice(client, data=dict(FORM, issuer=issuer, doc_type="381", correction_source=source,
@@ -1026,7 +1077,7 @@ def test_real_lifecycle_with_address_change_adjustment_and_reactivation(client, 
     response = export_invoice(client, data=fields)
     assert response.status_code == 200 and "Validierung bestanden" in response.get_data(as_text=True)
     originals = {p.name: p.read_bytes() for p in (folder / "output").iterdir()}
-    original_pdf = f"Rechnung_{YEAR}-011.pdf"
+    original_pdf = f"Invoice_{YEAR}-011.pdf"
     assert SELLER["address_line"] in PdfReader(io.BytesIO(originals[original_pdf])).pages[0].extract_text()
 
     # A move and another bank account must not create a new issuer or counter.
@@ -1041,7 +1092,7 @@ def test_real_lifecycle_with_address_change_adjustment_and_reactivation(client, 
     response = export_invoice(client, data=dict(fields, number=f"{YEAR}-012", doc_type=kind,
                            correction_source=original_pdf, bank_account=account))
     assert response.status_code == 200 and "Validierung bestanden" in response.get_data(as_text=True)
-    file = folder / "output" / f"Rechnung_{YEAR}-012.pdf"
+    file = folder / "output" / f"Invoice_{YEAR}-012.pdf"
     embedded = appmod.extract_xml_from_pdf(file.read_bytes())
     xml = file.with_suffix(".xml").read_bytes() if profile == "xrechnung" else embedded
     assert (embedded is None) == (profile == "xrechnung")
@@ -1111,8 +1162,8 @@ def test_recreating_identical_details_does_not_take_over_retired_identity(client
     assert confirmed_post(client, "/issuers/restore", data={"issuer": issuer, "confirm": "restore"}).status_code == 302
     assert number_on_page(client, issuer) == f"{YEAR}-012"
     assert number_on_page(client, duplicate) == f"{YEAR}-001"
-    assert client.get(f"/download/Rechnung_{YEAR}-011.pdf?issuer={duplicate}").status_code == 404
-    assert client.get(f"/download/Rechnung_{YEAR}-011.pdf?issuer={issuer}").status_code == 200
+    assert client.get(f"/download/Invoice_{YEAR}-011.pdf?issuer={duplicate}").status_code == 404
+    assert client.get(f"/download/Invoice_{YEAR}-011.pdf?issuer={issuer}").status_code == 200
 
 
 @pytest.mark.parametrize("target_default", [False, True])

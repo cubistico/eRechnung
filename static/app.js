@@ -140,13 +140,13 @@ function deriveTreatment(country) {
   return "non_eu";
 }
 // Steuerliche Behandlung passend zum Kundenland vorauswählen.
-function autoSelectTreatment() {
+function autoSelectTreatment(keepCompatible = false) {
   const sel = document.querySelector("#tax_treatment");
   if (!sel) return;
-  // Kleinunternehmer bleibt unangetastet; alle anderen ggf. an das Land anpassen.
-  if (sel.value !== "kleinunternehmer") {
-    const cc = document.querySelector("[name='buyer_country']");
-    const want = deriveTreatment(cc ? cc.value : "DE");
+  const country = document.querySelector("[name='buyer_country']")?.value || "DE";
+  // Re-selecting a customer must not override a valid non-default rate.
+  if (sel.value !== "kleinunternehmer" && !(keepCompatible && isTreatmentCompatible(sel.value, country))) {
+    const want = deriveTreatment(country);
     if (sel.value !== want && [...sel.options].some((o) => o.value === want)) {
       sel.value = want;
     }
@@ -325,34 +325,7 @@ function fillRefDate(input) {
 }
 
 // Bundesländer/Staaten je Land: [Code, Anzeigename]. Code wandert ins XML (BT-54).
-const STATES = {
-  US: [
-    ["AL", "Alabama"], ["AK", "Alaska"], ["AZ", "Arizona"], ["AR", "Arkansas"],
-    ["CA", "California"], ["CO", "Colorado"], ["CT", "Connecticut"], ["DE", "Delaware"],
-    ["DC", "District of Columbia"], ["FL", "Florida"], ["GA", "Georgia"], ["HI", "Hawaii"],
-    ["ID", "Idaho"], ["IL", "Illinois"], ["IN", "Indiana"], ["IA", "Iowa"], ["KS", "Kansas"],
-    ["KY", "Kentucky"], ["LA", "Louisiana"], ["ME", "Maine"], ["MD", "Maryland"],
-    ["MA", "Massachusetts"], ["MI", "Michigan"], ["MN", "Minnesota"], ["MS", "Mississippi"],
-    ["MO", "Missouri"], ["MT", "Montana"], ["NE", "Nebraska"], ["NV", "Nevada"],
-    ["NH", "New Hampshire"], ["NJ", "New Jersey"], ["NM", "New Mexico"], ["NY", "New York"],
-    ["NC", "North Carolina"], ["ND", "North Dakota"], ["OH", "Ohio"], ["OK", "Oklahoma"],
-    ["OR", "Oregon"], ["PA", "Pennsylvania"], ["RI", "Rhode Island"], ["SC", "South Carolina"],
-    ["SD", "South Dakota"], ["TN", "Tennessee"], ["TX", "Texas"], ["UT", "Utah"],
-    ["VT", "Vermont"], ["VA", "Virginia"], ["WA", "Washington"], ["WV", "West Virginia"],
-    ["WI", "Wisconsin"], ["WY", "Wyoming"],
-  ],
-  CA: [
-    ["AB", "Alberta"], ["BC", "British Columbia"], ["MB", "Manitoba"], ["NB", "New Brunswick"],
-    ["NL", "Newfoundland and Labrador"], ["NS", "Nova Scotia"], ["NT", "Northwest Territories"],
-    ["NU", "Nunavut"], ["ON", "Ontario"], ["PE", "Prince Edward Island"], ["QC", "Québec"],
-    ["SK", "Saskatchewan"], ["YT", "Yukon"],
-  ],
-  AU: [
-    ["ACT", "Australian Capital Territory"], ["NSW", "New South Wales"],
-    ["NT", "Northern Territory"], ["QLD", "Queensland"], ["SA", "South Australia"],
-    ["TAS", "Tasmania"], ["VIC", "Victoria"], ["WA", "Western Australia"],
-  ],
-};
+const STATES = window.BUYER_STATES;
 
 // Staat-Feld nur bei relevanten Ländern zeigen und passende Auswahl befüllen.
 function updateStateField(desired) {
@@ -362,6 +335,7 @@ function updateStateField(desired) {
   if (!country || !field || !sel) return;
   const list = STATES[country.value];
   if (!list) {
+    sel.value = "";
     field.hidden = true;
     return;
   }
@@ -530,7 +504,7 @@ function fillBuyerFields(scope, buyer) {
     const el = scope.querySelector(`[name="buyer_${name}"]`);
     if (el) {
       if (el.getAttribute?.("aria-invalid") === "true") clearInvoiceInputError(el);
-      el.value = buyer[name] || "";
+      el.value = buyer[name] ?? "";
     }
   }
   const country = scope.querySelector('[name="buyer_country"]');
@@ -583,6 +557,8 @@ function applyDraft() {
   };
   set("currency", inv.currency);
   set("note", inv.note);
+  const closingNote = form.querySelector('[name="closing_note"]');
+  if (closingNote) closingNote.value = inv.closing_note || "";
   set("language", inv.language);
   set("tax_treatment", inv.tax_treatment);
   set("profile", inv.profile);
@@ -601,6 +577,10 @@ function applyDraft() {
     );
     set("service_start", inv.service_start || (!inv.service_end ? fallbackDate : null));
     set("service_end", inv.service_end || fallbackDate);
+  } else {
+    // Templates start with a new issue date. Apply the saved term, including zero days.
+    const days = parseInt(d.buyer?.payment_term_days, 10);
+    if (days >= 0) setDueDateFromTerm(days);
   }
   const bank = form.querySelector('[name="bank_account"]');
   if (bank) restoreBankSelection(bank, inv.bank_account);
@@ -848,6 +828,7 @@ async function chooseCust(idx) {
     if (window.ChangeConfirmation || isNew) {
       if (customerHasUnsavedChanges(isNew) && !(await confirmCustomerSwitch())) return;
     }
+    const sameCustomer = !isNew && target.name.toLowerCase() === lastSavedCustomerName.toLowerCase();
     if (isNew) {
       const form = document.getElementById("invoice-form");
       form.querySelectorAll('[name^="buyer_"]').forEach(el => {
@@ -868,7 +849,7 @@ async function chooseCust(idx) {
       fillCustomer(index);
     }
     showPendingChange("customer", false);
-    autoSelectTreatment();
+    autoSelectTreatment(sameCustomer || !!window.CORRECTION_SOURCE || !!window.REVISION_TICKET);
     refreshSavedItems();
     recalc();
     schedulePreview();
@@ -891,15 +872,19 @@ function openRefMenu(input) {
     i => chooseRef(pool[i]));
 }
 let referenceLoadPending = false;
-async function loadReference(r) {
+function loadReference(r) {
   const kind = document.getElementById("doc_type")?.value;
   const destination = r && r[kind];
-  if (!destination || window.CORRECTION_SOURCE || window.REVISION_TICKET || referenceLoadPending
+  if (!destination || window.CORRECTION_SOURCE || window.REVISION_TICKET) return;
+  return loadArchiveInvoice(() => window.location.assign(destination), true);
+}
+async function loadArchiveInvoice(navigate, loadingReference = false) {
+  if (referenceLoadPending || issuerDeletionPending || customerSavePending || customerSwitchPending || customerDeletionPending
       || issuerSwitchPending || languageSwitchPending || invoiceSubmitPending) return;
   referenceLoadPending = true;
   try {
-    if (invoiceHasContent(true)) {
-      const dialog = document.getElementById("reference-load-dialog");
+    if (invoiceHasContent(loadingReference)) {
+      const dialog = document.getElementById(loadingReference ? "reference-load-dialog" : "archive-load-dialog");
       const accepted = await new Promise(resolve => {
         dialog.returnValue = "cancel";
         dialog.addEventListener("close", () => resolve(dialog.returnValue === "load"), {once: true});
@@ -907,8 +892,12 @@ async function loadReference(r) {
       });
       if (!accepted) return;
     }
-    clearTimeout(sellerSaveTimer);
-    if (await flushSellerSaves()) window.location.assign(destination);
+    // Opening an archive record must not rewrite untouched issuer data.
+    // Drain queued writes and include edits still waiting for the debounce.
+    const saved = loadingReference || sellerSaveTimer !== undefined ? flushSellerSaves() : pendingSellerSave;
+    if (!await saved || sellerConflict) return;
+    await pendingCustomerSave;
+    await navigate();
   } catch (error) {
     changeError(error);
   } finally {
@@ -1452,7 +1441,8 @@ document.addEventListener("change", (e) => {
   if (e.target.classList.contains("disc-type")) recalc();
   if (e.target.name === "currency") updateDiscTypeLabels();
   if (e.target.id === "buyer_country") {
-    updateStateField();
+    // WA and NT can refer to different states across countries.
+    updateStateField("");
     autoSelectTreatment();
     recalc();
   }
@@ -1573,13 +1563,6 @@ document.addEventListener("click", (e) => {
         e.target.disabled = false;
         updateCustomerActions();
       });
-  }
-  // Logo entfernen.
-  if (e.target.id === "logo-remove") {
-    const f = document.getElementById("logo-file");
-    if (f) f.value = "";
-    setLogo("");
-    return;
   }
   // Erststart: Datenordner per nativem Dialog wählen.
   if (e.target.id === "onboard-browse") {
@@ -1922,12 +1905,12 @@ document.addEventListener("submit", async (event) => {
   if (button?.disabled) return;
   if (button) button.disabled = true;
   try {
-    const response = await changeFetch(event.target.action, {method: "POST", body: new FormData(event.target)}, true);
-    const data = await response.json();
-    if (!response.ok || !data.url) throw new Error(data.message || window.MSG_ACTION_FAILED);
-    window.location.assign(data.url);
-  } catch (error) {
-    changeError(error);
+    await loadArchiveInvoice(async () => {
+      const response = await changeFetch(event.target.action, {method: "POST", body: new FormData(event.target)}, true);
+      const data = await response.json();
+      if (!response.ok || !data.url) throw new Error(data.message || window.MSG_ACTION_FAILED);
+      window.location.assign(data.url);
+    });
   } finally {
     if (button) button.disabled = false;
   }
@@ -2010,15 +1993,22 @@ window.addEventListener("resize", scaleMiniPreview);
 // (Settle nach (Sprach-)Reload, Fonts) – nicht nur bei window.resize.
 // WICHTIG: die STABILE Spalte (.preview-col) beobachten, nicht .preview-frame-wrap –
 // deren Größe wird von der Skalierung beeinflusst (Rückkopplung -> Zittern).
-// Zusätzlich per rAF drosseln, damit kein ResizeObserver-Loop entsteht.
+// Only width changes matter. Suspend observation while applying the fit: WebKit
+// can otherwise report a resize loop as the initial iframe height settles.
 const previewColEl = previewFrameEl && previewFrameEl.closest(".preview-col");
 if (previewColEl && window.ResizeObserver) {
-  let roPending = false;
-  new ResizeObserver(() => {
-    if (roPending) return;
-    roPending = true;
-    requestAnimationFrame(() => { roPending = false; scaleMiniPreview(); });
-  }).observe(previewColEl);
+  let observedWidth = -1;
+  const previewSizeObserver = new ResizeObserver(entries => {
+    const width = entries[0].contentRect.width;
+    if (width === observedWidth) return;
+    observedWidth = width;
+    previewSizeObserver.unobserve(previewColEl);
+    requestAnimationFrame(() => {
+      scaleMiniPreview();
+      previewSizeObserver.observe(previewColEl);
+    });
+  });
+  previewSizeObserver.observe(previewColEl);
 }
 // Nach dem Laden der Schriften erneut skalieren (Layout kann sich noch verschieben).
 if (document.fonts && document.fonts.ready) document.fonts.ready.then(scaleMiniPreview);
@@ -2126,32 +2116,6 @@ function restoreBankSelection(select, stored) {
   }
   syncUnitDisplay(select);
 }
-
-// Logo (Briefkopf): als data-URI in den Stammdaten speichern; erscheint oben rechts
-// im PDF/in der Vorschau. setLogo() speichert direkt und frischt die Vorschau auf.
-function setLogo(data) {
-  const hid = document.getElementById("logo-data");
-  const img = document.getElementById("logo-preview");
-  const rm = document.getElementById("logo-remove");
-  if (hid) hid.value = data || "";
-  if (img) {
-    if (data) { img.src = data; img.hidden = false; }
-    else { img.removeAttribute("src"); img.hidden = true; }
-  }
-  if (rm) rm.hidden = !data;
-  autosaveSeller(); // sofort speichern + Vorschau auffrischen (Logo steckt im PDF)
-}
-document.addEventListener("change", (e) => {
-  if (e.target.id !== "logo-file") return;
-  const file = e.target.files && e.target.files[0];
-  if (!file) return;
-  if (!/^image\//.test(file.type)) { flashError(window.MSG_LOGO_TYPE); e.target.value = ""; return; }
-  if (file.size > 512 * 1024) { flashError(window.MSG_LOGO_SIZE); e.target.value = ""; return; }
-  const reader = new FileReader();
-  reader.onload = () => setLogo(String(reader.result || ""));
-  reader.onerror = () => flashError();
-  reader.readAsDataURL(file);
-});
 
 // Nativen Ordner-Dialog öffnen und den gewählten Pfad ins Eingabefeld schreiben –
 // genutzt vom Erststart-Dialog und vom Datenordner-Feld in den Einstellungen.
@@ -2503,6 +2467,13 @@ async function revealArchiveFile(button) {
     if (e.target.closest(".row-menu-list")) {
       const menu = e.target.closest("details.row-menu");
       if (menu) menu.removeAttribute("open");
+      const link = e.target.closest("a[data-load-invoice]");
+      if (link && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey) {
+        e.preventDefault();
+        menu?.querySelector("summary")?.focus();
+        loadArchiveInvoice(() => window.location.assign(link.href));
+        return;
+      }
     }
     // Nach Updates suchen (nur auf Klick -> einziger App-Netzwerk-Call).
     const upd = e.target.closest("#check-updates-btn");
@@ -2557,17 +2528,6 @@ async function revealArchiveFile(button) {
     if (reveal) {
       e.preventDefault();
       revealArchiveFile(reveal);
-      return;
-    }
-    // CSV einer Einzelrechnung (Desktop): Server schreibt sie + zeigt sie im Finder.
-    const csvBtn = e.target.closest(".csv-export-btn");
-    if (csvBtn) {
-      e.preventDefault();
-      fetch(csvBtn.dataset.url, {headers: {"X-Requested-With": "fetch"}})
-        .then(async response => {
-          const data = await response.json();
-          if (!response.ok || !data.ok) flashError(data.message);
-        }).catch(() => flashError());
       return;
     }
     // Datenordner durchsuchen (nativer Dialog).

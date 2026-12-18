@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import math
 import re
 from datetime import date, datetime
 from decimal import Decimal
@@ -12,13 +13,16 @@ from jinja2 import Environment, FileSystemLoader, select_autoescape
 
 from countries import COUNTRIES
 from i18n import t as translate
+from invoice_design import compact_header_layout, logo_dimensions, render_style, text_width
 from zugferd import TAX_TREATMENTS, _dec, compute_totals, fmt_money, loc, payment_amounts
 
 
 def price_filter(value, lang="de"):
     amount = _dec(value)
-    decimals = max(2, -int(amount.normalize().as_tuple().exponent))
-    text = f"{amount:,.{decimals}f}"
+    # Decimal.normalize() rounds to the active context. Trim only insignificant
+    # zeroes from the exact representation so PDF and XML keep the same price.
+    whole, _, fraction = (format(amount, ",f") if amount else "0").partition(".")
+    text = whole + "." + fraction.rstrip("0").ljust(2, "0")
     return text if lang == "en" else text.translate(str.maketrans(",.", ".,"))
 
 
@@ -39,7 +43,9 @@ def datefmt_filter(value):
 def qtyfmt_filter(value, lang="de"):
     """Menge ohne überflüssige Nachkommastellen, lokalisiertes Dezimaltrennzeichen."""
     d = Decimal(str(value))
-    s = format(d.normalize(), "f")
+    s = format(d, "f") if d else "0"
+    if "." in s:
+        s = s.rstrip("0").rstrip(".")
     if lang != "en" and "." in s:
         s = s.replace(".", ",")
     return s
@@ -248,6 +254,28 @@ def safe_name(text: str) -> str:
     return re.sub(r"[^A-Za-z0-9_-]", "_", text)
 
 
+def _item_column_widths(items, currency: str, lang: str, font: str) -> tuple[int, int, int, int]:
+    """Reserve space for both formatted amounts while retaining the usual table layouts."""
+    table_pt = 174 * 72 / 25.4
+    padding_pt = 4 * 72 / 25.4 + 2  # 2 mm on either side plus a small shaping allowance
+
+    def percent(value: str) -> int:
+        width = text_width(f"{currency} {value}", font, 10)
+        return math.ceil(100 * (width + padding_pt) / table_pt)
+
+    price = total = 0
+    for item in items:
+        price = max(price, percent(price_filter(item["unit_price"], lang)))
+        total = max(total, percent(money_filter(item["net"], lang)))
+    if max(price, total) <= 16:
+        return 46, 22, 16, 16
+    # Keep at least 26% for descriptions and 18% for quantity. Prefer fitting
+    # the line total on one line. Very long prices can wrap inside their cell.
+    total = min(34, max(22, total))
+    price = min(56 - total, max(22, price))
+    return 82 - price - total, 18, price, total
+
+
 def render_invoice_preview(seller, buyer, inv, items, mode=""):
     """Rechnungs-HTML für Live-Vorschau und neue Exporte rendern.
     Rückgabe: (html, (line_total, discount, tax_basis, tax_total, grand_total, treatment))."""
@@ -264,13 +292,34 @@ def render_invoice_preview(seller, buyer, inv, items, mode=""):
     prepaid, due_amount = payment_amounts(grand_total, inv.get("prepaid"))
     unit_labels = {code: loc(sg, inv_lang) for code, sg, pl in UNITS}
     unit_labels_pl = {code: loc(pl, inv_lang) for code, sg, pl in UNITS}
-    body_class = "mini" if mode == "mini" else ("page" if mode else "")
+    body_class = "designer" if mode == "designer" else ("mini" if mode == "mini" else ("page" if mode else ""))
     bank = select_account(seller, inv.get("bank_account"))
+    design = render_style(inv.get("design"))
+    ti = translate(inv_lang)
+    seller_country = format_seller_country(seller, buyer, inv_lang)
+    compact_facts = [str(value) for value in (seller.get("subtitle"), seller.get("address_line"),
+                     " ".join(str(seller.get(k) or "") for k in ("postcode", "city")).strip(), seller_country) if value]
+    for key, label in (("phone", ti["phone"]), ("email", ti["email"]), ("web", ti["web"].split(" ")[0])):
+        if seller.get(key):
+            compact_facts.append(f"{label}: {seller[key]}")
+    if design["footer_position"] != "page":
+        if seller.get("vat_id"):
+            compact_facts.append(f"{ti['vat_id']}: {seller['vat_id']}")
+        if seller.get("tax_number") and seller.get("show_tax_number", True):
+            compact_facts.append(f"{ti['tax_number']}: {seller['tax_number']}")
+    compact_header = compact_header_layout(
+        str(seller.get("name") or ""), compact_facts, design["font"], gap_mm=3 * design["spacing_scale"],
+    ) if design["header"] == "line" else {}
     html = _templates.get_template("invoice_pdf.html").render(
-        ti=translate(inv_lang),
+        ti=ti,
+        design=design,
+        logo_dimensions=logo_dimensions(seller.get("logo") or "", design),
+        compact_facts=compact_facts,
+        compact_header=compact_header,
+        column_widths=_item_column_widths(computed, inv.get("currency", "EUR"), inv_lang, design["font"]),
         body_class=body_class,
         seller=seller,
-        seller_country=format_seller_country(seller, buyer, inv_lang),
+        seller_country=seller_country,
         bank=bank,
         buyer=buyer,
         buyer_address_lines=format_buyer_address(buyer, inv_lang),

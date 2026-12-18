@@ -2,6 +2,8 @@
 
 import re
 
+from designer_i18n import STRINGS as DESIGN_STRINGS
+
 LANGUAGES = {"de": "Deutsch", "en": "English"}
 DEFAULT_LANG = "de"
 
@@ -150,6 +152,9 @@ LANG = {
         "ref_load_title": "Originalrechnung übernehmen?",
         "ref_load_warning": "Die Angaben im aktuellen Entwurf werden durch die Originalrechnung ersetzt. Die Korrektur oder das Storno erhält eine neue Rechnungsnummer. Die Originalrechnung bleibt unverändert.",
         "ref_load_action": "Original übernehmen",
+        "archive_load_title": "Aktuellen Entwurf verwerfen?",
+        "archive_load_warning": "Wenn du die Rechnung aus dem Archiv öffnest, gehen ungespeicherte Eingaben im aktuellen Rechnungsformular verloren.",
+        "archive_load_action": "Verwerfen und öffnen",
         "invoice_date": "Rechnungsdatum",
         "due": "Fällig am",
         "service_period": "Leistungszeitraum (optional)",
@@ -199,7 +204,10 @@ LANG = {
         "disclaimer_link": "Haftungsausschluss",
         "disclaimer_full": "Dieses Tool wird ohne Gewähr bereitgestellt. Es wird keine Haftung für die Richtigkeit, Vollständigkeit oder rechtliche bzw. steuerliche Konformität der erzeugten Rechnungen übernommen. Bitte prüfe jede Rechnung selbst (bei Bedarf mit deinem Steuerberater). Die Nutzung erfolgt auf eigenes Risiko. Alle Daten bleiben lokal auf deinem Gerät.",
         "tax_mismatch": "Achtung: Diese Behandlung passt nicht zum Land des Rechnungsempfängers. Vorgeschlagen wäre: {suggested}. Du kannst sie trotzdem verwenden – bitte unbedingt selbst prüfen.",
-        "note_section": "Anmerkung",
+        "note_section": "Anmerkungen",
+        "closing_note": "Bemerkung unter dem Rechnungsbetrag (optional)",
+        "closing_note_hint": "Gilt für diese Rechnung. Erscheint vor den Zahlungsbedingungen und wird auch in der XML gespeichert. Maximal 500 Zeichen und 6 Zeilen.",
+        "input_closing_note_invalid": "Bitte kürze die Bemerkung auf maximal 500 Zeichen und 6 Zeilen und entferne Sondersteuerzeichen.",
         "extra_note": "Zusätzlicher Hinweis (optional)",
         "extra_note_ph": "z. B. Leistungszeitraum, Projektname",
         # Positionen
@@ -278,6 +286,7 @@ LANG = {
         "generate": "ZUGFeRD-PDF erzeugen",
         "generate_xr": "XRechnung PDF+XML erzeugen",
         "pdf_xml_download": "PDF + XML herunterladen",
+        "archive_zip_conflict": "Das XRechnung-Paket konnte nicht erstellt werden. Die Datei „{filename}“ fehlt, ist nicht lesbar oder passt nicht zu den übrigen Rechnungsdaten.",
         "reveal_finder": "Im Finder zeigen",
         "xrechnung_result_hint": "Die XML ist der einreichbare Beleg (Leitweg-ID/Portal); das PDF ist ein Sichtexemplar.",
         # Ergebnis
@@ -379,6 +388,13 @@ LANG = {
         "conflict_sync": "Sync-/Dropbox-Konfliktkopie im Datenordner (wird ignoriert):",
         "conflict_uses_data": "→ Aktiv genutzt wird die Datei im Datenordner.",
         "data_dir_ok": "Datenordner aktualisiert. Vorhandene Daten wurden (ohne Überschreiben) übernommen.",
+        "data_dir_unavailable": "Der gewählte Datenordner ist nicht verfügbar.",
+        "data_dir_reconnect_hint": "Verbinde das Laufwerk oder stelle den Zugriff auf den Ordner wieder her. Solange der Ordner fehlt, bleibt das Speichern gesperrt.",
+        "data_dir_retry": "Erneut versuchen",
+        "data_dir_reconnect": "Vorhandenes Archiv öffnen",
+        "data_dir_reconnect_info": "Wenn du das Archiv verschoben hast, wähle den neuen Speicherort. Es werden keine Daten verschoben oder zusammengeführt.",
+        "data_dir_reconnect_invalid": "Wähle einen vorhandenen, beschreibbaren Datenordner mit dem Unterordner „output“.",
+        "archive_scan_incomplete": "Dieser Archivbereich konnte nicht vollständig auf Konflikte geprüft werden.",
         "data_dir_err_write": "Ordner nicht beschreibbar oder ungültig – Speicherort nicht geändert.",
         "data_dir_err_save": "Konfiguration konnte nicht gespeichert werden.",
         "data_dir_err_customer_conflict": "Im Zielordner liegt eine andere Kundenliste. Bitte die beiden Dateien customers.json abgleichen oder einen leeren Ordner wählen. Der aktive Datenordner wurde nicht geändert.",
@@ -404,6 +420,8 @@ LANG = {
         "update_uptodate": "Du nutzt die neueste Version.",
         "update_offline": "Konnte GitHub nicht erreichen (offline?). Versuche es später erneut.",
         "update_open": "Releases öffnen",
+        "csv_reveal_failed": "Die CSV-Datei wurde unter „{path}“ gespeichert. Der Ordner konnte nicht geöffnet werden.",
+        "input_currency_invalid": "Bitte einen gültigen Währungscode wie EUR oder USD eingeben.",
         "input_check_fields": "Bitte prüfe die markierten Felder. Deine Eingaben bleiben erhalten.",
         "input_number_range": "Die eingegebenen Zahlen ergeben einen zu großen Betrag. Bitte prüfe Mengen und Preise.",
         "input_number_invalid": "Bitte eine gültige Zahl ab 0 ohne Währung oder sonstigen Text eingeben.",
@@ -604,6 +622,9 @@ LANG = {
         "ref_load_title": "Load original invoice?",
         "ref_load_warning": "The current draft will be replaced with the original invoice's details. The correction or cancellation receives a new invoice number. The original invoice stays unchanged.",
         "ref_load_action": "Load original",
+        "archive_load_title": "Discard the current draft?",
+        "archive_load_warning": "Opening the archived invoice will discard unsaved changes in the current invoice form.",
+        "archive_load_action": "Discard and open",
         "invoice_date": "Invoice date",
         "due": "Due date",
         "service_period": "Service period (optional)",
@@ -651,7 +672,10 @@ LANG = {
         "disclaimer_link": "Disclaimer",
         "disclaimer_full": "This tool is provided “as is”, without any warranty. No liability is accepted for the correctness, completeness, or legal/tax conformity of the generated invoices. Please verify every invoice yourself (with your tax advisor if needed). Use is at your own risk. All data stays local on your device.",
         "tax_mismatch": "Note: this treatment does not match the customer's country. Suggested: {suggested}. You may still use it – but please verify yourself.",
-        "note_section": "Note",
+        "note_section": "Notes",
+        "closing_note": "Note below the invoice total (optional)",
+        "closing_note_hint": "Used on this invoice. Appears before the payment terms and is also saved in the XML. Up to 500 characters and 6 lines.",
+        "input_closing_note_invalid": "Please shorten the note to at most 500 characters and 6 lines and remove control characters.",
         "extra_note": "Additional note (optional)",
         "extra_note_ph": "e.g. service period, project name",
         "items": "Line items",
@@ -728,6 +752,7 @@ LANG = {
         "generate": "Generate ZUGFeRD PDF",
         "generate_xr": "Generate XRechnung PDF+XML",
         "pdf_xml_download": "Download PDF + XML",
+        "archive_zip_conflict": "Could not create the XRechnung ZIP file. The file “{filename}” is missing, unreadable or inconsistent with the other invoice data.",
         "reveal_finder": "Show in Finder",
         "xrechnung_result_hint": "The XML is the submittable invoice (Leitweg-ID/portal); the PDF is a visual copy.",
         "result_title": "Invoice created",
@@ -827,6 +852,13 @@ LANG = {
         "conflict_sync": "Sync/Dropbox conflict copy in the data folder (ignored):",
         "conflict_uses_data": "→ The file in the data folder is the one in use.",
         "data_dir_ok": "Data folder updated. Existing data was carried over (without overwriting).",
+        "data_dir_unavailable": "The selected data folder is unavailable.",
+        "data_dir_reconnect_hint": "Reconnect the drive or restore access to the folder. Saving is disabled while the folder is unavailable.",
+        "data_dir_retry": "Try again",
+        "data_dir_reconnect": "Open existing archive",
+        "data_dir_reconnect_info": "If you moved the archive, choose its new location. No files will be moved or merged.",
+        "data_dir_reconnect_invalid": "Choose an existing, writable data folder containing the “output” subfolder.",
+        "archive_scan_incomplete": "This part of the archive could not be fully checked for conflicts.",
         "data_dir_err_write": "Folder not writable or invalid — location not changed.",
         "data_dir_err_save": "Could not save configuration.",
         "data_dir_err_customer_conflict": "The destination contains a different customer list. Reconcile the two customers.json files or choose an empty folder. The active data folder was not changed.",
@@ -852,6 +884,8 @@ LANG = {
         "update_uptodate": "You're on the latest version.",
         "update_offline": "Couldn't reach GitHub (offline?). Try again later.",
         "update_open": "Open releases",
+        "csv_reveal_failed": "The CSV file was saved to “{path}”. The folder could not be opened.",
+        "input_currency_invalid": "Enter a valid currency code such as EUR or USD.",
         "input_check_fields": "Please check the highlighted fields. Your entries have been kept.",
         "input_number_range": "These numbers produce an amount that is too large. Please check quantities and prices.",
         "input_number_invalid": "Please enter a valid number of 0 or more, without a currency or other text.",
@@ -916,6 +950,11 @@ LANG = {
 def get_ui_lang(request) -> str:
     lang = request.cookies.get("lang", DEFAULT_LANG)
     return lang if lang in LANG else DEFAULT_LANG
+
+
+
+for _key, _translations in DESIGN_STRINGS.items():
+    LANG["de"][_key], LANG["en"][_key] = _translations
 
 
 def t(lang: str) -> dict:

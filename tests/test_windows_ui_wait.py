@@ -41,20 +41,25 @@ def test_export_wait_ignores_settings_success_until_invoice_is_archived(monkeypa
         page.markup = RESULT
 
     monkeypatch.setattr(ui.time, "sleep", complete_export)
-    ui.wait_for_invoice_result(page, "2026-003")
+    ui.wait_for_invoice_result(page, "Rechnung_2026-003.pdf")
     assert polls == [True], "The harness read the PDF before the result page arrived"
 
 
 @pytest.mark.parametrize("markup", [
     EDITOR,
     RESULT.replace("2026-003", "2026-002"),
+    RESULT.replace("Rechnung_", "Invoice_"),
+    RESULT.replace(".pdf?", ".pdf.bak?"),
     RESULT.replace("status ok", "status err"),
     RESULT.replace('<a href="/view/Rechnung_2026-003.pdf?issuer=default">PDF ansehen</a>', ""),
     '<html><body><main class="change-page">Confirm changes first</main></body></html>',
 ])
 def test_only_success_for_the_requested_invoice_completes_export(markup):
-    assert not ui.invoice_result_ready(HtmlPage(markup), "2026-003")
+    assert not ui.invoice_result_ready(HtmlPage(markup), "Rechnung_2026-003.pdf")
 
 
-def test_successful_result_is_ready_for_new_exports_and_revisions():
-    assert ui.invoice_result_ready(HtmlPage(RESULT), "2026-003")
+@pytest.mark.parametrize("prefix", ["Rechnung", "Invoice"])
+@pytest.mark.parametrize("query", ["", "?issuer=default"])
+def test_successful_result_is_ready_for_new_exports_and_revisions(prefix, query):
+    markup = RESULT.replace("Rechnung_", f"{prefix}_").replace("?issuer=default", query)
+    assert ui.invoice_result_ready(HtmlPage(markup), f"{prefix}_2026-003.pdf")

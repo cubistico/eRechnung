@@ -18,24 +18,9 @@
 <div class="card status ok"><p>{{ t.archive_reused }}</p></div>
 {% endif %}
 
-<div class="card status {{ 'ok' if valid else 'err' }}">
-  {% if valid %}
-    <strong>&#10003; {{ t.valid_ok }}</strong>
-    <p>{{ t.valid_ok_text_xr if is_xrechnung else t.valid_ok_text }}</p>
-  {% else %}
-    <strong>&#10007; {{ t.valid_err }}</strong>
-    <p>{{ t.archive_not_saved }}</p>
-    {% if messages %}
-      <p style="margin:10px 0 2px"><strong>{{ t.val_xsd }}:</strong></p>
-      <ul>{% for m in messages %}<li>{{ m }}</li>{% endfor %}</ul>
-    {% endif %}
-    {% if sch and sch.available and sch.errors %}
-      <p style="margin:10px 0 2px"><strong>{{ t.val_sch }}:</strong></p>
-      <ul>{% for m in sch.errors %}<li>{{ m }}</li>{% endfor %}</ul>
-    {% endif %}
-  {% endif %}
-  {% if sch and sch.error %}<p>{{ sch.error }}</p>{% endif %}
-  {% if sch and not sch.available %}<p class="hint">{{ t.val_sch_unavailable }}</p>{% endif %}
+<div class="card status ok">
+  <strong>&#10003; {{ t.valid_ok }}</strong>
+  <p>{{ t.valid_ok_text_xr if is_xrechnung else t.valid_ok_text }}</p>
   <p class="hint">{{ t.valid_hint }}</p>
   {% if customer_save_failed %}<p role="alert">{{ t.customer_save_after_export_failed }}</p>{% endif %}
   {% if validation_save_failed %}<p role="alert">{{ t.validation_save_failed }}</p>{% endif %}

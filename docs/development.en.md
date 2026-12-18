@@ -58,8 +58,9 @@ and English. The app displays the version from `version.py`. Update the `id` and
 the text together when adding new highlights. For bug-fix releases, keep the
 existing ID and set `auto_open` to `False`. The highlights then remain available
 only from Settings. Omitting the field has the same effect. Set `auto_open: True`
-only for selected major features. Setting `ANNOUNCEMENT = None` disables the
-dialog and menu entry entirely.
+only for selected major features. The invoice designer highlights in 1.5.0 appear
+automatically once. Setting `ANNOUNCEMENT = None` disables the dialog and menu
+entry entirely.
 
 Read announcement IDs are stored in the app's local `config.json`, independently
 of browser storage and the selected invoice folder. Initial folder selection takes
@@ -132,8 +133,8 @@ Before publishing, also:
    app version and installer SHA-256 checksum. Do not rename an older installer or
    upload the upgrade baseline or UI test tools.
 3. Add the tested installer, its `.exe.sha256` and `README-Beta.txt` to the shared
-   release draft. For 1.4.1 the installer is named
-   `eRechnung-1.4.1-windows-x64-beta.1-setup.exe`. Download labels and release notes
+   release draft. For 1.5.0 the installer is named
+   `eRechnung-1.5.0-windows-x64-beta.1-setup.exe`. Download labels and release notes
    must explicitly say **Windows Beta**.
 4. In **Release verification**, enter the numeric ID from the run URL
    `…/actions/runs/<ID>` in `windows_run_id`. The workflow checks the commit,

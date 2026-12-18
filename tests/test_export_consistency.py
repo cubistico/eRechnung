@@ -57,7 +57,9 @@ def test_cancellation_keeps_reference_and_positive_amount_without_requesting_pay
     assert xml.xpath("string(//*[local-name()='DuePayableAmount'])") == str(Decimal("119.00") - Decimal(prepaid))
     # Revision derives the final kind and reference from its source, even if
     # a caller omits the kind or supplies a different reference.
-    assert save(client, begin(client), profile=profile, language=language, note="Custom note", ref_number="OTHER").status_code == 200
+    prefix = "Invoice" if language == "en" else "Rechnung"
+    editor = begin(client, source=f"{prefix}_{fields['number']}.pdf")
+    assert save(client, editor, profile=profile, language=language, note="Custom note", ref_number="OTHER").status_code == 200
     revised, _ = exported_files(profile)
     assert "Custom note" in revised and "EXTERNAL-18" in revised and "OTHER" not in revised
     assert strings["letter_intro"] not in revised and strings["cancellation_terms"] in revised

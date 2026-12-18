@@ -30,7 +30,7 @@ def test_archive_error_preserves_complete_draft(client, fast_generation, monkeyp
     fields.setlist("unit_price", ["100", "50"])
     if issuer_kind == "retired":
         assert confirmed_post(client, "/issuers/delete", data={"issuer": issuer, "confirm": "delete"}).json["ok"]
-        fields.update(dict(doc_type="384", correction_source=f"Rechnung_{FORM['number']}.pdf"))
+        fields.update(dict(doc_type="384", correction_source=f"Invoice_{FORM['number']}.pdf"))
     before = {p.relative_to(m.DATA_DIR): p.read_bytes() for p in m.DATA_DIR.rglob("*") if p.is_file()}
     if failure == "archive_io":
         def unavailable(*args, **kwargs):
@@ -56,5 +56,5 @@ def test_archive_error_preserves_complete_draft(client, fast_generation, monkeyp
     if failure == "number_conflict":
         fields["number"] = f"{YEAR}-012"
         assert export_invoice(client, data=fields).status_code == 200
-        saved = json.loads((folder / "output" / f"Rechnung_{YEAR}-012.json").read_text())
+        saved = json.loads((folder / "output" / f"Invoice_{YEAR}-012.json").read_text())
         assert [item["description"] for item in saved["items"]] == fields.getlist("description")

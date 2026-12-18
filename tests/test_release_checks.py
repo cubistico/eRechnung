@@ -1,7 +1,9 @@
 """Release-Gates dürfen fehlende Freigaben nicht als Erfolg behandeln."""
 import importlib.util
 import json
+import os
 import plistlib
+import shutil
 import subprocess
 import textwrap
 from pathlib import Path
@@ -152,9 +154,39 @@ def test_dmg_checks_installed_copy_and_always_detaches(tmp_path, monkeypatch, fa
         assert not bundles
 
 
+@pytest.mark.skipif(os.name == "nt" or not shutil.which("bash"), reason="GitHub publish uses Bash on Ubuntu")
+@pytest.mark.parametrize("tagged,exists,moved", [
+    (True, True, False), (False, False, False),
+    (True, True, True), (False, False, True),
+    (True, False, False), (False, True, False),
+])
+def test_publish_rechecks_live_commit(tagged, exists, moved):
+    """Run the actual ref check with a local stand-in for both read-only GitHub calls."""
+    workflow = (Path(__file__).resolve().parents[1] / ".github/workflows/release-check.yml").read_text(
+        encoding="utf-8")
+    block = workflow.split("      - name: Recheck the live tag", 1)[1].split("        run: |\n", 1)[1]
+    script = textwrap.dedent(block.split("      - name: Ensure all checked downloads", 1)[0])
+    stub = """
+    gh() {
+      case "$*" in
+        *matching-refs*) echo "refs/tags/v1.5.01"; echo "$LIVE_TAG" ;;
+        *commits*) [[ "$*" == *"sha=$LIVE_REF "* ]] || return 1; echo "$LIVE_SHA" ;;
+        *) return 1 ;;
+      esac
+    }
+    """
+    tag = "refs/tags/v1.5.0"
+    env = {"PATH": os.environ["PATH"], "RELEASE_TAG": "v1.5.0", "EXPECTED_TARGET": "main",
+           "EXPECTED_SHA": "a" * 40, "TAGGED": str(tagged).lower(), "LIVE_TAG": tag if exists else "",
+           "LIVE_REF": tag if exists else "main", "LIVE_SHA": ("b" if moved else "a") * 40}
+    result = subprocess.run(["bash", "-c", stub + script], env=env, capture_output=True, text=True)
+    assert (result.returncode == 0) == (tagged == exists and not moved), result.stderr
+
+
 @pytest.mark.parametrize("case", [
     "both", "legacy", "empty", "missing_dmg", "changed_dmg", "changed_zip", "duplicate",
     "shared", "shared_no_run", "shared_mac_only", "shared_installer", "shared_checksum", "shared_readme",
+    "extra_asset", "different_target", "different_id", "published", "different_tag",
 ])
 def test_publish_requires_every_verified_download(monkeypatch, case):
     """Exercise the actual publish gate without allowing any GitHub writes."""
@@ -181,15 +213,24 @@ def test_publish_requires_every_verified_download(monkeypatch, case):
         next(asset for asset in assets if asset["name"] == changed)["digest"] = "sha256:changed"
     if case == "duplicate":
         assets.append(assets[0].copy())
+    if case == "extra_asset":
+        assets.append({"name": "untested.zip", "digest": "sha256:other"})
     if case in windows:
         next(asset for asset in assets if asset["name"] == windows[case])["digest"] = "sha256:changed"
     monkeypatch.setenv("RELEASE_TAG", tag)
     monkeypatch.setenv("HAS_DMG", "false" if case == "legacy" else "true")
     monkeypatch.setenv("EXPECTED_DIGESTS", json.dumps(expected))
-    monkeypatch.setattr(subprocess, "check_output", lambda *a, **kw: json.dumps({"assets": assets}))
+    monkeypatch.setenv("EXPECTED_SHA", "a" * 40)
+    monkeypatch.setenv("EXPECTED_RELEASE_ID", "RE_1")
+    monkeypatch.setenv("EXPECTED_TARGET", "main")
+    release = {"assets": assets, "id": "RE_2" if case == "different_id" else "RE_1",
+               "isDraft": case != "published", "tagName": "v1.2.0" if case == "different_tag" else tag,
+               "targetCommitish": "next" if case == "different_target" else "main"}
+    monkeypatch.setattr(subprocess, "check_output", lambda *a, **kw: json.dumps(release))
     published = []
     monkeypatch.setattr(subprocess, "run", lambda cmd, **kw: published.append(cmd))
-    workflow = (Path(__file__).resolve().parents[1] / ".github/workflows/release-check.yml").read_text()
+    workflow = (Path(__file__).resolve().parents[1] / ".github/workflows/release-check.yml").read_text(
+        encoding="utf-8")
     source = textwrap.dedent(workflow.rsplit("python - <<'PY'\n", 1)[1].split("\n          PY")[0])
     if case in {"both", "legacy", "shared"}:
         exec(compile(source, "release-check-publish", "exec"), {})

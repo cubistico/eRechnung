@@ -25,8 +25,9 @@ from invoice_core import safe_name
 
 
 class ArchiveError(Exception):
-    def __init__(self, code: str, message: str):
+    def __init__(self, code: str, message: str, *, filename: str = ""):
         self.code = code
+        self.filename = filename
         super().__init__(message)
 
 
@@ -76,6 +77,43 @@ def digest(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
+_GERMAN_PREFIX = "Rechnung_"
+_ENGLISH_PREFIX = "Invoice_"
+_INVOICE_SUFFIXES = (".pdf", ".json", ".xml", ".csv")
+
+
+def invoice_stems(number: str, language: str = "de") -> tuple[str, str]:
+    """Preferred filename first. Older English invoices used the German prefix."""
+    suffix = safe_name(number)
+    de, en = _GERMAN_PREFIX + suffix, _ENGLISH_PREFIX + suffix
+    return (en, de) if language == "en" else (de, en)
+
+
+def number_from_stem(stem: str) -> str | None:
+    """Fallback for archived documents without readable invoice metadata."""
+    for prefix in (_GERMAN_PREFIX, _ENGLISH_PREFIX):
+        if stem.startswith(prefix):
+            return stem[len(prefix):]
+    return None
+
+
+def _stem_in_use(directory: Path, stem: str) -> bool:
+    for suffix in _INVOICE_SUFFIXES:
+        path = directory / (stem + suffix)
+        if path.exists() or path.is_symlink():
+            return True
+    return False
+
+
+def has_alternate_invoice(path: Path) -> bool:
+    """The other language's filename also reserves this number for this issuer."""
+    number = number_from_stem(path.stem)
+    if path.suffix not in _INVOICE_SUFFIXES or number is None or safe_name(number) != number:
+        return False
+    de, en = invoice_stems(number)
+    return _stem_in_use(path.parent, en if path.stem == de else de)
+
+
 def is_sync_conflict(path: Path) -> bool:
     """Use the same sync-copy markers for warnings and archive selection."""
     name = path.name.casefold()
@@ -86,25 +124,21 @@ def is_sync_conflict(path: Path) -> bool:
     # A user-assigned number can itself contain a marker. A normal app filename
     # is only a copy if its sidecar actually belongs to another filename. Keep
     # ambiguous records visible so the journal's completeness check can run.
-    if path.stem.startswith("Rechnung_") and path.stem == safe_name(path.stem):
+    if number_from_stem(path.stem) is not None and path.stem == safe_name(path.stem):
         try:
             invoice = _read(path.with_suffix(".json")).get("invoice")
         except (OSError, ArchiveError):
             return False
         number = invoice.get("number") if isinstance(invoice, dict) else None
         return bool(isinstance(number, str) and number.strip()
-                    and path.stem != "Rechnung_" + safe_name(number.strip()))
+                    and path.stem not in invoice_stems(number.strip()))
     return True
 
 
-def correction_revision(document: Path, original: dict, issuer: str, scope: str) -> str:
-    """Bind the form to the actual original, including legacy and XML-only records."""
-    files = {}
-    for path in {document, document.with_suffix(".pdf"), document.with_suffix(".xml")}:
-        if path.is_symlink() or (path.exists() and not path.is_file()):
-            raise ArchiveError("revision_conflict", "Invalid correction source.")
-        if path == document or path.is_file():
-            files[path.name] = digest(path.read_bytes())
+def correction_revision(document: Path, original: dict, issuer: str, scope: str,
+                        contents: dict[str, bytes]) -> str:
+    """Bind the form to the same verified bytes used to accept the original."""
+    files = {name: digest(raw) for name, raw in contents.items()}
     return digest(canonical([scope, issuer, document.name, original, files]))
 
 
@@ -182,9 +216,10 @@ def archived_number_files(output: Path, *, strict: bool = False) -> dict[str, li
             if strict:
                 raise ArchiveError("invalid_archive", f"Cannot check invoice numbers in {path.name}.") from exc
     for path in archive_documents(output):
-        if path.stem.startswith("Rechnung_") and not path.with_suffix(".json").exists():
+        number = number_from_stem(path.stem)
+        if number is not None and not path.with_suffix(".json").exists():
             # Older app versions used " (2)", " (3)" for duplicate filenames.
-            number = re.sub(r" \(\d+\)$", "", path.stem[len("Rechnung_"):])
+            number = re.sub(r" \(\d+\)$", "", number)
             numbers.setdefault(number, []).append(path.name)
     return numbers
 
@@ -235,29 +270,64 @@ def _matches(path: Path, checksum: str) -> bool:
 
 
 def archive_bundle_names(stem: str) -> set[str]:
-    return {stem + suffix for suffix in (".pdf", ".json", ".xml", ".csv")} | {
+    return {stem + suffix for suffix in _INVOICE_SUFFIXES} | {
         "." + stem + suffix + ".validation" for suffix in (".pdf", ".xml")}
 
 
-def _link_or_copy_checked(source: Path, target: Path, checksum: str) -> None:
-    """Make an exclusive, verified backup or restoration, also on non-linking volumes."""
+def _rename_exclusive(source: Path, target: Path) -> None:
+    """Atomically publish a complete file without replacing a concurrent arrival."""
+    if sys.platform == "win32":
+        source.rename(target)  # On Windows rename always refuses existing files.
+        return
+    # POSIX rename would overwrite an existing target. Use the no-replace
+    # variant of the host OS on volumes where hard links are unavailable.
+    import ctypes
+
+    libc = ctypes.CDLL(None, use_errno=True)
+    if sys.platform == "darwin":
+        result = libc.renamex_np(os.fsencode(source), os.fsencode(target), 4)  # RENAME_EXCL
+    elif sys.platform.startswith("linux") and hasattr(libc, "renameat2"):
+        # AT_FDCWD, RENAME_NOREPLACE
+        result = libc.renameat2(-100, os.fsencode(source), -100, os.fsencode(target), 1)
+    else:
+        raise OSError(errno.ENOTSUP, "No exclusive rename available")
+    if result:
+        error = ctypes.get_errno()
+        raise OSError(error, os.strerror(error), target)
+
+
+def copy_new_file(source: Path, target: Path, checksum: str) -> None:
+    """Stage a verified copy on the target volume. Never expose a partial file."""
+    fd, name = tempfile.mkstemp(prefix=".erechnung-copy-", dir=target.parent)
+    temporary = Path(name)
+    try:
+        os.close(fd)
+        shutil.copy2(source, temporary)
+        # Windows FlushFileBuffers requires a handle opened for writing.
+        with (temporary.open("r+b") if os.name == "nt" else temporary.open("rb")) as stream:
+            if hashlib.file_digest(stream, "sha256").hexdigest() != checksum:
+                raise OSError("Archive copy does not match the source")
+            os.fsync(stream.fileno())
+        _rename_exclusive(temporary, target)
+        _sync_dir(target.parent)
+    finally:
+        temporary.unlink(missing_ok=True)
+
+
+def _link_or_copy_checked(source: Path, target: Path, checksum: str, *, publishing: bool = False) -> None:
+    """Make an exclusive, verified backup, restoration or original invoice."""
     try:
         os.link(source, target)
     except FileExistsError:
         raise
-    except (OSError, NotImplementedError):
-        # A cloud folder or removable drive may not support hard links. Never
-        # replace a file arriving between preflight and restoration.
-        with source.open("rb") as src:
-            dst = target.open("xb")
-            try:
-                with dst:
-                    shutil.copyfileobj(src, dst)
-                    dst.flush()
-                    os.fsync(dst.fileno())
-            except OSError:
-                target.unlink(missing_ok=True)
-                raise
+    except (OSError, NotImplementedError) as exc:
+        # Keep genuine I/O failures recoverable through the pending journal.
+        if (publishing and isinstance(exc, OSError)
+                and exc.errno not in {errno.ENOTSUP, getattr(errno, "EOPNOTSUPP", errno.ENOTSUP),
+                                      errno.EPERM, errno.ENOSYS, errno.EXDEV}
+                and getattr(exc, "winerror", None) not in {1, 50}):
+            raise
+        copy_new_file(source, target, checksum)
     if not _matches(target, checksum):
         raise ArchiveError("changed_archive", f"Archive copy conflict: {target.name}.")
 
@@ -374,10 +444,14 @@ def recover_archive(output: Path, seller_file: Path) -> None:
     number, checksums = manifest.get("number"), manifest.get("sha256")
     if not isinstance(number, str) or not isinstance(checksums, dict):
         raise ArchiveError("invalid_archive", "Invalid pending archive transaction.")
-    stem = "Rechnung_" + safe_name(number)
-    if set(checksums) not in ({stem + ".pdf", stem + ".json"},
+    for stem in invoice_stems(number):
+        if set(checksums) in ({stem + ".pdf", stem + ".json"},
                               {stem + ".pdf", stem + ".json", stem + ".xml"}):
+            break
+    else:
         raise ArchiveError("invalid_archive", "Invalid pending archive transaction.")
+    if has_alternate_invoice(output / (stem + ".pdf")):
+        raise ArchiveError("number_conflict", "Another invoice with this number arrived during recovery.")
     # Check everything before publishing anything. A changed file is a conflict,
     # even during recovery; never repair it by overwriting the user's version.
     for name, checksum in checksums.items():
@@ -390,7 +464,7 @@ def recover_archive(output: Path, seller_file: Path) -> None:
         target = output / name
         if not target.exists():
             # Atomic and exclusive: the PDF cannot be observed half-written.
-            os.link(pending / name, target)
+            _link_or_copy_checked(pending / name, target, checksums[name], publishing=True)
             _sync_dir(output)
     _remember_number(seller_file, number)
     # Rename first: a crash during cleanup must not leave half a journal to replay.
@@ -400,6 +474,44 @@ def recover_archive(output: Path, seller_file: Path) -> None:
     pending.rename(completed)
     _sync_dir(output)
     shutil.rmtree(completed)
+
+
+def _verified_retry(output: Path, stem: str, identity: dict, fingerprint: str) -> dict | None:
+    """Reuse only a complete, unchanged record of this exact invoice."""
+    sidecar_path = output / (stem + ".json")
+    if not sidecar_path.exists():
+        return None
+    stored = _read(sidecar_path)
+    receipt = stored.get("_archive", {})
+    if not isinstance(receipt, dict):
+        raise ArchiveError("invalid_archive", "Invalid archive receipt.")
+    expected_fingerprint = fingerprint
+    previous_invoice = stored.get("invoice")
+    if (isinstance(previous_invoice, dict) and "closing_note" not in previous_invoice
+            and "closing_note" in identity["invoice"] and identity["invoice"]["closing_note"] is None):
+        # 1.4.1 omitted this field. Compare against its exact original
+        # identity, keeping the stored receipt and all file checks intact.
+        legacy_invoice = dict(identity["invoice"])
+        del legacy_invoice["closing_note"]
+        expected_fingerprint = digest(canonical(dict(identity, invoice=legacy_invoice)))
+    if receipt.get("fingerprint") != expected_fingerprint:
+        return None
+
+    hashes = receipt.get("sha256")
+    if (not isinstance(hashes, dict) or not isinstance(stored.get("seller"), dict)
+            or any(key not in stored for key in ("buyer", "invoice", "items"))):
+        raise ArchiveError("invalid_archive", "Invalid archive receipt.")
+    expected = {stem + ".pdf"}
+    if identity["invoice"]["profile"] == "xrechnung":
+        expected.add(stem + ".xml")
+    stored_identity = {key: stored[key] for key in ("seller", "buyer", "invoice", "items")}
+    stored_identity["issuer_id"] = stored.get("issuer_id", "default")
+    stored_identity["seller"] = seller_details(stored_identity["seller"])
+    if (set(hashes) != expected or digest(canonical(stored_identity)) != expected_fingerprint
+            or not all(_matches(output / name, checksum) for name, checksum in hashes.items())):
+        raise ArchiveError("changed_archive", "An archived invoice file changed; no files were overwritten.")
+    return {"reused": True, "filename": stem + ".pdf",
+            "files": [str(output / name) for name in [stem + ".json", *sorted(hashes)]]}
 
 
 def archive_invoice(data: dict, pdf: bytes, xml: bytes, output: Path,
@@ -417,7 +529,7 @@ def archive_invoice(data: dict, pdf: bytes, xml: bytes, output: Path,
     sidecar["issuer_id"] = data.get("issuer_id", "default")
     identity = dict(sidecar, seller=seller_details(sidecar["seller"]))
     fingerprint = digest(canonical(identity))
-    stem = "Rechnung_" + safe_name(number)
+    stems = invoice_stems(number, data["invoice"].get("language", "de"))
     with data_lock(lock_directory or seller_file.parent):
         recover_archive(output, seller_file)
         current_seller = _read(seller_file)
@@ -426,32 +538,16 @@ def archive_invoice(data: dict, pdf: bytes, xml: bytes, output: Path,
         if expected_seller is not None and seller_details(current_seller) != seller_details(expected_seller):
             raise ArchiveError("stale_seller", "Issuer details changed. Create and review a fresh draft.")
         output.mkdir(parents=True, exist_ok=True)
-        sidecar_path = output / (stem + ".json")
-        if sidecar_path.exists():
-            stored = _read(sidecar_path)
-            receipt = stored.get("_archive", {})
-            if not isinstance(receipt, dict):
-                raise ArchiveError("invalid_archive", "Invalid archive receipt.")
-            if receipt.get("fingerprint") == fingerprint:
-                hashes = receipt.get("sha256")
-                if not isinstance(hashes, dict) or any(key not in stored for key in ("seller", "buyer", "invoice", "items")):
-                    raise ArchiveError("invalid_archive", "Invalid archive receipt.")
-                expected = {stem + ".pdf"}
-                if data["invoice"]["profile"] == "xrechnung":
-                    expected.add(stem + ".xml")
-                stored_identity = {key: stored[key] for key in ("seller", "buyer", "invoice", "items")}
-                stored_identity["issuer_id"] = stored.get("issuer_id", "default")
-                stored_identity["seller"] = seller_details(stored_identity["seller"])
-                if (set(hashes) != expected or digest(canonical(stored_identity)) != fingerprint
-                        or not all(_matches(output / name, checksum) for name, checksum in hashes.items())):
-                    raise ArchiveError("changed_archive", "An archived invoice file changed; no files were overwritten.")
-                return {"reused": True, "filename": stem + ".pdf",
-                        "files": [str(output / name) for name in [stem + ".json", *sorted(hashes)]]}
-        if number in archived_numbers(output, strict=True) or any(
-            (output / (stem + suffix)).exists() or (output / (stem + suffix)).is_symlink()
-            for suffix in (".pdf", ".json", ".xml", ".csv")
-        ):
+        # A sync or folder merge may have populated both names since the last
+        # export. Never report success for one of two conflicting originals.
+        occupied = [stem for stem in stems if _stem_in_use(output, stem)]
+        if len(occupied) == 1:
+            retry = _verified_retry(output, occupied[0], identity, fingerprint)
+            if retry is not None:
+                return retry
+        if occupied or number in archived_numbers(output, strict=True):
             raise ArchiveError("number_conflict", "The archive already contains this number or filename. Nothing was overwritten.")
+        stem = stems[0]
         payloads = {stem + ".pdf": pdf}
         if data["invoice"]["profile"] == "xrechnung":
             payloads[stem + ".xml"] = xml

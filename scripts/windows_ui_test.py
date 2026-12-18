@@ -298,21 +298,23 @@ def verify_explorer_selection(target):
     wait_for(selected_file)
 
 
-def invoice_result_ready(page, number):
+def invoice_result_ready(page, pdf_name):
     # Settings also contain .status.ok (dependency/file validation). They remain
     # in the hidden pane while /generate is still rendering and archiving.
     return bool(page.locator("body > .card.status.ok").count()
-                and page.locator(f'.actions a[href^="/view/Rechnung_{number}.pdf"]').count())
+                and page.locator(f'.actions a[href="/view/{pdf_name}"], '
+                                 f'.actions a[href^="/view/{pdf_name}?"]').count())
 
 
-def wait_for_invoice_result(page, number):
+def wait_for_invoice_result(page, pdf_name):
     def generated():
         confirm_fixture_change(page)
-        return invoice_result_ready(page, number)
+        return invoice_result_ready(page, pdf_name)
     wait_for(generated, 90)
 
 
-def generate(page, root, profile, language, expected_number=None, reveal=True, order_reference=None):
+def generate(page, root, profile, language, expected_number=None, reveal=True, order_reference=None,
+             *, legacy=False):
     from playwright.sync_api import expect
 
     form = page.locator("#invoice-form")
@@ -328,19 +330,21 @@ def generate(page, root, profile, language, expected_number=None, reveal=True, o
         page.locator("#add-order-reference").click()
         expect(page.locator("#order-reference")).to_be_focused()
         page.locator("#order-reference").fill(order_reference)
+    # The pinned previous beta always used Rechnung_, even for English invoices.
+    prefix = "Invoice" if language == "en" and not legacy else "Rechnung"
+    pdf = root / "Rechnungen ä/output" / f"{prefix}_{number}.pdf"
     page.locator("#generate-btn").click()
-    wait_for_invoice_result(page, number)
+    wait_for_invoice_result(page, pdf.name)
     expect(page.locator(".status.err")).to_have_count(0)
-    out = root / "Rechnungen ä/output"
-    pdf = out / f"Rechnung_{number}.pdf"
     from pypdf import PdfReader
     reader = PdfReader(pdf)
     text = "\n".join(p.extract_text() for p in reader.pages)
     assert number in text and "Windows UI Testleistung" in text
     assert ("119,00" if language == "de" else "119.00") in text
+    data = json.loads(pdf.with_suffix(".json").read_text("utf-8"))
+    assert data["invoice"]["language"] == language
     if order_reference:
         assert order_reference in text
-        data = json.loads(pdf.with_suffix(".json").read_text("utf-8"))
         assert data["invoice"]["order_reference"] == order_reference
     if profile == "xrechnung":
         target = pdf.with_suffix(".xml")
@@ -360,7 +364,7 @@ def generate(page, root, profile, language, expected_number=None, reveal=True, o
     page.locator(".actions a.link").click()
     page.locator("#invoice-form").wait_for()
     dismiss_news(page)
-    return number
+    return number, pdf
 
 
 def verify_saved_ui(page, root, next_number, numbers):
@@ -401,11 +405,11 @@ def open_invoice_archive(page, number):
     return row
 
 
-def verify_revision_history(page, output, number, screenshot):
+def verify_revision_history(page, pdf, number, screenshot):
     from playwright.sync_api import expect
 
     editor_url = page.url
-    stem = f"Rechnung_{number}"
+    output, stem = pdf.parent, pdf.stem
     original = {ext: (output / f"{stem}.{ext}").read_bytes() for ext in ("pdf", "xml", "json")}
     seller_before = (output.parent / "seller.json").read_bytes()
     row = open_invoice_archive(page, number)
@@ -423,7 +427,7 @@ def verify_revision_history(page, output, number, screenshot):
         expect(page.locator("#order-reference")).to_have_value(order_reference)
     page.locator('#invoice-form [name="description"]').fill("Windows UI Testleistung corrected")
     page.locator("#generate-btn").click()
-    wait_for_invoice_result(page, number)
+    wait_for_invoice_result(page, pdf.name)
     expect(page.locator(".status.err")).to_have_count(0)
     assert (output.parent / "seller.json").read_bytes() == seller_before
     current = json.loads((output / f"{stem}.json").read_text("utf-8"))
@@ -458,11 +462,14 @@ def verify_order_reference_forms(page, number, order_reference):
     row.locator(".row-menu summary").click()
     row.locator('a[href*="doc_type=384"]').click()
     expect(page.locator("#doc_type")).to_have_value("384")
+    # The server renders the order before app.js restores the draft and binds Remove.
+    page.wait_for_load_state("domcontentloaded")
     expect(page.locator("#order-reference-row")).to_be_visible()
     expect(page.locator("#order-reference")).to_have_value(order_reference)
     expect(page.locator("#add-order-reference")).to_be_hidden()
     page.locator('.langswitch a').filter(has_text="EN").click()
     expect(page.locator('.langswitch a.active')).to_have_text("EN")
+    page.wait_for_load_state("domcontentloaded")
     expect(page.locator("#order-reference-row")).to_be_visible()
     expect(page.locator("#order-reference")).to_have_value(order_reference)
     page.locator("#del-order-reference").click()
@@ -471,6 +478,7 @@ def verify_order_reference_forms(page, number, order_reference):
     expect(page.locator("#add-order-reference")).to_be_focused()
     page.locator('.langswitch a').filter(has_text="DE").click()
     expect(page.locator('.langswitch a.active')).to_have_text("DE")
+    page.wait_for_load_state("domcontentloaded")
     expect(page.locator("#order-reference-row")).to_be_hidden()
     expect(page.locator("#order-reference")).to_have_value("")
     page.goto(editor_url)
@@ -606,6 +614,120 @@ def verify_customer_actions(page, root):
     print("PASS: new customer draft/save, dirty states, named delete/cancel, DE/EN identity and SVG add actions", flush=True)
 
 
+def verify_designer_keyboard(page):
+    """Use keyboard input from the launch button through edit/save/delete.
+
+    Shared by browser regressions and the installed Windows WebView2 checks.
+    All template data belongs to the caller's isolated fictional test profile.
+    This verifies keyboard behavior and accessible names, not screen-reader
+    speech; VoiceOver still requires a separate native acceptance check.
+    """
+    from playwright.sync_api import expect
+
+    # WebKit on macOS follows the platform's default of tabbing through text
+    # fields only. Option-Tab includes links and buttons without changing the
+    # user's system-wide keyboard navigation preference.
+    tab_key = 'Alt+Tab' if page.context.browser.browser_type.name == 'webkit' else 'Tab'
+
+    def tab_to(selector):
+        target = page.locator(selector)
+        for _ in range(100):
+            if target.evaluate('el => el === el.ownerDocument.activeElement'):
+                expect(target).to_have_accessible_name(re.compile(r'\S'))
+                return target
+            page.keyboard.press(tab_key)
+            assert page.evaluate('''() => {
+                const active = document.activeElement;
+                return active === document.body || !!active.closest('#invoice-designer');
+            }'''), 'Keyboard focus escaped the modal into the invoice form'
+        raise AssertionError(f'Cannot reach {selector} using Tab')
+
+    launcher = page.locator('#design-open')
+    launcher.focus()  # Start at the entry point; all subsequent actions use keys.
+    page.keyboard.press('Enter')
+    preview = page.frame_locator('#design-frame')
+    expect(preview.locator('body')).to_have_attribute('data-render-state', 'ready', timeout=30000)
+    expect(page.locator('#design-close')).to_be_focused()
+    extra_details = page.locator('#design-sample-extra')
+    expect(extra_details).to_have_accessible_name(extra_details.locator('..').inner_text().strip())
+    tab_to('#design-editor-tab')
+    page.keyboard.press('ArrowRight')
+    expect(page.locator('#design-manage')).to_be_focused()
+    expect(page.locator('#design-manage')).to_have_attribute('aria-selected', 'true')
+    page.keyboard.press('ArrowLeft')
+    expect(page.locator('#design-editor-tab')).to_have_attribute('aria-selected', 'true')
+    tab_to('[data-module="footer"]')
+    page.keyboard.press('Enter')
+    expect(page.locator('#design-back')).to_be_focused()
+    tab_to('#design-signoff')
+    page.keyboard.type('Technical keyboard check')
+    tab_to('#design-undo')
+    page.keyboard.press('Enter')
+    expect(page.locator('#design-signoff')).to_have_value('')
+    tab_to('#design-redo')
+    page.keyboard.press('Enter')
+    expect(page.locator('#design-signoff')).to_have_value('Technical keyboard check')
+    page.keyboard.press('Escape')
+    expect(page.locator('#design-keep')).to_be_focused()
+    page.keyboard.press('Space')
+    expect(page.locator('#design-discard')).to_be_hidden()
+    tab_to('#design-preview-back')
+    page.keyboard.press('Enter')
+    expect(page.locator('[data-property="font"][aria-pressed="true"]')).to_be_focused()
+    # Preview regions are also keyboard-reachable, including the disabled footer.
+    # Undo/redo may still be replacing the iframe on a slower runner. Wait for
+    # the current generation, not an already-ready document about to be replaced.
+    expect(page.locator('#design-preview-status')).to_be_empty(timeout=30000)
+    expect(page.locator('#design-paper')).to_have_attribute('data-scale-state', 'ready')
+    region = preview.locator('[data-design-module="page_footer"]').last
+    for _ in range(100):
+        if region.evaluate('el => el === el.ownerDocument.activeElement'):
+            break
+        page.keyboard.press(tab_key)
+    expect(region).to_be_focused()
+    expect(region).to_have_accessible_name(re.compile(r'\S'))
+    page.keyboard.press('Enter')
+    expect(page.locator('#design-back')).to_be_focused()
+    expect(page.locator('[data-options="page_footer"]')).to_be_visible()
+    tab_to('#design-editor-tab')
+    page.keyboard.press('ArrowRight')
+    tab_to('#design-name')
+    page.keyboard.press('ControlOrMeta+a')
+    page.keyboard.press('Backspace')
+    tab_to('#design-save')
+    page.keyboard.press('Enter')
+    expect(page.locator('#design-name')).to_be_focused()
+    expect(page.locator('#design-name')).to_have_attribute('aria-invalid', 'true')
+    page.keyboard.type('Keyboard acceptance')
+    tab_to('#design-save')
+    page.keyboard.press('Enter')
+    expect(page.locator('#invoice-designer')).not_to_be_visible()
+    expect(launcher).to_be_focused()
+    page.keyboard.press('Enter')
+    expect(page.locator('#design-save')).to_be_enabled()
+    tab_to('[data-module="footer"]')
+    page.keyboard.press('Enter')
+    expect(page.locator('#design-signoff')).to_have_value('Technical keyboard check')
+    tab_to('#design-editor-tab')
+    page.keyboard.press('ArrowRight')
+    tab_to('#design-delete')
+    page.keyboard.press('Enter')
+    expect(page.locator('#design-delete-cancel')).to_be_focused()
+    page.keyboard.press('Escape')
+    expect(page.locator('#design-delete-dialog')).not_to_be_visible()
+    expect(page.locator('#design-delete')).to_be_focused()
+    page.keyboard.press('Enter')
+    page.keyboard.press(tab_key)
+    expect(page.locator('#design-delete-confirm')).to_be_focused()
+    page.keyboard.press('Enter')
+    expect(page.locator('#design-delete-dialog')).not_to_be_visible()
+    expect(page.locator('[data-template-id="standard"]')).to_be_focused()
+    page.keyboard.press('Escape')
+    expect(page.locator('#invoice-designer')).not_to_be_visible()
+    expect(launcher).to_be_focused()
+    print('PASS: designer keyboard navigation, edit, undo/redo, save/reopen, delete/cancel, focus return', flush=True)
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("phase", choices=["seed", "upgrade", "preserved"])
@@ -628,8 +750,8 @@ def main():
             page.locator("#onboard-modal").wait_for(state="detached")
             dismiss_news(page)
             save_seller(page, root)
-            first = generate(page, root, "en16931", "de", reveal=False)
-            second = generate(page, root, "xrechnung", "en", reveal=False)
+            first, _ = generate(page, root, "en16931", "de", reveal=False, legacy=True)
+            second, _ = generate(page, root, "xrechnung", "en", reveal=False, legacy=True)
             year, counter = second.rsplit("-", 1)
             expected = f"{year}-{int(counter) + 1:03d}"
         manifest_path.write_text(json.dumps({"files": snapshot(root), "numbers": [first, second],
@@ -642,13 +764,14 @@ def main():
                 verify_saved_ui(page, root, manifest["next"], manifest["numbers"])
                 verify_settings_loading(page)
                 verify_customer_actions(page, root)
+                verify_designer_keyboard(page)
                 page.locator("#settings-toggle").click()
                 choose_folder(page, app, root / "Rechnungen ä", settings=True)
                 page.locator("#settings-toggle").click()
-                third = generate(page, root, "en16931", "de", manifest["next"], order_reference="PO-WINDOWS-1")
-                fourth = generate(page, root, "xrechnung", "en", order_reference="PO-WINDOWS-2")
+                third, _ = generate(page, root, "en16931", "de", manifest["next"], order_reference="PO-WINDOWS-1")
+                fourth, fourth_pdf = generate(page, root, "xrechnung", "en", order_reference="PO-WINDOWS-2")
                 verify_order_reference_forms(page, fourth, "PO-WINDOWS-2")
-                verify_revision_history(page, root / "Rechnungen ä/output", fourth,
+                verify_revision_history(page, fourth_pdf, fourth,
                                         root / "invoice-version-history.png")
             # Issuer/customer metadata and number counter may legitimately update;
             # the previously archived invoice files must remain byte-identical.
