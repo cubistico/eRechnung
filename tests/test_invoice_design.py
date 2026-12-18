@@ -483,11 +483,13 @@ def test_small_logos_grow_with_each_size_without_distortion(kind, width, height)
 
 @pytest.mark.parametrize('alignment,fraction', [('top', 0), ('middle', .5), ('bottom', 1)])
 @pytest.mark.parametrize('shape', ('square', 'wide', 'tall'))
-def test_split_logo_vertical_alignment_matches_sender_and_keeps_customer_left(alignment, fraction, shape):
+@pytest.mark.parametrize('density,gap_mm', [('compact', 4.5), ('standard', 6), ('airy', 7.5)])
+def test_split_logo_vertical_alignment_matches_sender_and_keeps_customer_left(alignment, fraction, shape, density, gap_mm):
     from zugferd import _render_pdf_document
 
     inv = {'number': 'LOGO-ALIGN', 'issue_date': '2026-12-08', 'language': 'de', 'tax_treatment': 'de_19',
-           'design': design.DEFAULT | {'header': 'split', 'logo_vertical_align': alignment, 'logo_size': 'large'}}
+           'design': design.DEFAULT | {'header': 'split', 'logo_vertical_align': alignment,
+                                       'logo_size': 'large', 'density': density}}
     markup, _ = render_invoice_preview(SELLER | {'logo': design.preview_logo(shape)}, BUYER, inv, [])
     document = _render_pdf_document(markup)
     boxes = list(document.pages[0]._page_box.descendants())
@@ -498,8 +500,10 @@ def test_split_logo_vertical_alignment_matches_sender_and_keeps_customer_left(al
     assert image.border_box_y() + fraction * image.border_height() == pytest.approx(
         sender.border_box_y() + fraction * sender.border_height(), abs=.2)
     assert recipient.border_box_x() == pytest.approx(head.content_box_x(), abs=.2)
-    assert recipient.border_box_y() > max(image.border_box_y() + image.border_height(),
-                                         sender.border_box_y() + sender.border_height())
+    logo_bottom = image.border_box_y() + image.border_height()
+    assert recipient.border_box_y() - logo_bottom == pytest.approx(gap_mm * 96 / 25.4, abs=.2)
+    assert head.border_box_y() + head.border_height() >= max(
+        recipient.border_box_y() + recipient.border_height(), sender.border_box_y() + sender.border_height()) - .2
 
 
 def test_svg_logo_size_respects_explicit_units_and_legacy_settings():
@@ -1078,21 +1082,33 @@ def test_invoice_note_normalizes_line_endings_and_does_not_inherit_design(client
     assert record['invoice']['closing_note'] is None
 
 
+@pytest.mark.parametrize('header', ['right', 'split'])
 @pytest.mark.parametrize('alignment', ['left', 'right'])
 @pytest.mark.parametrize('font', ['sans', 'serif'])
 @pytest.mark.parametrize('long', [False, True])
-def test_sender_alignment_changes_text_only(alignment, font, long):
+def test_sender_alignment_and_right_margin(header, alignment, font, long):
     seller = SELLER | ({'name': 'Gesellschaft für internationale Gestaltung und Kommunikation GmbH',
                         'email': 'rechnungseingang@internationales-designbeispiel.example'} if long else {})
+    if header == 'split':
+        seller['logo'] = design.preview_logo('wide')
     inv = {'number': 'ALIGN-1', 'issue_date': '2026-12-05', 'currency': 'EUR', 'language': 'en',
-           'tax_treatment': 'de_19', 'design': design.DEFAULT | {'font': font, 'sender_align': alignment}}
+           'tax_treatment': 'de_19', 'design': design.DEFAULT | {'header': header, 'font': font, 'sender_align': alignment}}
     html, _ = render_invoice_preview(seller, BUYER, inv, [])
     document = HTML(string=html, base_url=str(Path(m.__file__).parent)).render()
-    sender = next(box for box in document.pages[0]._page_box.descendants()
+    head = next(box for box in document.pages[0]._page_box.descendants()
+                if box.element is not None and box.element.get('class') == 'head')
+    sender = next(box for box in head.descendants()
                   if box.element is not None and box.element.get('class') == 'sender')
     cells = [box for box in sender.descendants()
              if type(box).__name__ == 'TableCellBox' and box.element is not None
              and 'v' in (box.element.get('class') or '').split()]
+    # Measure the printed content. A full-width cell can hide a large empty gap.
+    right = max(line.position_x + line.width for cell in cells for line in cell.descendants()
+                if type(line).__name__ == 'LineBox')
+    margin = head.content_box_x() + head.width - right
+    assert margin >= -.2
+    if not long:
+        assert margin == pytest.approx(2, abs=.2)  # outer table border-spacing
     for cell in cells:
         for line in (box for box in cell.descendants() if type(box).__name__ == 'LineBox'):
             if alignment == 'right':

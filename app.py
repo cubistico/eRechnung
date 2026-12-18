@@ -1518,17 +1518,13 @@ def invoice_seller() -> dict:
     return seller
 
 
-def _assemble(form, *, design_override=None, logo_override=None, seller_override=None):
+def _assemble(form, *, design_override=None, seller_override=None):
     """Formulardaten -> (data-dict, gerendertes HTML, totals-bundle)."""
     if request.endpoint in {"preview", "preview_html", "preview_pdf", "design_preview"}:
         form = form.copy()
         for field in ("quantity", "unit_price", "item_discount", "discount", "prepaid"):
             form.setlist(field, [value if input_number(value) is not None else "0" for value in form.getlist(field)])
-    seller = invoice_seller()
-    if seller_override is not None:
-        seller = {**seller, **seller_override}
-    if logo_override is not None:
-        seller = {**seller, "logo": logo_override}
+    seller = invoice_seller() if seller_override is None else seller_override
     items = parse_items(form)
     inv_lang = form.get("language", "") or get_ui_lang(request)
     _pay_days = payment_days(form)
@@ -1951,7 +1947,14 @@ def design_preview():
     except (ValueError, TypeError) as exc:
         raise invoice_design.DesignError() from exc
     form = request.form.copy()
-    sample_seller = None
+    # Work on a preview copy, including the archived logo when editing a revision.
+    seller = invoice_seller().copy()
+    logo = invoice_design.preview_logo(form.get("design_logo", "issuer"))
+    placeholder = settings["header"] == "split" and logo is None and not seller.get("logo")
+    if placeholder:
+        seller["logo"] = invoice_design.preview_logo("wide")
+    elif logo is not None:
+        seller["logo"] = logo
     if form.get("design_sample") in {"short", "long"}:
         english = form.get("language") == "en"
         for key, value in {
@@ -1964,9 +1967,7 @@ def design_preview():
         }.items():
             form[key] = value
         if form.get("design_sample_extra") == "1":
-            # Only replace the preview copy; saved issuer details and the current
-            # invoice draft must retain their real addresses.
-            sample_seller = {"address_line": "An der Alten Musterwerkstatt 123–125, Hinterhaus, 3. Obergeschoss"}
+            seller["address_line"] = "An der Alten Musterwerkstatt 123–125, Hinterhaus, 3. Obergeschoss"
             for key, value in {
                 "buyer_address_line": "Bürgermeister-Friedrich-Wilhelm-Straße 47, Gebäude B, 2. Obergeschoss",
                 "buyer_reference": "PROJECT-2026-0042", "order_reference": "ORDER-2026-0187",
@@ -1979,16 +1980,13 @@ def design_preview():
         for key, value in {"quantity": "2", "unit": "HUR", "unit_price": "95", "item_start": "", "item_end": "", "item_discount": "0"}.items():
             form.setlist(key, [value] * count)
     form["_full"] = "designer"
-    _, html, _ = _assemble(
-        form, design_override=settings,
-        logo_override=invoice_design.preview_logo(request.form.get("design_logo", "issuer")),
-        seller_override=sample_seller,
-    )
+    _, html, _ = _assemble(form, design_override=settings, seller_override=seller)
     if request.form.get("design_pdf") == "1":
         return Response(render_html_pdf(html), mimetype="application/pdf")
     if request.form.get("design_pages") == "1":
         response = Response(render_template('designer_pages.html', preview=designer_preview.paginated_preview(html),
-                            settings=settings, preview_id=secrets.token_urlsafe(12), language=form.get('language', 'de'),
+                            settings=settings, logo_placeholder=placeholder,
+                            preview_id=secrets.token_urlsafe(12), language=form.get('language', 'de'),
                             t=translate(get_ui_lang(request))), mimetype='text/html')
         response.headers['Cache-Control'] = 'no-store'
         return response

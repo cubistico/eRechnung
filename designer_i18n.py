@@ -94,6 +94,7 @@ STRINGS = {
     "design_logo_preview": ("Logo in der Vorschau", "Preview logo"),
     "design_logo_issuer": ("Logo des Ausstellers", "Issuer logo"),
     "design_logo_no_issuer": ("Kein Ausstellerlogo hinterlegt", "No issuer logo saved"),
+    "design_logo_placeholder": ("Der Platzhalter erscheint nur in der Vorschau. Dein Logo kannst du in den allgemeinen Einstellungen hochladen.", "The placeholder only appears in the preview. Upload your logo in General settings."),
     "design_logo_none": ("Ohne Logo ausprobieren", "Try without a logo"),
     "design_logo_square": ("Platzhalter · Quadratisch (1:1)", "Placeholder · Square (1:1)"),
     "design_logo_wide": ("Platzhalter · Querformat (4:1)", "Placeholder · Landscape (4:1)"),

@@ -49,7 +49,19 @@ url("data:image/svg+xml,{{ line_samples.hatch_tile(weight, design.accent)|urlenc
 .sender .contact .v { white-space: normal; overflow-wrap: anywhere; }
 .head { gap: 8mm; }
 .sender { max-width: 83mm; min-width: 0; flex: 1; line-height: {{ 1.4 + design.leading_adjustment }}; }
-.sender .contact { width: 100%; table-layout: fixed; border-spacing: 2px; }
+{# Only reserve the full column when a logo above or the details below
+   share the left edge of the sender values. #}
+{% set shared_logo = design.header == 'right' and seller.logo and design.logo_align == 'right' %}
+{% set shared_details = design.details_align == 'left' and
+    (design.details == 'row' or (design.details == 'right' and design.details_position == 'right')) %}
+.sender .contact {
+  border-spacing: 2px;
+  {% if design.header in ['right', 'split'] and design.sender_align == 'left' and not (shared_logo or shared_details) %}
+  width: auto; max-width: 100%; margin-left: auto;
+  {% else %}
+  width: 100%; table-layout: fixed;
+  {% endif %}
+}
 {% if design.header in ['right', 'split'] %}
 [data-design-sender-align="right"] .sender .contact .v { text-align: right; }
 {% endif %}
@@ -108,18 +120,21 @@ table.items { margin-top: {{ space(5) }}; }
 [data-design-header="right"][data-design-recipient-align="middle"] .recipient { align-self: center; }
 [data-design-header="right"][data-design-recipient-align="bottom"] .recipient { align-self: flex-end; }
 [data-design-header="center"] .head, [data-design-header="line"] .head { flex-direction: column; gap: 0; }
-{% if design.header != 'right' %}
+{% if design.header in ['center', 'line'] %}
 .recipient { width: 90mm; max-width: 100%; {{ position(design.recipient_position) }} }
+{% elif design.header == 'split' %}
+/* Align the first line of each column (logo and sender) independently of
+   the recipient below. Both columns contribute to the full header height. */
+.head { display: table; table-layout: fixed; width: 100%; border-spacing: 0; }
+.recipient-column, .sender-column { display: table-cell; width: 50%; vertical-align: {{ 'baseline' if seller.logo else 'top' }}; }
+.recipient-column { padding-right: 4mm; }
+.sender-column { padding-left: 4mm; }
+.brand-mark, .sender-column { font-size: 0; }
+.brand-mark { text-align: left; margin-bottom: {{ space(6) }}; }
+.brand-mark img, .sender { display: inline-block; vertical-align: {{ {'top': 'text-top', 'middle': 'middle', 'bottom': 'text-bottom'}[design.logo_vertical_align] }}; }
+.sender { width: 100%; }
+.sender .addr-label { display: none; }
 {% endif %}
-[data-design-header="split"] .head { flex-wrap: wrap; column-gap: 8mm; row-gap: 0; }
-[data-design-header="split"] .brand-mark { order: 0; flex: 1 1 0; min-width: 0; margin: 0; }
-{% if design.header == 'split' %}
-.brand-mark { align-self: {{ {'top': 'flex-start', 'middle': 'center', 'bottom': 'flex-end'}[design.logo_vertical_align] }}; }
-{% endif %}
-[data-design-header="split"] .brand-mark img { margin-left: 0; margin-right: auto; }
-[data-design-header="split"] .sender { order: 1; flex: 0 0 83mm; margin-left: auto; }
-[data-design-header="split"] .sender .addr-label { display: none; }
-[data-design-header="split"] .recipient-row { order: 2; flex: 0 0 100%; min-width: 0; margin-top: {{ space(6) }}; }
 [data-design-header="center"] .sender { order: -1; width: 100%; max-width: none; text-align: center; margin-bottom: {{ space(6) }}; }
 [data-design-header="center"] .sender .contact { margin: auto; }
 [data-design-header="center"] .sender .addr-label { display: none; }
