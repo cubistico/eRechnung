@@ -16,7 +16,7 @@ No account or cloud subscription required.
 | Your option | Availability |
 | --- | --- |
 | [Install the ready-made macOS app](#macos-download) | Signed and notarized DMG for Apple Silicon |
-| [Windows installer](#windows-download) | Beta 1.5.0 for Windows 10/11 x64 (unsigned) |
+| [Windows installer](#windows-download) | Beta 1.5.1 for Windows 10/11 x64 (unsigned) |
 | [Build the macOS app](#build-macos) | On a Mac with Apple Silicon |
 | [Build the Windows app](#build-windows) | Experimental beta from source |
 | [Run the local web app](#local-web-app) | macOS, including Intel Macs, and Linux |
@@ -44,9 +44,9 @@ Releases up to and including **v1.2.1** provide only the ZIP; **v1.3.0** adds th
 
 ### 1b. Windows: download and install the beta
 
-**[Download eRechnung for Windows (Beta 1.5.0, EXE)](https://github.com/timhoefer/eRechnung/releases/download/v1.5.0/eRechnung-1.5.0-windows-x64-beta.1-setup.exe)**
+**[Download eRechnung for Windows (Beta 1.5.1, EXE)](https://github.com/timhoefer/eRechnung/releases/download/v1.5.1/eRechnung-1.5.1-windows-x64-beta.1-setup.exe)**
 
-The Windows download remains explicitly **beta** within the shared **1.5.0** release.
+The Windows download remains explicitly **beta** within the shared **1.5.1** release.
 
 For **Windows 10 and 11 (x64)**. Windows 11 on ARM is supported through x64 emulation;
 there is no native ARM64 build yet. Python, PDF generation and XML validation are included.
@@ -61,7 +61,7 @@ If Microsoft WebView2 is missing, Setup downloads Microsoft's runtime, which req
 an internet connection. The beta uses its own default data folder.
 An update replaces the existing beta installation; uninstalling preserves your data.
 
-[Release details and checksum](https://github.com/timhoefer/eRechnung/releases/tag/v1.5.0)
+[Release details and checksum](https://github.com/timhoefer/eRechnung/releases/tag/v1.5.1)
 · [Beta guide and tested systems (German)](docs/windows-beta.md).
 
 ### 2. Build or run from source
@@ -123,7 +123,7 @@ pacman -S --needed mingw-w64-ucrt-x86_64-pango
 Then create a separate checkout and build environment in **PowerShell**:
 
 ```powershell
-git clone --branch v1.5.0 https://github.com/timhoefer/eRechnung.git eRechnung-windows-beta
+git clone --branch v1.5.1 https://github.com/timhoefer/eRechnung.git eRechnung-windows-beta
 cd eRechnung-windows-beta
 py -3.12 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt -r requirements-build-windows.txt
@@ -314,8 +314,11 @@ explains saving, switching templates, managing logos and checking the preview.
   upload for the selected issuer. Confirmed logo changes are saved immediately;
   design edits are applied with **Save and use**.
 - **Header:** right block, centered, compact line or logo left with sender details
-  right. Logos retain their proportions. Long compact headers wrap at a fixed 8 pt;
-  **Justified** keeps the company name left and the remaining details right.
+  right. With **Logo left, details right**, the recipient address sits directly
+  below the logo. If no logo is on file, the designer shows a placeholder. Choose
+  **Try without a logo** to see how the invoice will export. Logos retain their
+  proportions. Long compact headers wrap at 8 pt. **Justified** keeps the company
+  name on the left and the remaining details on the right.
 - **Invoice details:** left aligned, placed right or side by side, with block and
   date-column alignment. Bottom-aligned columns share their final text baseline.
 - **Item table:** classic gray header, subtle lines, light accent fill or colored

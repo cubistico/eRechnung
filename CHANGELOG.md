@@ -1,5 +1,11 @@
 # Änderungen
 
+## 1.5.1
+
+- Kurze Absenderblöcke stehen wieder am rechten Rand. Wo Logo oder Rechnungsdetails eine gemeinsame Spaltenkante benötigen, bleibt die Ausrichtung erhalten.
+- Bei „Logo links, Daten rechts“ zeigt der Designer einen Platzhalter, wenn kein Logo hinterlegt ist. Er bleibt auf die Designervorschau beschränkt und lässt sich mit „Ohne Logo ausprobieren“ ausblenden.
+- Die Empfängeradresse folgt in dieser Anordnung direkt unter dem Logo. Der Abstand richtet sich nach der gewählten Abstandseinstellung. Ohne Logo beginnt die Adresse auf der Rechnung oben links.
+
 ## 1.5.0
 
 - Neue englischsprachige Rechnungen erhalten den Dateinamen `Invoice_<Nummer>`, deutsche weiterhin `Rechnung_<Nummer>`. Die Sprache der Bedienoberfläche ist dafür unerheblich. Archivierte Dateien behalten ihren Namen.
