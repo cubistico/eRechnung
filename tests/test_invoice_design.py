@@ -483,11 +483,13 @@ def test_small_logos_grow_with_each_size_without_distortion(kind, width, height)
 
 @pytest.mark.parametrize('alignment,fraction', [('top', 0), ('middle', .5), ('bottom', 1)])
 @pytest.mark.parametrize('shape', ('square', 'wide', 'tall'))
-def test_split_logo_vertical_alignment_matches_sender_and_keeps_customer_left(alignment, fraction, shape):
+@pytest.mark.parametrize('density,gap_mm', [('compact', 4.5), ('standard', 6), ('airy', 7.5)])
+def test_split_logo_vertical_alignment_matches_sender_and_keeps_customer_left(alignment, fraction, shape, density, gap_mm):
     from zugferd import _render_pdf_document
 
     inv = {'number': 'LOGO-ALIGN', 'issue_date': '2026-12-08', 'language': 'de', 'tax_treatment': 'de_19',
-           'design': design.DEFAULT | {'header': 'split', 'logo_vertical_align': alignment, 'logo_size': 'large'}}
+           'design': design.DEFAULT | {'header': 'split', 'logo_vertical_align': alignment,
+                                       'logo_size': 'large', 'density': density}}
     markup, _ = render_invoice_preview(SELLER | {'logo': design.preview_logo(shape)}, BUYER, inv, [])
     document = _render_pdf_document(markup)
     boxes = list(document.pages[0]._page_box.descendants())
@@ -498,8 +500,10 @@ def test_split_logo_vertical_alignment_matches_sender_and_keeps_customer_left(al
     assert image.border_box_y() + fraction * image.border_height() == pytest.approx(
         sender.border_box_y() + fraction * sender.border_height(), abs=.2)
     assert recipient.border_box_x() == pytest.approx(head.content_box_x(), abs=.2)
-    assert recipient.border_box_y() > max(image.border_box_y() + image.border_height(),
-                                         sender.border_box_y() + sender.border_height())
+    logo_bottom = image.border_box_y() + image.border_height()
+    assert recipient.border_box_y() - logo_bottom == pytest.approx(gap_mm * 96 / 25.4, abs=.2)
+    assert head.border_box_y() + head.border_height() >= max(
+        recipient.border_box_y() + recipient.border_height(), sender.border_box_y() + sender.border_height()) - .2
 
 
 def test_svg_logo_size_respects_explicit_units_and_legacy_settings():

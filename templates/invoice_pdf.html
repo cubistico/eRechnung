@@ -114,7 +114,7 @@
   <section data-design-module="header">
   {% if design.header != 'split' %}{{ brand_mark() }}{% endif %}
   <div class="head">
-    {% if design.header == 'split' %}{{ brand_mark() }}<div class="recipient-row">{% endif %}
+    {% if design.header == 'split' %}<div class="recipient-column">{{ brand_mark() }}{% endif %}
     <div class="recipient">
       <div class="addr-label">{{ ti.pdf_bill_to }}</div>
       <div class="name">{{ buyer.name }}</div>
@@ -123,7 +123,7 @@
       {% if buyer.vat_id %}<div>{{ ti.vat_id }}: {{ buyer.vat_id }}</div>{% endif %}
       {% if buyer.email %}<div class="email">{{ ti.email }}: {{ buyer.email }}</div>{% endif %}
     </div>
-    {% if design.header == 'split' %}</div>{% endif %}
+    {% if design.header == 'split' %}</div><div class="sender-column">{% endif %}
     <div class="sender">
       {% if design.header == 'line' %}
       <div class="compact-sender" data-inline="{{ 'true' if compact_header.inline else 'false' }}">
@@ -155,6 +155,7 @@
       </table>
       {% endif %}
     </div>
+    {% if design.header == 'split' %}</div>{% endif %}
   </div>
 
   </section>

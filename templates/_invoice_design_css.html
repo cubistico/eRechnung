@@ -120,18 +120,21 @@ table.items { margin-top: {{ space(5) }}; }
 [data-design-header="right"][data-design-recipient-align="middle"] .recipient { align-self: center; }
 [data-design-header="right"][data-design-recipient-align="bottom"] .recipient { align-self: flex-end; }
 [data-design-header="center"] .head, [data-design-header="line"] .head { flex-direction: column; gap: 0; }
-{% if design.header != 'right' %}
+{% if design.header in ['center', 'line'] %}
 .recipient { width: 90mm; max-width: 100%; {{ position(design.recipient_position) }} }
+{% elif design.header == 'split' %}
+/* Align the first line of each column (logo and sender) independently of
+   the recipient below. Both columns contribute to the full header height. */
+.head { display: table; table-layout: fixed; width: 100%; border-spacing: 0; }
+.recipient-column, .sender-column { display: table-cell; width: 50%; vertical-align: {{ 'baseline' if seller.logo else 'top' }}; }
+.recipient-column { padding-right: 4mm; }
+.sender-column { padding-left: 4mm; }
+.brand-mark, .sender-column { font-size: 0; }
+.brand-mark { text-align: left; margin-bottom: {{ space(6) }}; }
+.brand-mark img, .sender { display: inline-block; vertical-align: {{ {'top': 'text-top', 'middle': 'middle', 'bottom': 'text-bottom'}[design.logo_vertical_align] }}; }
+.sender { width: 100%; }
+.sender .addr-label { display: none; }
 {% endif %}
-[data-design-header="split"] .head { flex-wrap: wrap; column-gap: 8mm; row-gap: 0; }
-[data-design-header="split"] .brand-mark { order: 0; flex: 1 1 0; min-width: 0; margin: 0; }
-{% if design.header == 'split' %}
-.brand-mark { align-self: {{ {'top': 'flex-start', 'middle': 'center', 'bottom': 'flex-end'}[design.logo_vertical_align] }}; }
-{% endif %}
-[data-design-header="split"] .brand-mark img { margin-left: 0; margin-right: auto; }
-[data-design-header="split"] .sender { order: 1; flex: 0 0 83mm; margin-left: auto; }
-[data-design-header="split"] .sender .addr-label { display: none; }
-[data-design-header="split"] .recipient-row { order: 2; flex: 0 0 100%; min-width: 0; margin-top: {{ space(6) }}; }
 [data-design-header="center"] .sender { order: -1; width: 100%; max-width: none; text-align: center; margin-bottom: {{ space(6) }}; }
 [data-design-header="center"] .sender .contact { margin: auto; }
 [data-design-header="center"] .sender .addr-label { display: none; }

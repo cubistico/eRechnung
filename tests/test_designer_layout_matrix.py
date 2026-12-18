@@ -245,7 +245,7 @@ def curated_invoice(identity, scenario, language):
 @pytest.mark.parametrize('logo', ('none', 'square', 'wide', 'tall'))
 @pytest.mark.parametrize('size', design.CHOICES['logo_size'])
 @pytest.mark.parametrize('alignment', ('left', 'right'))
-def test_split_header_places_logo_and_sender_above_customer(logo, size, alignment):
+def test_split_header_keeps_recipient_under_logo_beside_sender(logo, size, alignment):
     settings = design.DEFAULT | {'header': 'split', 'logo_size': size,
                                  'logo_align': 'right', 'sender_align': alignment}
     seller, buyer, inv, items = spacing_invoice(settings)
@@ -262,15 +262,16 @@ def test_split_header_places_logo_and_sender_above_customer(logo, size, alignmen
     head, sender, recipient = (block(name) for name in ('head', 'sender', 'recipient'))
     assert sender.border_box_x() + sender.border_width() == pytest.approx(head.content_box_x() + head.width, abs=.2)
     assert recipient.border_box_x() == pytest.approx(head.content_box_x(), abs=.2)
-    assert recipient.border_box_y() >= sender.border_box_y() + sender.border_height() + 5.9 * MM
+    assert recipient.border_box_x() + recipient.border_width() <= sender.border_box_x() - 8 * MM + .2
     if logo != 'none':
         brand = block('brand-mark')
         image = next(b for b in brand.descendants() if b.element_tag == 'img')
         assert image.border_box_x() == pytest.approx(head.content_box_x(), abs=.2)
         assert image.border_box_x() + image.border_width() < sender.border_box_x()
-        assert recipient.border_box_y() >= image.border_box_y() + image.border_height() + 5.9 * MM
+        assert recipient.border_box_y() - image.border_box_y() - image.border_height() == pytest.approx(6 * MM, abs=.2)
     else:
         assert not any(b.element is not None and b.element.get('class') == 'brand-mark' for b in boxes)
+        assert 0 <= recipient.border_box_y() - head.content_box_y() <= .3 * MM + .2
 
 
 @pytest.mark.parametrize('identity', design.BUNDLED)
@@ -639,9 +640,8 @@ def test_variants_keep_section_boundaries_and_gaps(key, value):
                                ('intro', 'table', 5), ('table', 'total', 0), ('total', 'footer', 6), ('no', 'date', 1)]:
         if settings['header'] == 'split' and (before, after) == ('brand-mark', 'head'):
             assert boxes['brand-mark'][1] == pytest.approx(boxes['head'][1], abs=.1)
-            upper_bottom = max(boxes[part][1] + boxes[part][3] for part in ('brand-mark', 'sender'))
-            # The address's first text line may add its own small outer margin.
-            assert 6 * scale * MM - .1 <= boxes['recipient'][1] - upper_bottom <= (6 * scale + .3) * MM + .1
+            logo_bottom = boxes['brand-mark'][1] + boxes['brand-mark'][3]
+            assert boxes['recipient'][1] - logo_bottom == pytest.approx(6 * scale * MM, abs=.1)
             continue
         if settings['details'] == 'row' and (before, after) == ('no', 'date'):
             assert boxes['no'][1] == pytest.approx(boxes['date'][1], abs=.1)
