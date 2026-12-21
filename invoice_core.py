@@ -284,6 +284,7 @@ def _company_layout(seller: dict, language: str, design: dict) -> dict:
         return {}
     page = design["footer_position"] == "page"
     style = design["page_footer_style"] if page else design["footer"]
+    compact_closing = not page and style == "compact"
     if style == "compact" and "managing_directors" in fields:
         names = fields["managing_directors"].splitlines()
         fields["managing_directors"] = ", ".join(name.strip() for name in names if name.strip())
@@ -294,19 +295,19 @@ def _company_layout(seller: dict, language: str, design: dict) -> dict:
                    for line in text.splitlines())
 
     def inline(values):
-        return legal_information(values, language, include_register_number=True,
-                                 compact=not page and style == "compact")
+        return legal_information(values, language, include_register_number=True, compact=compact_closing)
 
     # Running footers cannot break across pages. Keep the register entries in
     # place even when a very long list of names requires a separate continuation.
     continuation = ""
-    if lines(inline(fields), 174) > 8:
+    inline_size = 10 if compact_closing else 7
+    if lines(inline(fields), 174, inline_size) > 8:
         rest = {}
         for key in reversed(list(fields)):
             # Keep the original line breaks between people in the continuation.
             rest[key] = seller[key].strip()
             del fields[key]
-            if lines(inline(fields), 174) <= 8:
+            if lines(inline(fields), 174, inline_size) <= 8:
                 break
         continuation = inline(rest)
     if page and style == "compact":

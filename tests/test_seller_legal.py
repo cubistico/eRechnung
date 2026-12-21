@@ -163,13 +163,16 @@ def test_compact_closing_without_page_footer_keeps_bank_and_directors_on_one_lin
     pay = blocks["pay"]
     assert len(pay.children) == 1
     bank = [b for b in pay.descendants() if getattr(b, "text", "").strip()]
-    assert all(b.style["font_size"] == pay.style["font_size"] for b in bank)
+    assert bank[0].style["font_weight"] == 700
+    assert bank[0].style["color"] == bank[1].style["color"]
+    assert all(b.style["font_size"] == pay.style["font_size"] for b in bank if b.text != "•")
     text = " ".join("".join(b.text for b in bank).split())
     assert text == f"Bankverbindung: {seller['account_name']} • {seller['iban']} • Beispielbank • {seller['bic']}"
     separators = [i for i, b in enumerate(bank) if b.text == "•"]
     assert len(separators) == 3
     for i in separators:
         before, dot, after = bank[i - 1:i + 2]
+        assert dot.style["font_size"] < pay.style["font_size"]
         gray = dot.style["color"].coordinates
         assert gray[0] == gray[1] == gray[2]
         assert bank[0].style["color"].coordinates[0] < gray[0] < 1
@@ -177,11 +180,13 @@ def test_compact_closing_without_page_footer_keeps_bank_and_directors_on_one_lin
         assert gap > 0
         assert after.position_x - (dot.position_x + dot.width) == pytest.approx(gap, abs=.1)
     signoff = blocks["signoff"]
-    assert pay.position_y + pay.height <= signoff.position_y
+    gap_above = signoff.border_box_y() - pay.border_box_y() - pay.border_height()
+    assert gap_above == pytest.approx(6 * 96 / 25.4, abs=.2)
     if registered:
         legal = blocks["seller-legal"]
-        assert signoff.position_y + signoff.height <= legal.position_y
-        assert blocks["name"].position_y + blocks["name"].height <= legal.position_y
+        assert legal.style["font_size"] == signoff.style["font_size"] == pay.style["font_size"]
+        gap_below = legal.content_box_y() - signoff.border_box_y() - signoff.border_height()
+        assert gap_below == pytest.approx(gap_above, abs=.2)
         assert len(legal.children) == 1
         assert legal.element.text == ("Sitz: Düren · Amtsgericht Düren · HRB 442213 · "
                                       "Geschäftsführung: Daniel Crostini, Laura Schmagenfeld")

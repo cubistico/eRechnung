@@ -194,9 +194,10 @@ table.items { margin-top: {{ space(5) }}; }
 [data-design-footer="columns"][data-design-footer-position="flow"] .pay { width: 65%; }
 [data-design-footer="columns"][data-design-footer-position="flow"] .signoff { width: 30%; margin-left: auto; text-align: right; }
 [data-design-footer="compact"] .pay { margin-top: {{ space(2) }}; }
-[data-design-footer="compact"] .pay .footer-heading { color: #666; }
-.bank-separator { color: #909090; padding: 0 {{ space(0.8) }}; }
-[data-design-footer="compact"] .signoff { margin-top: {{ space(3) }}; }
+[data-design-footer="compact"] .pay .footer-heading { font-weight: 700; }
+.bank-separator { font-size: 8pt; vertical-align: 0.6pt; color: #909090; padding: 0 {{ space(0.8) }}; }
+[data-design-footer="compact"] .closing + .signoff,
+[data-design-footer="compact"] .signoff:first-child { margin-top: {{ space(3) }}; }
 .pay { overflow-wrap: anywhere; min-width: 0; margin-top: {{ space(4) }}; line-height: {{ 1.3 + design.leading_adjustment }}; }
 .pay table td { padding-top: {{ space(0.2) }}; padding-bottom: {{ space(0.2) }}; }
 .signoff { margin-top: {{ space(6) }}; }
@@ -207,6 +208,7 @@ table.items { margin-top: {{ space(5) }}; }
 {% if company %}
 .seller-legal { margin-top: {{ space(2.5) }}; font-size: 7pt; color: #444; white-space: pre-line; overflow-wrap: anywhere; }
 .seller-legal.continuation { margin-top: {{ space(5) }}; orphans: 2; widows: 2; }
+[data-design-footer="compact"][data-design-footer-position="flow"] .seller-legal { margin-top: {{ space(6) }}; font-size: 10pt; }
 .payment-registration > div, .payment-registration .v { white-space: pre-line; }
 {% if company.rows %}
 .payment-registration .k, [data-design-footer="columns"] .company-payment .pay .k { width: 32mm; padding-right: 4mm; }
