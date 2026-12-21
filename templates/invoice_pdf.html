@@ -102,7 +102,7 @@
   {% include "_invoice_design_css.html" %}
 </style>
 </head>
-{% from "_invoice_bank.html" import bank_details, bank_table, company_rows %}
+{% from "_invoice_bank.html" import bank_details, bank_table %}
   {% set acct = bank if bank else {'iban': seller.iban, 'bic': seller.bic, 'bank_name': seller.bank_name, 'account_name': seller.account_name, 'account_number': seller.account_number, 'routing': seller.routing, 'swift': seller.swift, 'kind': seller.bank_kind} %}
   {% set akind = acct.kind or ('intl' if acct.account_number else 'iban') %}
   {% set has_payment_account = (akind == 'intl' and acct.account_number) or (akind != 'intl' and acct.iban) %}
@@ -221,25 +221,12 @@
   </div>
   {% endif %}
 
-  {% if design.footer_position == 'flow' %}
-    {% set company_payment = design.footer == 'columns' and company %}
-    {% if company_payment %}<div class="company-payment">{% endif %}
-    {% if has_payment_account %}
-      {% if design.footer == 'compact' %}
-      <div class="pay">{{ bank_details(acct, akind, seller, ti, inline=true) }}</div>
-      {% else %}
-      <div class="pay">{{ bank_table(acct, akind, seller, ti, cancelled) }}</div>
-      {% endif %}
+  {% if design.footer_position == 'flow' and has_payment_account %}
+    {% if design.footer == 'compact' %}
+    <div class="pay">{{ bank_details(acct, akind, seller, ti, inline=true) }}</div>
+    {% else %}
+    <div class="pay">{{ bank_table(acct, akind, seller, ti, cancelled) }}</div>
     {% endif %}
-    {% if company.rows %}
-    <div class="pay payment-registration">
-      <table>{{ company_rows(company.rows, ti) }}</table>
-      {% if company.rows.legal_extra %}<div>{{ company.rows.legal_extra }}</div>{% endif %}
-    </div>
-    {% elif company.inline %}
-    <div class="seller-legal">{{ company.inline }}</div>
-    {% endif %}
-    {% if company_payment %}</div>{% endif %}
   {% endif %}
 
   <div class="signoff">

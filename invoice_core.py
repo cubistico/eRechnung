@@ -282,9 +282,8 @@ def _company_layout(seller: dict, language: str, design: dict) -> dict:
     fields = company_fields(seller)
     if not fields:
         return {}
-    page = design["footer_position"] == "page"
-    style = design["page_footer_style"] if page else design["footer"]
-    after_signoff = not page and style in ("stacked", "compact")
+    after_signoff = design["footer_position"] == "flow"
+    style = design["page_footer_style"]
     if (after_signoff or style == "compact") and "managing_directors" in fields:
         names = fields["managing_directors"].splitlines()
         fields["managing_directors"] = ", ".join(name.strip() for name in names if name.strip())
@@ -312,10 +311,10 @@ def _company_layout(seller: dict, language: str, design: dict) -> dict:
         continuation = inline(rest)
     if after_signoff:
         return {"after_signoff": inline(fields), "continuation": continuation}
-    if page and style == "compact":
+    if style == "compact":
         # The compact page footer groups the fields into full-width lines.
         return {"rows": fields, "continuation": continuation}
-    if page and style in ("two_columns", "four_columns"):
+    if style in ("two_columns", "four_columns"):
         # Management and registration run alongside each other under headings.
         width = 38 if style == "four_columns" else 80
         management_lines = register_lines = 0
@@ -326,8 +325,8 @@ def _company_layout(seller: dict, language: str, design: dict) -> dict:
                 register_lines += lines(value, width)
         height = max(management_lines, register_lines)
     else:
-        # A full 58 mm column in the footer, or the value after a label in the body.
-        height = sum(lines(value, 51, 7 if page else 10) for value in fields.values())
+        # Management and registration share one column in the three-column footer.
+        height = sum(lines(value, 51) for value in fields.values())
     if height > 10:
         return {"inline": inline(fields), "continuation": continuation}
     return {"rows": fields, "continuation": continuation}

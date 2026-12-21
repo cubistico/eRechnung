@@ -37,9 +37,3 @@
   {% endif %}
   </table>
 {% endmacro %}
-
-{% macro company_rows(fields, ti) %}
-  {% for key, value in fields.items() if key != 'legal_extra' %}
-  <tr><td class="k">{{ ti[key] }}</td><td class="v">{{ value }}</td></tr>
-  {% endfor %}
-{% endmacro %}
