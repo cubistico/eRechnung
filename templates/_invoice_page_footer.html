@@ -24,4 +24,5 @@
     </td>
     {% if design.page_footer_style != 'two_columns' %}<td>{{ contact_details() }}</td>{% endif %}
   </tr></table>
+  {% if legal_position == 'page' %}{{ company_details() }}{% endif %}
 </footer>

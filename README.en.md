@@ -194,7 +194,7 @@ The interface language and invoice language can each be set to German or English
 - Create **ZUGFeRD / Factur-X and XRechnung 3.0** in German or English, with an immediate PDF preview.
 - Get automatic suggestions for **sequential invoice numbers**, separately for each issuer and calendar year, with manual adjustments when needed.
 - Save **customers, sender details and invoice line items**, and reuse existing invoices as templates.
-- Manage **multiple issuers**, each with their own logos, bank accounts, numbering sequences and archives.
+- Manage **multiple issuers**, each with their own logos, company details, bank accounts, numbering sequences and archives.
 - Create **cancellations, corrected invoices and advance/prepayment invoices**.
 - Apply **line item and overall discounts** and deduct prepayments already received.
 - Choose **tax settings** for domestic invoices, the German small-business VAT exemption and reverse charge.

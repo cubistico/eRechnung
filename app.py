@@ -89,6 +89,7 @@ from invoice_journal import (
 from invoice_validation import input_number, invoice_input_errors
 from invoice_validation import normalize_number as _num_str
 from issuer_store import seller_revision as seller_revision
+from seller_legal import LEGAL_FIELDS
 from version import __version__ as APP_VERSION
 from whats_new import ANNOUNCEMENT
 from zugferd import (
@@ -1191,6 +1192,7 @@ def save_seller_form() -> tuple[dict, int]:
 
 SELLER_FIELDS = [
     "profile_label", "name", "subtitle", "address_line", "postcode", "city", "country", "vat_id",
+    *LEGAL_FIELDS,
     "tax_number", "email", "phone", "web", "iban", "bic", "bank_name",
     "account_name",
     # Hauptkonto-Kontotyp + Nicht-IBAN-Felder (International): Kontonummer,
@@ -1202,7 +1204,12 @@ SELLER_FIELDS = [
 def apply_seller_form(seller: dict, form) -> dict:
     for field in SELLER_FIELDS:
         if field in form:
-            seller[field] = form.get(field, "").strip()
+            value = form.get(field, "").strip()
+            # Keep the revision of existing issuers stable when no company details are set.
+            if field in LEGAL_FIELDS and not value:
+                seller.pop(field, None)
+            else:
+                seller[field] = value
     # Checkbox "Steuernummer ausblenden": aktiv -> show_tax_number = False.
     seller["show_tax_number"] = form.get("hide_tax_number") is None
     # Logo (Briefkopf) als data-URI – nur echte Bild-URIs akzeptieren, Größe deckeln

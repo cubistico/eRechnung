@@ -124,6 +124,18 @@ ein eigenes Archiv. Der Profilname dient nur zur Unterscheidung in der App; auf 
 Rechnung steht der in den Stammdaten hinterlegte Name. Die Kundenliste und deren
 gespeicherte Positionen werden gemeinsam genutzt.
 
+Unter **Stammdaten → Gesellschaftsangaben** kannst du für jeden Aussteller
+Rechtsform, Sitz, Registergericht, Registernummer (z. B. `HRB 123456`) und die
+vollständigen Namen der Geschäftsführung eintragen. **Weitere rechtliche Angaben**
+bietet Platz für Angaben wie Vorstand und Aufsichtsratsvorsitz. Prüfe selbst,
+welche Angaben für deine Gesellschaft erforderlich sind.
+
+Im PDF stehen die Angaben in der Seitenfußzeile. Ist sie ausgeschaltet oder
+ist der Text für die Fußzeile zu lang, erscheinen die Angaben einmal am
+Rechnungsende. In der XML-Datei steht die Registernummer in BT-30, die übrigen
+Angaben in BT-33. Die Beschriftungen folgen der Rechnungssprache. Deine Eingaben
+bleiben in der Sprache, in der du sie erfasst hast. Leere Felder entfallen.
+
 Solange nur ein Profil vorhanden ist, bleibt die Oberfläche wie gewohnt. Ab dem
 zweiten Profil zeigt die Kopfzeile der Stammdaten den aktiven Rechnungsaussteller
 als Auswahl. Sie bleibt auch bei eingeklappten Stammdaten bedienbar. Beim Wechsel

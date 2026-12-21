@@ -18,6 +18,8 @@ from drafthorse.models.party import TaxRegistration
 from drafthorse.models.payment import PaymentMeans, PaymentTerms
 from drafthorse.models.tradelines import LineItem
 
+from seller_legal import legal_information
+
 TWO = Decimal("0.01")
 
 
@@ -361,6 +363,10 @@ def build_xml(data) -> bytes:
     # Verkäufer (du)
     s = doc.trade.agreement.seller
     s.name = seller.get("name", "")
+    if register_number := (seller.get("register_number") or "").strip():
+        s.legal_organization.id = register_number  # BT-30
+    if legal_details := legal_information(seller, lang):
+        s.description = legal_details  # BT-33
     s.address.line_one = seller.get("address_line", "")
     s.address.postcode = seller.get("postcode", "")
     s.address.city_name = seller.get("city", "")

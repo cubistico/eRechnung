@@ -1,0 +1,128 @@
+"""Company details belong to the issuer, including its archived snapshot."""
+import io
+import json
+
+import pytest
+from helpers import confirmed_post, export_invoice
+from lxml import html
+from pypdf import PdfReader
+from test_browser_workflows import browser as browser
+from test_browser_workflows import live_page as live_page
+from test_browser_workflows import open_editor
+from test_designer_layout_matrix import curated_invoice
+from test_invoice_revisions import SOURCE, begin, save
+from test_issuer_profiles import FORM, SELLER, add_issuer, revision
+from test_issuer_profiles import client as client
+
+import app
+from designer_preview import paginated_preview
+from invoice_core import render_invoice_preview
+from zugferd import extract_xml_from_pdf, render_html_pdf
+
+DETAILS = {
+    "legal_form": "GmbH", "registered_office": "Hamburg", "register_court": "Amtsgericht Hamburg",
+    "register_number": "HRB 123456", "managing_directors": "Lea Beispiel, Timo Muster",
+    "legal_extra": "Zusatz <A> & B\nZweite Zeile",
+}
+
+
+def test_optional_company_fields_do_not_change_legacy_issuer_or_invoice():
+    empty = dict.fromkeys(DETAILS, "  ")
+    legacy = app.apply_seller_form(SELLER.copy(), {})
+    assert app.apply_seller_form(legacy.copy(), empty) == legacy
+    _, buyer, inv, items = curated_invoice("clear-v1", "short", "de")
+    original = render_invoice_preview(legacy, buyer, inv, items)[0]
+    assert render_invoice_preview(legacy | empty, buyer, inv, items)[0] == original
+    assert "seller-legal" not in original
+
+
+def test_company_details_persist_per_issuer_and_in_archived_invoice(client):
+    other, _ = add_issuer(client)
+
+    def update(fields):
+        response = confirmed_post(client, "/settings/autosave", data={
+            "issuer": "default", "seller_revision": revision(client), **fields,
+        })
+        assert response.status_code == 204
+
+    update(DETAILS | {"register_number": " HRB 123456 "})
+    update({"phone": "+493012345679"})
+    other_form = html.fromstring(client.get("/", query_string={"issuer": other}).data)
+    assert other_form.xpath('//input[@name="register_number"]/@value') == [""]
+    assert "open" not in other_form.get_element_by_id("company-details").attrib
+    assert export_invoice(client, data=FORM | {"issuer": "default"}).status_code == 200
+    path = app.OUTPUT_DIR / SOURCE
+    archived = json.loads(path.with_suffix(".json").read_bytes())
+    assert DETAILS.items() <= archived["seller"].items()
+    pdf = path.read_bytes()
+    assert b"HRB 123456" in extract_xml_from_pdf(pdf)
+    assert "HRB 123456" in PdfReader(io.BytesIO(pdf)).pages[0].extract_text()
+    update(dict.fromkeys(DETAILS, ""))
+    assert not DETAILS.keys() & json.loads(app.SELLER_FILE.read_bytes()).keys()
+    editor_url = begin(client)
+    editor = html.fromstring(client.get(editor_url).data)
+    assert editor.xpath('//fieldset[@disabled]//input[@name="register_number"]/@value') == ["HRB 123456"]
+    assert path.read_bytes() == pdf
+    # Revising an unsent invoice may change its language, but keeps its issuer snapshot.
+    assert save(client, editor_url, language="de").status_code == 200
+    revised = path.read_bytes()
+    xml = extract_xml_from_pdf(revised).decode()
+    assert "HRB 123456" in xml and "Geschäftsführung" in xml
+    assert "Sitz: Hamburg" in PdfReader(io.BytesIO(revised)).pages[0].extract_text()
+
+
+@pytest.mark.parametrize("style", ["off", "columns", "two_columns", "compact"])
+def test_company_details_once_per_page_or_after_signoff(style):
+    seller, buyer, inv, items = curated_invoice("clear-v1", "long", "de")
+    inv["design"] = inv["design"] | (
+        {"footer_position": "flow"} if style == "off" else {"page_footer_style": style}
+    )
+    markup = render_invoice_preview(seller | DETAILS, buyer, inv, items)[0]
+    assert "Zusatz &lt;A&gt; &amp; B" in markup
+    legal = html.fromstring(markup).xpath('//*[@class="seller-legal"]')[0]
+    assert legal.xpath('ancestor-or-self::*[@data-design-module]/@data-design-module') == [
+        "footer" if style == "off" else "page_footer"
+    ]
+    pages = PdfReader(io.BytesIO(render_html_pdf(markup))).pages
+    assert len(pages) > 1
+    for index, page in enumerate(pages):
+        text = page.extract_text()
+        expected = int(style != "off" or index == len(pages) - 1)
+        for value in ("HRB 123456", "Sitz: Hamburg", "Geschäftsführung", "Zweite Zeile"):
+            assert text.count(value) == expected
+
+
+def test_long_company_information_can_continue_on_another_page():
+    seller, buyer, inv, items = curated_invoice("editorial-v1", "short", "en")
+    names = [f"Alex Example-{i:03}" for i in range(120)]
+    seller.update(managing_directors="\n".join(names))
+    markup = render_invoice_preview(seller, buyer, inv, items)[0]
+    pages = paginated_preview(markup)["pages"]
+    assert len(pages) > 1
+    assert all(any(r["module"] == "footer" for r in page["regions"])
+               for page in pages if "Alex Example" in page["text"])
+    text = "\n".join(page["text"] for page in pages)
+    assert text.count("Managing directors") == 1
+    assert all(text.count(name) == 1 for name in names)
+
+
+@pytest.mark.parametrize("language, label", [("de", "Registernummer"), ("en", "Registration number")])
+def test_company_details_keyboard_save_and_reopen(live_page, language, label):
+    from playwright.sync_api import expect
+
+    page, base = live_page
+    page.context.add_cookies([{"name": "lang", "value": language, "url": base}])
+    open_editor(live_page, "/?edit_issuer=1")
+    group = page.locator("#company-details")
+    expect(group.get_by_label(label)).to_be_hidden()
+    group.locator("summary").press("Enter")
+    for field, value in DETAILS.items():
+        group.locator(f'[name="{field}"]').fill(value)
+    page.locator('#settings-form button[type="submit"]').press("Enter")
+    expect(page.locator("#change-confirmation")).to_contain_text(label)
+    with page.expect_response(lambda r: "/settings/autosave" in r.url and r.status == 204):
+        page.locator("#change-confirm-button").press("Enter")
+    page.reload()
+    expect(group.get_by_label(label)).to_be_visible()
+    for field, value in DETAILS.items():
+        expect(group.locator(f'[name="{field}"]')).to_have_value(value)

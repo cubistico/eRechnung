@@ -118,6 +118,18 @@ profile has its own sender and tax details, logo, bank accounts, invoice numbers
 and archive. The profile name only identifies it in the app; the invoice uses the
 name saved in the sender details. Customers and their saved line items are shared.
 
+Open **Company details** in the sender details to enter the legal form, registered
+office, register court, registration number (e.g. `HRB 123456`) and full names of
+the managing directors for each issuer. Use **Additional legal information** for
+details such as board members and the chair of the supervisory board. Check which
+details your company needs to provide.
+
+The PDF shows these details in the page footer. If the footer is off or the text
+is too long for it, the details appear once at the end of the invoice. The XML
+file contains the registration number in BT-30 and the other details in BT-33.
+Labels follow the invoice language. The app keeps your entries in their original
+language and omits empty fields.
+
 With only one profile, the interface stays unchanged. Once you add a second, the
 sender section header shows a selector for the active issuer. It remains usable
 when the section is collapsed. Switching issuers keeps an expanded sender section open.

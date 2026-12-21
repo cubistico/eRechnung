@@ -107,6 +107,9 @@
   {% set akind = acct.kind or ('intl' if acct.account_number else 'iban') %}
   {% set has_payment_account = (akind == 'intl' and acct.account_number) or (akind != 'intl' and acct.iban) %}
 <body class="{{ body_class }}" data-design-font="{{ design.font }}" data-design-header="{{ design.header }}" data-design-sender-align="{{ design.sender_align }}" data-design-recipient-align="{{ design.recipient_align }}" data-design-logo-size="{{ design.logo_size }}" data-design-details="{{ design.details }}" data-design-details-align="{{ design.details_align }}" data-design-table="{{ design.table }}" data-design-table-stripes="{{ design.table_stripes }}" data-design-total="{{ design.total }}" data-design-footer="{{ design.footer }}" data-design-density="{{ design.density }}" data-design-footer-position="{{ design.footer_position }}">
+  {% macro company_details() %}
+  <div class="seller-legal"{% if legal_position != 'page' %} data-design-module="footer"{% endif %}>{{ legal_details }}</div>
+  {% endmacro %}
   {% if design.footer_position == 'page' %}{% include "_invoice_page_footer.html" %}{% endif %}
   {% macro brand_mark() %}
   {% if seller.logo %}<div class="brand-mark" data-align="{{ design.logo_align }}"><img src="{{ seller.logo }}" alt=""></div>{% endif %}
@@ -230,6 +233,8 @@
     <div class="name">{{ seller.name }}</div>
   </div>
   </div>
+  {% if legal_position == 'flow' %}{{ company_details() }}{% endif %}
   </section>
+  {% if legal_position == 'overflow' %}{{ company_details() }}{% endif %}
 </body>
 </html>

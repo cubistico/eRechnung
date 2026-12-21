@@ -206,6 +206,10 @@ table.items { margin-top: {{ space(5) }}; }
 .pay table { width: 100%; table-layout: fixed; }
 .pay .k { width: 25mm; white-space: normal; }
 .closing-note { margin-top: {{ space(6) }}; white-space: pre-wrap; overflow-wrap: anywhere; orphans: 2; widows: 2; }
+{% if legal_details %}
+.seller-legal { margin-top: {{ space(5) }}; font-size: 7pt; color: #444; white-space: pre-line; overflow-wrap: anywhere; }
+.page-footer .seller-legal { margin-top: {{ space(2) }}; }
+{% endif %}
 {% if design.footer_position == 'page' %}
 @page {
   margin-bottom: 55mm;
