@@ -17,7 +17,7 @@ from test_issuer_profiles import client as client
 import app
 from designer_preview import paginated_preview
 from invoice_core import render_invoice_preview
-from zugferd import extract_xml_from_pdf, render_html_pdf
+from zugferd import _render_pdf_document, extract_xml_from_pdf, render_html_pdf
 
 DETAILS = {
     "legal_form": "GmbH", "registered_office": "Hamburg", "register_court": "Amtsgericht Hamburg",
@@ -72,7 +72,7 @@ def test_company_details_persist_per_issuer_and_in_archived_invoice(client):
     assert "Sitz" in text and "Hamburg" in text
 
 
-@pytest.mark.parametrize("style", ["columns", "two_columns", "compact"])
+@pytest.mark.parametrize("style", ["columns", "four_columns", "two_columns", "compact"])
 def test_company_details_follow_footer_layout_on_every_page(style):
     seller, buyer, inv, items = curated_invoice("clear-v1", "long", "de")
     seller.update(tax_number="123/456/78910", show_tax_number=False)
@@ -84,18 +84,54 @@ def test_company_details_follow_footer_layout_on_every_page(style):
     if style == "compact":
         assert footer.xpath('./div[@class="seller-legal"]')[0].text.startswith("GmbH · Sitz: Hamburg")
     else:
-        assert len(columns) == (3 if style == "columns" else 2)
+        assert len(columns) == {"columns": 3, "four_columns": 4, "two_columns": 2}[style]
         assert seller["email"] in columns[0].text_content()
-        assert seller["iban"] in columns[1].text_content()
-        assert "HRB 123456" in columns[-1].text_content()
+        assert seller["iban"] in columns[-1].text_content()
+        assert "HRB 123456" in columns[2 if style == "four_columns" else 1].text_content()
+        assert DETAILS["managing_directors"] in columns[1].text_content()
+        if style != "two_columns":
+            assert seller["vat_id"] in columns[-2].text_content()
+            assert "Telefon" not in columns[0].text_content()
+            assert "E-Mail" not in columns[0].text_content()
         assert not footer.xpath('./div[@class="seller-legal"]')
     pages = PdfReader(io.BytesIO(render_html_pdf(markup))).pages
     assert len(pages) > 1
     for page in pages:
         text = page.extract_text()
         assert seller["tax_number"] not in text
-        for value in ("HRB 123456", "Sitz", "Geschäftsführung", "Zweite Zeile", seller["vat_id"]):
+        directors = "Geschäftsführer" if style in ("columns", "four_columns") else "Geschäftsführung"
+        for value in ("HRB 123456", "Sitz", directors, "Zweite Zeile", seller["vat_id"]):
             assert text.count(value) == 1
+
+
+@pytest.mark.parametrize("style", ["columns", "four_columns"])
+@pytest.mark.parametrize("language", ["de", "en"])
+def test_company_footer_aligns_directors_and_keeps_bank_details_together(style, language):
+    seller, buyer, inv, items = curated_invoice("clear-v1", "short", language)
+    seller.update(register_court="Amtsgericht Düren", register_number="HRB 442213",
+                  managing_directors="Daniel Crostini\nLaura Schmagenfeld", account_name="Musteratelier GmbH")
+    inv["design"] = inv["design"] | {"page_footer_style": style}
+    markup = render_invoice_preview(seller, buyer, inv, items)[0]
+    page = _render_pdf_document(markup).pages[0]
+    footer = next(box for box in page._page_box.children if getattr(box, "at_keyword", "") == "@bottom-center")
+    lines = {box.text: box for box in footer.descendants() if getattr(box, "text", "").strip()}
+    first, second = lines["Daniel Crostini"], lines["Laura Schmagenfeld"]
+    directors = lines["Geschäftsführer" if language == "de" else "Managing directors"]
+    court = lines["Amtsgericht Düren"]
+    iban = lines[("IBAN: " if style == "four_columns" else "") + seller["iban"]]
+    assert first.position_x == pytest.approx(second.position_x, abs=.2)
+    assert first.position_y < second.position_y
+    assert lines["Musteratelier GmbH"].position_x == pytest.approx(iban.position_x, abs=.2)
+    assert lines[seller["email"]].position_x < directors.position_x < court.position_x < iban.position_x
+    if style == "four_columns":
+        heading = lines["Bankverbindung" if language == "de" else "Bank details"]
+        assert directors.position_y == pytest.approx(heading.position_y, abs=.2)
+        assert directors.position_x == pytest.approx(first.position_x, abs=.2)
+        assert first.position_y == pytest.approx(court.position_y, abs=.2)
+    else:
+        assert directors.position_y == pytest.approx(first.position_y, abs=.2)
+        assert first.position_x == pytest.approx(court.position_x, abs=.2)
+        assert second.position_y < court.position_y
 
 
 @pytest.mark.parametrize("closing", ["stacked", "compact", "columns"])
@@ -144,7 +180,8 @@ def test_company_details_keyboard_save_and_reopen(live_page, language, label):
     group = page.locator("#company-details")
     expect(group.get_by_label(label)).to_be_hidden()
     group.locator("summary").press("Enter")
-    for field, value in DETAILS.items():
+    fields = DETAILS | {"managing_directors": "Lea Beispiel\nTimo Muster"}
+    for field, value in fields.items():
         group.locator(f'[name="{field}"]').fill(value)
     page.locator('#settings-form button[type="submit"]').press("Enter")
     expect(page.locator("#change-confirmation")).to_contain_text(label)
@@ -152,5 +189,13 @@ def test_company_details_keyboard_save_and_reopen(live_page, language, label):
         page.locator("#change-confirm-button").press("Enter")
     page.reload()
     expect(group.get_by_label(label)).to_be_visible()
-    for field, value in DETAILS.items():
+    for field, value in fields.items():
         expect(group.locator(f'[name="{field}"]')).to_have_value(value)
+    page.locator("#design-open").click()
+    page.locator('[data-module="page_footer"]').click()
+    preview = page.frame_locator("#design-frame")
+    for style in ("columns", "four_columns"):
+        page.locator(f'[data-property="page_footer_style"][data-value="{style}"]').press("Enter")
+        expect(preview.locator("body")).to_have_attribute("data-design-page-footer-style", style)
+        expect(preview.locator(".page-text").first).to_contain_text("Lea Beispiel Timo Muster")
+        expect(preview.locator(".page-text").first).to_contain_text("HRB 123456")

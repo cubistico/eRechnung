@@ -240,6 +240,17 @@ table.items { margin-top: {{ space(5) }}; }
 .footer-bank .v, .footer-contact .v, .footer-registration .v { font-variant-numeric: tabular-nums; text-align: left; }
 .footer-registration .registration-start td, .footer-registration > div { padding-top: {{ space(2) }}; }
 .page-footer[data-style="two_columns"] .footer-columns > tbody > tr > td { width: 50%; }
+{% if design.page_footer_style == 'four_columns' or (design.page_footer_style == 'columns' and company.rows) %}
+.page-footer { color: #1a1a1a; }
+.footer-columns > tbody > tr > td { width: auto; }
+.footer-bank table { width: auto; max-width: 100%; margin-left: auto; }
+.page-footer[data-style="four_columns"] .footer-company > strong,
+.footer-heading { display: block; margin-bottom: {{ space(0.8) }}; }
+.footer-heading { color: #666; }
+.footer-register span { display: inline-block; max-width: 100%; }
+.footer-management > div { white-space: pre-line; }
+.footer-management > div:not(.footer-heading) + div { margin-top: {{ space(1) }}; }
+{% endif %}
 .footer-company .footer-contact .k { width: 1%; text-align: left; }
 .footer-company .footer-contact { margin-top: {{ space(2) }}; }
 {# Keep the aligned outer edge flush, including when inline entries wrap. #}

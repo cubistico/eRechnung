@@ -330,7 +330,7 @@ def test_header_lines_frame_the_complete_header(position, layout):
 
 
 @pytest.mark.parametrize('position', ['none', 'top', 'bottom', 'both'])
-@pytest.mark.parametrize('style', ['columns', 'two_columns', 'compact'])
+@pytest.mark.parametrize('style', design.CHOICES['page_footer_style'])
 def test_page_footer_lines_repeat_with_space_for_content_and_counter(position, style):
     from test_designer_layout_matrix import spacing_invoice
 
@@ -711,7 +711,7 @@ def test_retired_issuer_cannot_change_design(client):
 
 @pytest.mark.parametrize('language', ['de', 'en'])
 @pytest.mark.parametrize('font', design.CHOICES['font'])
-@pytest.mark.parametrize('style,alignment', [('columns', 'center'), ('two_columns', 'center'),
+@pytest.mark.parametrize('style,alignment', [('columns', 'center'), ('four_columns', 'center'), ('two_columns', 'center'),
                                            *[('compact', a) for a in design.CHOICES['page_footer_align']]])
 def test_footer_styles_fit_long_company_and_contact_details(font, style, alignment, language):
     seller = SELLER | {"name": "Beispielgesellschaft für Gestaltung und Kommunikation GmbH",
@@ -736,6 +736,23 @@ def test_footer_styles_fit_long_company_and_contact_details(font, style, alignme
         if box.element is not None:
             blocks.setdefault(box.element.get("class"), box)
     company, bank, contact = (blocks[key] for key in ("footer-company", "footer-bank", "footer-contact"))
+    if style == "four_columns":
+        taxes = blocks['footer-register']
+        for cell, key in ((company, 'name'), (contact, 'email'), (taxes, 'tax_number'), (bank, 'iban')):
+            texts = [b for b in cell.descendants() if getattr(b, 'text', '').strip()]
+            content_text = ''.join(b.text for b in texts)
+            assert ''.join(seller[key].split()) in ''.join(content_text.split())
+            if cell is company:
+                assert texts[0].style['font_weight'] >= 600
+                assert texts[0].style['color'] == texts[-1].style['color']
+            else:
+                assert texts[0].element.get('class') == 'footer-heading'
+                heading = texts[0].style['color'].coordinates
+                assert heading[0] == heading[1] == heading[2]
+                assert texts[-1].style['color'].coordinates[0] < heading[0] < 1
+            for text in texts:
+                assert text.position_x >= cell.content_box_x() - .1
+                assert text.position_x + text.width <= cell.content_box_x() + cell.width + .1
     footer_block = next(box for box in footer.descendants()
                         if box.element is not None and box.element.get('id') == 'invoice-page-footer')
     counter = next(box for box in footer.descendants()
@@ -768,6 +785,10 @@ def test_footer_styles_fit_long_company_and_contact_details(font, style, alignme
         assert company.position_x + company.width < bank.position_x
         if style == "columns":
             assert bank.position_x + bank.width < contact.position_x
+        elif style == "four_columns":
+            assert company.position_x + company.width < contact.position_x
+            assert contact.position_x + contact.width < taxes.position_x
+            assert taxes.position_x + taxes.width < bank.position_x
         else:
             assert contact.position_x == pytest.approx(company.content_box_x(), abs=.1)
             assert contact.position_y > company.content_box_y()
@@ -775,6 +796,30 @@ def test_footer_styles_fit_long_company_and_contact_details(font, style, alignme
     text = ''.join(''.join(p.extract_text().split()) for p in pdf.pages)
     for key in ("name", "email", "web", "iban", "tax_number"):
         assert ''.join(seller[key].split()) in text
+
+
+@pytest.mark.parametrize('contact,taxes,bank', list(product((False, True), repeat=3)))
+def test_four_column_footer_omits_empty_groups(contact, taxes, bank):
+    from lxml import html as lhtml
+
+    seller = SELLER | {'tax_number': 'HIDDEN-TAX-NUMBER', 'show_tax_number': False}
+    if not contact:
+        seller.update(phone='', email='')
+    if not taxes:
+        seller['vat_id'] = ''
+    if not bank:
+        seller['iban'] = ''
+    expected = [seller[key] for key in ('name', 'email', 'vat_id', 'iban') if seller[key]]
+    inv = {'number': 'FOUR-1', 'issue_date': '2026-12-04', 'language': 'de', 'tax_treatment': 'de_19',
+           'design': {'footer_position': 'page', 'page_footer_style': 'four_columns'}}
+    html, _ = render_invoice_preview(seller, BUYER, inv, [])
+    footer = lhtml.fromstring(html).get_element_by_id('invoice-page-footer')
+    columns = footer.xpath('./table[@class="footer-columns"]/tr/td')
+    assert not footer.xpath('.//td[@class="k"]')
+    assert seller['tax_number'] not in footer.text_content()
+    assert len(columns) == len(expected)
+    for cell, value in zip(columns, expected, strict=True):
+        assert value in cell.text_content()
 
 
 @pytest.mark.parametrize('position,style', [('flow', 'stacked'), ('flow', 'columns'), ('page', 'columns'), ('page', 'two_columns')])

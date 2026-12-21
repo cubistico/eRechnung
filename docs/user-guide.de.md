@@ -105,10 +105,11 @@ Original-Layout. Das Löschen ist sofort wirksam und nicht rückgängig zu mache
 Mitgelieferte Vorlagen lassen sich nicht löschen. Das Logo bleibt dem Aussteller
 zugeordnet und wird durch einen Vorlagenwechsel nicht ausgetauscht.
 
-Die Seitenfußzeile lässt sich auf **Aus**, **Drei Spalten**, **Zwei Spalten** oder
-**Kompakt** setzen. Auch ausgeschaltet bleibt ihr Bereich in der Designer-Vorschau
-anwählbar. Bei mehreren Seiten erscheint die Seitenzählung; im kompakten Fuß folgt
-sie der gewählten Ausrichtung. Vorschau und Export verwenden dieselben Seitenumbrüche.
+Die Seitenfußzeile lässt sich auf **Aus**, **Vier Spalten**, **Drei Spalten**,
+**Zwei Spalten** oder **Kompakt** setzen. Auch ausgeschaltet bleibt ihr Bereich in
+der Designer-Vorschau anwählbar. Bei mehreren Seiten erscheint die Seitenzählung.
+Im kompakten Fuß folgt sie der gewählten Ausrichtung. Vorschau und Export
+verwenden dieselben Seitenumbrüche.
 
 Das Design gilt für neue Exporte. Archivierte PDFs werden nicht nachträglich
 umgestaltet. Layoutvorlagen werden im Datenordner in `invoice_designs.json`
@@ -126,16 +127,23 @@ gespeicherte Positionen werden gemeinsam genutzt.
 
 Unter **Stammdaten → Gesellschaftsangaben** kannst du für jeden Aussteller
 Rechtsform, Sitz, Registergericht, Registernummer (z. B. `HRB 123456`) und die
-vollständigen Namen der Geschäftsführung eintragen. **Weitere rechtliche Angaben**
-bietet Platz für Angaben wie Vorstand und Aufsichtsratsvorsitz. Prüfe selbst,
-welche Angaben für deine Gesellschaft erforderlich sind.
+vollständigen Namen der Geschäftsführung eintragen. Verwende für jede Person
+eine eigene Zeile. Unter **Weitere rechtliche Angaben** ist Platz für Vorstand
+und Aufsichtsratsvorsitz. Prüfe selbst, welche Angaben für deine Gesellschaft
+erforderlich sind.
 
-Im PDF stehen die Angaben je nach Stil in der rechten Spalte der Seitenfußzeile
-oder als kompakte Zeile. Ist der Seitenfuß ausgeschaltet, erscheinen sie einmal
+Bei **Drei Spalten** stehen die Gesellschaftsangaben in der Mitte zwischen den
+Kontaktdaten und der Bankverbindung. Bei **Vier Spalten** erhalten Geschäftsführung
+und Registerangaben je eine eigene Spalte. Lässt du **Geschäftsführung** und
+**Weitere rechtliche Angaben** leer, stehen in der zweiten Spalte die Kontaktdaten.
+Leere Spalten entfallen.
+Bei **Zwei Spalten** stehen die Angaben unter der Bankverbindung, bei **Kompakt**
+in einer eigenen Zeile. Ist der Seitenfuß ausgeschaltet, erscheinen sie einmal
 bei den Zahlungsinformationen vor der Grußformel. Sehr lange Namenslisten
 können am Rechnungsende über mehrere Seiten weiterlaufen.
-In der XML-Datei steht die Registernummer in BT-30, die übrigen
-Angaben in BT-33. Die Beschriftungen folgen der Rechnungssprache. Deine Eingaben
+
+In der XML-Datei steht die Registernummer in BT-30, die übrigen Angaben in
+BT-33. Die Beschriftungen folgen der Rechnungssprache. Deine Eingaben
 bleiben in der Sprache, in der du sie erfasst hast. Leere Felder entfallen.
 
 Solange nur ein Profil vorhanden ist, bleibt die Oberfläche wie gewohnt. Ab dem

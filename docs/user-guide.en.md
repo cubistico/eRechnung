@@ -101,9 +101,10 @@ layout afterwards. Deletion is immediate and cannot be undone. Included template
 cannot be deleted. The logo remains assigned to the issuer; switching templates
 does not replace it.
 
-Set **Page footer** to **Off**, **Three columns**, **Two columns** or **Compact**.
-Even when off, its area remains selectable in the designer preview. Page numbers
-appear on multi-page invoices and follow the chosen alignment for compact footers.
+Set **Page footer** to **Off**, **Four columns**, **Three columns**, **Two columns**
+or **Compact**. Even when off, its area remains selectable in the designer
+preview. Page numbers appear on multi-page invoices and follow the chosen
+alignment for compact footers.
 Preview and export use the same page breaks.
 
 Design changes apply to new exports. Archived PDFs are not restyled. Layout
@@ -120,15 +121,20 @@ name saved in the sender details. Customers and their saved line items are share
 
 Open **Company details** in the sender details to enter the legal form, registered
 office, register court, registration number (e.g. `HRB 123456`) and full names of
-the managing directors for each issuer. Use **Additional legal information** for
-details such as board members and the chair of the supervisory board. Check which
-details your company needs to provide.
+the managing directors for each issuer. Enter one name per line. Use
+**Additional legal information** for details such as board members and the
+chair of the supervisory board. Check which details your company needs to provide.
 
-The PDF shows these details in the right column of the page footer or on a compact
-line, depending on the footer style. If the footer is off, they appear once with
-the payment details before the sign-off. Very long lists of names can continue
-across pages at the end of the invoice. The XML
-file contains the registration number in BT-30 and the other details in BT-33.
+With **Three columns**, company details appear between contact and bank details.
+With **Four columns**, directors and registration details have separate columns.
+If you leave both the directors and additional legal information blank, the second
+column shows contact details instead. Empty columns are omitted. **Two columns**
+places company details below the bank details. **Compact** gives them their own
+line. If the footer is off, they appear once with the payment details before
+the sign-off. Very long lists of names can continue across pages at the end of
+the invoice.
+
+The XML file contains the registration number in BT-30 and the other details in BT-33.
 Labels follow the invoice language. The app keeps your entries in their original
 language and omits empty fields.
 

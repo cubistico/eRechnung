@@ -303,10 +303,20 @@ def _company_layout(seller: dict, language: str, design: dict) -> dict:
             if lines(inline(fields), 174) <= 8:
                 break
         continuation = inline(rest)
-    # Allow for the widest label in the 58 mm or 87 mm column.
-    value_width = 32 if page and style == "columns" else 51
-    if style == "compact" or sum(lines(value, value_width, 7 if page else 10)
-                                 for value in fields.values()) > 10:
+    if style == "four_columns":
+        # Management and registration run alongside each other under headings.
+        management_lines = register_lines = 0
+        for key, value in fields.items():
+            if key in ("managing_directors", "legal_extra"):
+                management_lines += lines(value, 38)
+            else:
+                register_lines += lines(value, 38)
+        height = max(management_lines, register_lines)
+    else:
+        # Allow for the widest label in the 58 mm or 87 mm column.
+        value_width = 32 if page and style == "columns" else 51
+        height = sum(lines(value, value_width, 7 if page else 10) for value in fields.values())
+    if style == "compact" or height > 10:
         return {"inline": inline(fields), "continuation": continuation}
     return {"rows": fields, "continuation": continuation}
 

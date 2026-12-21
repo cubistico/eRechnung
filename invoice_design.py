@@ -46,7 +46,7 @@ CHOICES = {
     "footer": ("stacked", "columns", "compact"),
     "footer_position": ("flow", "page"),
     "signoff_position": ("left", "center", "right"),
-    "page_footer_style": ("columns", "two_columns", "compact"),
+    "page_footer_style": ("columns", "four_columns", "two_columns", "compact"),
     "page_footer_align": ("center", "left", "right"),
     "page_footer_vertical_align": ("top", "middle", "bottom"),
     "page_footer_line": ("top", "none", "bottom", "both"),

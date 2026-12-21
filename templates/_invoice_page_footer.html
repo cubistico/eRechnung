@@ -1,8 +1,26 @@
 {% from "_invoice_bank.html" import bank_rows %}
+{% set fields = company.rows or {} %}
 {% set two_columns = design.page_footer_style == 'two_columns' %}
-{% set separate_column = company.rows and not two_columns %}
+{% set four_columns = design.page_footer_style == 'four_columns' %}
+{% set company_columns = design.page_footer_style == 'columns' and fields %}
+{% set tax_number = seller.tax_number if seller.get('show_tax_number', True) else '' %}
+{% macro address() %}
+  <strong>{{ seller.name }}</strong>
+  {% if seller.subtitle %}<div>{{ seller.subtitle }}</div>{% endif %}
+  <div>{{ seller.address_line }}</div>
+  <div>{{ seller.postcode }} {{ seller.city }}</div>
+  {% if seller_country %}<div>{{ seller_country }}</div>{% endif %}
+{% endmacro %}
+{% macro tax_lines() %}
+  {% for label, value in [(ti.vat_id, seller.vat_id), (ti.tax_number, tax_number)] if value %}
+  <div>{{ label }}: {% if four_columns %}<span>{{ value }}</span>{% else %}{{ value }}{% endif %}</div>
+  {% endfor %}
+{% endmacro %}
+{% macro contact_lines() %}
+  {% for value in (seller.phone, seller.email, seller.web) if value %}<div>{{ value }}</div>{% endfor %}
+{% endmacro %}
 {% macro contact_details() %}
-  {% if not company.rows or seller.phone or seller.email or seller.web %}
+  {% if not fields or seller.phone or seller.email or seller.web %}
   <div class="footer-contact">
     <table>
       {% if seller.phone %}<tr><td class="k">{{ ti.phone }}</td><td class="v">{{ seller.phone }}</td></tr>{% endif %}
@@ -15,35 +33,80 @@
 {% macro registration() %}
   <div class="footer-registration">
     <table>
-      {% if two_columns and has_payment_account %}
-      {{ bank_rows(acct, akind, seller, ti, cancelled) }}
+      {% if two_columns %}
+        {% if has_payment_account %}{{ bank_rows(acct, akind, seller, ti, cancelled) }}{% endif %}
+        {{ company_rows(fields, ti, has_payment_account) }}
+      {% else %}
+        {% for label, value in [(ti.pdf_directors, fields.managing_directors), (ti.legal_form, fields.legal_form),
+             (ti.registered_office, fields.registered_office), (ti.register_court, fields.register_court),
+             (ti.pdf_register, fields.register_number), (ti.vat_id, seller.vat_id), (ti.tax_number, tax_number),
+             (ti.pdf_legal_extra, fields.legal_extra)] if value %}
+        <tr><td class="k">{{ label }}</td><td class="v">{{ value }}</td></tr>
+        {% endfor %}
       {% endif %}
-      {{ company_rows(company.rows, ti, two_columns and has_payment_account) }}
-      {% if separate_column and seller.vat_id %}<tr><td class="k">{{ ti.vat_id }}</td><td class="v">{{ seller.vat_id }}</td></tr>{% endif %}
-      {% if separate_column and seller.tax_number and seller.get('show_tax_number', True) %}<tr><td class="k">{{ ti.tax_number }}</td><td class="v">{{ seller.tax_number }}</td></tr>{% endif %}
     </table>
-    {% if company.rows.legal_extra %}<div>{{ company.rows.legal_extra }}</div>{% endif %}
+    {% if two_columns and fields.legal_extra %}<div>{{ fields.legal_extra }}</div>{% endif %}
   </div>
+{% endmacro %}
+{% macro titled_columns() %}
+  {% set management = fields.managing_directors or fields.legal_extra %}
+  <td class="footer-company">
+    {{ address() }}
+    {% if management %}{{ contact_lines() }}{% endif %}
+  </td>
+  {% if management %}
+  <td class="footer-management">
+    <div class="footer-heading">{{ ti.pdf_directors if fields.managing_directors else ti.sec_legal }}</div>
+    {% for value in (fields.managing_directors, fields.legal_extra) if value %}<div>{{ value }}</div>{% endfor %}
+  </td>
+  {% elif seller.phone or seller.email or seller.web %}
+  <td class="footer-contact">
+    <div class="footer-heading">{{ ti.sec_contact }}</div>
+    {{ contact_lines() }}
+  </td>
+  {% endif %}
+  {% if fields.register_court or fields.register_number or fields.legal_form or fields.registered_office or seller.vat_id or tax_number %}
+  <td class="footer-register">
+    <div class="footer-heading">
+      {% if fields.register_court %}{{ ti.register_court }}
+      {% elif fields.register_number %}{{ ti.pdf_register }}
+      {% elif fields.legal_form or fields.registered_office %}{{ ti.sec_legal }}
+      {% else %}{{ ti.sec_tax }}{% endif %}
+    </div>
+    {% if fields.register_court %}<div>{{ fields.register_court }}</div>{% endif %}
+    {% if fields.register_number %}<div>{{ fields.register_number }}</div>{% endif %}
+    {% if fields.legal_form %}<div>{{ ti.legal_form }}: {{ fields.legal_form }}</div>{% endif %}
+    {% if fields.registered_office %}<div>{{ ti.registered_office }}: {{ fields.registered_office }}</div>{% endif %}
+    {{ tax_lines() }}
+  </td>
+  {% endif %}
+  {% if has_payment_account %}
+  <td class="footer-bank">
+    <div class="footer-heading">{{ ti.pdf_bank_details }}</div>
+    {{ bank_rows(acct, akind, seller, ti, cancelled, stacked=true) }}
+  </td>
+  {% endif %}
 {% endmacro %}
 <footer id="invoice-page-footer" class="page-footer" data-design-module="page_footer" data-style="{{ design.page_footer_style }}">
   <table class="footer-columns"><tr>
-    <td class="footer-company">
-      <strong>{{ seller.name }}</strong>
-      {% if seller.subtitle %}<div>{{ seller.subtitle }}</div>{% endif %}
-      <div>{{ seller.address_line }}</div>
-      <div>{{ seller.postcode }} {{ seller.city }}</div>
-      {% if seller_country %}<div>{{ seller_country }}</div>{% endif %}
-      {% if not separate_column %}
-        {% if seller.vat_id %}<div>{{ ti.vat_id }}: {{ seller.vat_id }}</div>{% endif %}
-        {% if seller.tax_number and seller.get('show_tax_number', True) %}<div>{{ ti.tax_number }}: {{ seller.tax_number }}</div>{% endif %}
-      {% endif %}
-      {% if two_columns or company.rows %}{{ contact_details() }}{% endif %}
-    </td>
-    <td class="footer-bank">
-      {% if two_columns and company.rows %}{{ registration() }}
-      {% elif has_payment_account %}{{ bank_table(acct, akind, seller, ti, cancelled) }}{% endif %}
-    </td>
-    {% if not two_columns %}<td>{{ registration() if company.rows else contact_details() }}</td>{% endif %}
+    {% if four_columns %}
+      {{ titled_columns() }}
+    {% elif company_columns %}
+      <td class="footer-company">{{ address() }}{{ contact_lines() }}</td>
+      <td>{{ registration() }}</td>
+      {% if has_payment_account %}<td class="footer-bank">{{ bank_table(acct, akind, seller, ti, cancelled) }}</td>{% endif %}
+    {% else %}
+      <td class="footer-company">
+        {{ address() }}
+        {{ tax_lines() }}
+        {% if two_columns %}{{ contact_details() }}{% endif %}
+      </td>
+      <td class="footer-bank">
+        {% if two_columns and fields %}{{ registration() }}
+        {% elif has_payment_account %}{{ bank_table(acct, akind, seller, ti, cancelled) }}{% endif %}
+      </td>
+      {% if not two_columns %}<td>{{ contact_details() }}</td>{% endif %}
+    {% endif %}
   </tr></table>
   {% if company.inline %}<div class="seller-legal">{{ company.inline }}</div>{% endif %}
 </footer>

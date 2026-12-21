@@ -338,7 +338,7 @@ Speichern, Vorlagenwechsel, Logo-Verwaltung und Vorschau Schritt für Schritt.
 - **Rechnungsbetrag:** helle Fläche, Linie oder Akzentfläche. Die Textfarbe auf
   Akzentflächen wird automatisch für guten Kontrast gewählt.
 - **Rechnungsabschluss und Seitenfuß:** Grußformel, Bank- und Kontaktdaten;
-  Seitenfuß wahlweise aus, dreispaltig, zweispaltig oder kompakt. Horizontale und
+  Seitenfuß wahlweise aus, mit zwei bis vier Spalten oder kompakt. Horizontale und
   vertikale Ausrichtung sowie Linienart, Stärke und Abstand sind einstellbar.
   Seitenzahlen erscheinen bei mehrseitigen Rechnungen und folgen im kompakten Fuß
   der Textausrichtung. Das Zahlungskonto entspricht dem der XML.

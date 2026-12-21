@@ -157,7 +157,7 @@ def test_designer_pairwise_long_multipage_layout(case):
         assert ''.join(value.split()) in all_text
     if case['footer_position'] == 'page':
         for text in page_texts:
-            for value in (seller['name'], seller['bank_name'], seller['email']):
+            for value in (seller['name'], seller['bank_name'], seller['email'], seller['vat_id'], seller['tax_number']):
                 assert ''.join(value.split()) in text, 'Page footer details must repeat on every page'
 
 
@@ -549,7 +549,7 @@ def test_page_footer_spacing_has_visible_effect_in_every_style(style, font):
     assert leading[0] < leading[1] < leading[2]
 
 
-@pytest.mark.parametrize('style', ('columns', 'two_columns'))
+@pytest.mark.parametrize('style', ('columns', 'four_columns', 'two_columns'))
 @pytest.mark.parametrize('font', design.CHOICES['font'])
 @pytest.mark.parametrize('tall_bank', (False, True))
 def test_footer_vertical_alignment_moves_shorter_columns_on_every_page(style, font, tall_bank):
@@ -570,11 +570,12 @@ def test_footer_vertical_alignment_moves_shorter_columns_on_every_page(style, fo
             table = next(b for b in footer.descendants()
                          if type(b).__name__ == 'TableBox' and b.element.get('class') == 'footer-columns')
             row = table.children[0].children[0]
-            assert len(row.children) == (2 if style == 'two_columns' else 3)
+            assert len(row.children) == {'two_columns': 2, 'columns': 3, 'four_columns': 4}[style]
             heights = [cell.height for cell in row.children]
             assert max(heights) - min(heights) > 5, 'Exercise visibly different column heights'
             if tall_bank:
-                assert heights[1] > heights[0]
+                bank_index = 3 if style == 'four_columns' else 1
+                assert heights[bank_index] > heights[0]
             for cell in row.children:
                 assert cell.content_box_y() == pytest.approx(row.position_y + (row.height - cell.height) * factor, abs=.2)
                 assert cell.content_box_y() + cell.height <= row.position_y + row.height + .2

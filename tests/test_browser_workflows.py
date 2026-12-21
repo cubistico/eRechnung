@@ -338,7 +338,7 @@ def test_designer_letterhead_options_preview_save_and_reload(live_page):
     page.locator('[data-property="page_footer_style"][data-value="columns"]').click()
     expect(page.locator('#design-page-footer-settings')).to_be_visible()
     page.locator('#design-page-footer-line').select_option('none')
-    for style in ('columns', 'two_columns', 'compact'):
+    for style in ('four_columns', 'columns', 'two_columns', 'compact'):
         page.locator(f'[data-property="page_footer_style"][data-value="{style}"]').click()
         expect(preview.locator('body')).to_have_attribute('data-design-page-footer-style', style)
     expect(preview.locator('[data-design-module="page_footer"]')).to_be_in_viewport()
@@ -722,7 +722,7 @@ def test_designer_variant_switches_keep_gaps_and_use_full_preview_height(live_pa
     page.locator('#design-back').click()
     page.locator('[data-module="page_footer"]').click()
     assert_gaps(edit(page.locator('[data-property="page_footer_style"][data-value="columns"]').click))
-    for value in ('two_columns', 'compact', 'columns'):
+    for value in ('four_columns', 'two_columns', 'compact', 'columns'):
         assert_gaps(edit(page.locator(f'[data-property="page_footer_style"][data-value="{value}"]').click))
     assert_gaps(edit(page.locator('[data-property="page_footer_style"][data-value="off"]').click))
 
@@ -1882,7 +1882,7 @@ def test_designer_compact_footer_alignment_persists_and_can_be_undone(live_page,
     expect(group.locator('[data-value="center"]')).to_have_attribute('aria-pressed', 'true')
     page.locator('#design-redo').click()
     expect(group.locator('[data-value="right"]')).to_have_attribute('aria-pressed', 'true')
-    for style in ('columns', 'two_columns', 'off'):
+    for style in ('four_columns', 'columns', 'two_columns', 'off'):
         page.locator(f'[data-property="page_footer_style"][data-value="{style}"]').click()
         expect(group).to_be_hidden()
         expect(group.locator('button:disabled')).to_have_count(3)
@@ -1916,8 +1916,10 @@ def test_designer_footer_vertical_alignment_persists_and_can_be_undone(live_page
     preview = page.frame_locator('#design-frame')
     group = page.locator('#design-page-footer-vertical-alignment')
     expect(group).to_be_hidden()
-    for style in ('columns', 'two_columns'):
-        page.locator(f'[data-property="page_footer_style"][data-value="{style}"]').click()
+    four_columns = page.locator('[data-property="page_footer_style"][data-value="four_columns"]')
+    expect(four_columns).to_have_accessible_name('Vier Spalten' if language == 'de' else 'Four columns')
+    for style in ('columns', 'two_columns', 'four_columns'):
+        page.locator(f'[data-property="page_footer_style"][data-value="{style}"]').press('Enter')
         expect(group).to_be_visible()
         expect(group.locator('h5')).to_have_text(
             'Spalten · vertikale Ausrichtung' if language == 'de' else 'Columns · vertical alignment')
@@ -1932,7 +1934,7 @@ def test_designer_footer_vertical_alignment_persists_and_can_be_undone(live_page
         page.locator(f'[data-property="page_footer_style"][data-value="{style}"]').click()
         expect(group).to_be_hidden()
         expect(group.locator('button:disabled')).to_have_count(3)
-        page.locator('[data-property="page_footer_style"][data-value="two_columns"]').click()
+        four_columns.press('Space')
         expect(group.locator('[data-value="bottom"]')).to_have_attribute('aria-pressed', 'true')
     page.locator('#design-reset-section').click()
     expect(group).to_be_hidden()
@@ -1944,9 +1946,12 @@ def test_designer_footer_vertical_alignment_persists_and_can_be_undone(live_page
         page.locator('#design-save').click()
     assert saved.value.status == 200
     assert saved.value.request.post_data_json['settings']['page_footer_vertical_align'] == 'bottom'
+    assert saved.value.request.post_data_json['settings']['page_footer_style'] == 'four_columns'
     page.locator('#design-open').click()
     page.locator('[data-module="page_footer"]').click()
     expect(group).to_be_visible()
+    expect(four_columns).to_have_attribute('aria-pressed', 'true')
+    expect(preview.locator('body')).to_have_attribute('data-design-page-footer-style', 'four_columns')
     expect(group.locator('[data-value="bottom"]')).to_have_attribute('aria-pressed', 'true')
     expect(preview.locator('body')).to_have_attribute('data-design-page-footer-vertical-align', 'bottom')
 

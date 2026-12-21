@@ -145,7 +145,7 @@
     const compactFooter = draft.footer_position === 'page' && draft.page_footer_style === 'compact';
     $('page-footer-alignment').hidden = !compactFooter;
     dialog.querySelectorAll('[data-property="page_footer_align"]').forEach(button => { button.disabled = !compactFooter; });
-    const columnFooter = draft.footer_position === 'page' && ['columns', 'two_columns'].includes(draft.page_footer_style);
+    const columnFooter = draft.footer_position === 'page' && !compactFooter;
     $('page-footer-vertical-alignment').hidden = !columnFooter;
     dialog.querySelectorAll('[data-property="page_footer_vertical_align"]').forEach(button => { button.disabled = !columnFooter; });
     $('closing-layout').hidden = draft.footer_position === 'page';

@@ -326,7 +326,7 @@ explains saving, switching templates, managing logos and checking the preview.
 - **Invoice total:** light fill, line or accent fill. Text on accent fills
   automatically uses a contrasting color.
 - **Closing and page footer:** sign-off, bank and contact details; page footer off,
-  three columns, two columns or compact. Horizontal and vertical alignment and line
+  two to four columns or compact. Horizontal and vertical alignment and line
   style, weight and spacing are configurable. Multi-page invoices show page numbers,
   following the text alignment in compact footers. The payment account matches the XML.
 
