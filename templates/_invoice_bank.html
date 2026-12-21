@@ -1,5 +1,4 @@
-{% macro bank_table(acct, akind, seller, ti, cancelled) %}
-    <table>
+{% macro bank_rows(acct, akind, seller, ti, cancelled) %}
       <tr><td class="k">{{ ti.account_holder if cancelled else ti.pdf_payable_to }}</td><td class="v">{{ acct.account_name or seller.name }}</td></tr>
       {% if acct.bank_name %}<tr><td class="k">{{ ti.bank_name.split(' ')[0] }}</td><td class="v">{{ acct.bank_name }}</td></tr>{% endif %}
       {% if akind == 'intl' %}
@@ -10,5 +9,13 @@
         <tr><td class="k">{{ ti.iban }}</td><td class="v">{{ acct.iban }}</td></tr>
         {% if acct.bic %}<tr><td class="k">{{ ti.bic }}</td><td class="v">{{ acct.bic }}</td></tr>{% endif %}
       {% endif %}
-    </table>
+{% endmacro %}
+{% macro bank_table(acct, akind, seller, ti, cancelled) %}
+    <table>{{ bank_rows(acct, akind, seller, ti, cancelled) }}</table>
+{% endmacro %}
+
+{% macro company_rows(fields, ti, after_bank=false) %}
+  {% for key, value in fields.items() if key != 'legal_extra' %}
+  <tr{% if loop.first and after_bank %} class="registration-start"{% endif %}><td class="k">{{ ti[key] }}</td><td class="v">{{ value }}</td></tr>
+  {% endfor %}
 {% endmacro %}

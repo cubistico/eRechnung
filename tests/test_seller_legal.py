@@ -68,37 +68,65 @@ def test_company_details_persist_per_issuer_and_in_archived_invoice(client):
     revised = path.read_bytes()
     xml = extract_xml_from_pdf(revised).decode()
     assert "HRB 123456" in xml and "Geschäftsführung" in xml
-    assert "Sitz: Hamburg" in PdfReader(io.BytesIO(revised)).pages[0].extract_text()
+    text = PdfReader(io.BytesIO(revised)).pages[0].extract_text()
+    assert "Sitz" in text and "Hamburg" in text
 
 
-@pytest.mark.parametrize("style", ["off", "columns", "two_columns", "compact"])
-def test_company_details_once_per_page_or_after_signoff(style):
+@pytest.mark.parametrize("style", ["columns", "two_columns", "compact"])
+def test_company_details_follow_footer_layout_on_every_page(style):
     seller, buyer, inv, items = curated_invoice("clear-v1", "long", "de")
-    inv["design"] = inv["design"] | (
-        {"footer_position": "flow"} if style == "off" else {"page_footer_style": style}
-    )
+    seller.update(tax_number="123/456/78910", show_tax_number=False)
+    inv["design"] = inv["design"] | {"page_footer_style": style}
     markup = render_invoice_preview(seller | DETAILS, buyer, inv, items)[0]
     assert "Zusatz &lt;A&gt; &amp; B" in markup
-    legal = html.fromstring(markup).xpath('//*[@class="seller-legal"]')[0]
-    assert legal.xpath('ancestor-or-self::*[@data-design-module]/@data-design-module') == [
-        "footer" if style == "off" else "page_footer"
-    ]
+    footer = html.fromstring(markup).get_element_by_id("invoice-page-footer")
+    columns = footer.xpath('./table[@class="footer-columns"]/tr/td')
+    if style == "compact":
+        assert footer.xpath('./div[@class="seller-legal"]')[0].text.startswith("GmbH · Sitz: Hamburg")
+    else:
+        assert len(columns) == (3 if style == "columns" else 2)
+        assert seller["email"] in columns[0].text_content()
+        assert seller["iban"] in columns[1].text_content()
+        assert "HRB 123456" in columns[-1].text_content()
+        assert not footer.xpath('./div[@class="seller-legal"]')
+    pages = PdfReader(io.BytesIO(render_html_pdf(markup))).pages
+    assert len(pages) > 1
+    for page in pages:
+        text = page.extract_text()
+        assert seller["tax_number"] not in text
+        for value in ("HRB 123456", "Sitz", "Geschäftsführung", "Zweite Zeile", seller["vat_id"]):
+            assert text.count(value) == 1
+
+
+@pytest.mark.parametrize("closing", ["stacked", "compact", "columns"])
+@pytest.mark.parametrize("with_bank", [True, False])
+def test_company_details_without_page_footer_precede_signoff(closing, with_bank):
+    seller, buyer, inv, items = curated_invoice("standard", "long", "de")
+    inv["design"] = inv["design"] | {"footer": closing}
+    if not with_bank:
+        seller["iban"] = ""
+    markup = render_invoice_preview(seller | DETAILS, buyer, inv, items)[0]
+    root = html.fromstring(markup)
+    assert not root.xpath('//footer')
+    payment = root.xpath('//*[@class="company-payment"]')[0]
+    assert "HRB 123456" in payment.text_content()
+    assert bool(payment.xpath('./div[@class="pay"]')) == with_bank
+    assert payment.getnext().get("class") == "signoff"
     pages = PdfReader(io.BytesIO(render_html_pdf(markup))).pages
     assert len(pages) > 1
     for index, page in enumerate(pages):
         text = page.extract_text()
-        expected = int(style != "off" or index == len(pages) - 1)
-        for value in ("HRB 123456", "Sitz: Hamburg", "Geschäftsführung", "Zweite Zeile"):
-            assert text.count(value) == expected
+        assert text.count("HRB 123456") == int(index == len(pages) - 1)
 
 
 def test_long_company_information_can_continue_on_another_page():
     seller, buyer, inv, items = curated_invoice("editorial-v1", "short", "en")
     names = [f"Alex Example-{i:03}" for i in range(120)]
-    seller.update(managing_directors="\n".join(names))
+    seller.update(register_number="HRB 123456", managing_directors="\n".join(names))
     markup = render_invoice_preview(seller, buyer, inv, items)[0]
     pages = paginated_preview(markup)["pages"]
     assert len(pages) > 1
+    assert all("HRB 123456" in page["text"] for page in pages)
     assert all(any(r["module"] == "footer" for r in page["regions"])
                for page in pages if "Alex Example" in page["text"])
     text = "\n".join(page["text"] for page in pages)

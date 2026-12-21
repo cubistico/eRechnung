@@ -124,8 +124,10 @@ the managing directors for each issuer. Use **Additional legal information** for
 details such as board members and the chair of the supervisory board. Check which
 details your company needs to provide.
 
-The PDF shows these details in the page footer. If the footer is off or the text
-is too long for it, the details appear once at the end of the invoice. The XML
+The PDF shows these details in the right column of the page footer or on a compact
+line, depending on the footer style. If the footer is off, they appear once with
+the payment details before the sign-off. Very long lists of names can continue
+across pages at the end of the invoice. The XML
 file contains the registration number in BT-30 and the other details in BT-33.
 Labels follow the invoice language. The app keeps your entries in their original
 language and omits empty fields.

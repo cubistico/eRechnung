@@ -130,9 +130,11 @@ vollständigen Namen der Geschäftsführung eintragen. **Weitere rechtliche Anga
 bietet Platz für Angaben wie Vorstand und Aufsichtsratsvorsitz. Prüfe selbst,
 welche Angaben für deine Gesellschaft erforderlich sind.
 
-Im PDF stehen die Angaben in der Seitenfußzeile. Ist sie ausgeschaltet oder
-ist der Text für die Fußzeile zu lang, erscheinen die Angaben einmal am
-Rechnungsende. In der XML-Datei steht die Registernummer in BT-30, die übrigen
+Im PDF stehen die Angaben je nach Stil in der rechten Spalte der Seitenfußzeile
+oder als kompakte Zeile. Ist der Seitenfuß ausgeschaltet, erscheinen sie einmal
+bei den Zahlungsinformationen vor der Grußformel. Sehr lange Namenslisten
+können am Rechnungsende über mehrere Seiten weiterlaufen.
+In der XML-Datei steht die Registernummer in BT-30, die übrigen
 Angaben in BT-33. Die Beschriftungen folgen der Rechnungssprache. Deine Eingaben
 bleiben in der Sprache, in der du sie erfasst hast. Leere Felder entfallen.
 

@@ -102,14 +102,11 @@
   {% include "_invoice_design_css.html" %}
 </style>
 </head>
-{% from "_invoice_bank.html" import bank_table %}
+{% from "_invoice_bank.html" import bank_table, company_rows %}
   {% set acct = bank if bank else {'iban': seller.iban, 'bic': seller.bic, 'bank_name': seller.bank_name, 'account_name': seller.account_name, 'account_number': seller.account_number, 'routing': seller.routing, 'swift': seller.swift, 'kind': seller.bank_kind} %}
   {% set akind = acct.kind or ('intl' if acct.account_number else 'iban') %}
   {% set has_payment_account = (akind == 'intl' and acct.account_number) or (akind != 'intl' and acct.iban) %}
 <body class="{{ body_class }}" data-design-font="{{ design.font }}" data-design-header="{{ design.header }}" data-design-sender-align="{{ design.sender_align }}" data-design-recipient-align="{{ design.recipient_align }}" data-design-logo-size="{{ design.logo_size }}" data-design-details="{{ design.details }}" data-design-details-align="{{ design.details_align }}" data-design-table="{{ design.table }}" data-design-table-stripes="{{ design.table_stripes }}" data-design-total="{{ design.total }}" data-design-footer="{{ design.footer }}" data-design-density="{{ design.density }}" data-design-footer-position="{{ design.footer_position }}">
-  {% macro company_details() %}
-  <div class="seller-legal"{% if legal_position != 'page' %} data-design-module="footer"{% endif %}>{{ legal_details }}</div>
-  {% endmacro %}
   {% if design.footer_position == 'page' %}{% include "_invoice_page_footer.html" %}{% endif %}
   {% macro brand_mark() %}
   {% if seller.logo %}<div class="brand-mark" data-align="{{ design.logo_align }}"><img src="{{ seller.logo }}" alt=""></div>{% endif %}
@@ -224,8 +221,20 @@
   </div>
   {% endif %}
 
-  {% if design.footer_position != 'page' and has_payment_account %}
+  {% if design.footer_position != 'page' %}
+  {% if company %}<div class="company-payment">{% endif %}
+  {% if has_payment_account %}
   <div class="pay">{{ bank_table(acct, akind, seller, ti, cancelled) }}</div>
+  {% endif %}
+  {% if company.rows %}
+  <div class="pay payment-registration">
+    <table>{{ company_rows(company.rows, ti) }}</table>
+    {% if company.rows.legal_extra %}<div>{{ company.rows.legal_extra }}</div>{% endif %}
+  </div>
+  {% elif company.inline %}
+  <div class="seller-legal">{{ company.inline }}</div>
+  {% endif %}
+  {% if company %}</div>{% endif %}
   {% endif %}
 
   <div class="signoff">
@@ -233,8 +242,7 @@
     <div class="name">{{ seller.name }}</div>
   </div>
   </div>
-  {% if legal_position == 'flow' %}{{ company_details() }}{% endif %}
   </section>
-  {% if legal_position == 'overflow' %}{{ company_details() }}{% endif %}
+  {% if company.continuation %}<div class="seller-legal continuation" data-design-module="footer">{{ company.continuation }}</div>{% endif %}
 </body>
 </html>

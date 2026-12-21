@@ -14,7 +14,7 @@ from jinja2 import Environment, FileSystemLoader, select_autoescape
 from countries import COUNTRIES
 from i18n import t as translate
 from invoice_design import compact_header_layout, logo_dimensions, render_style, text_width
-from seller_legal import legal_information
+from seller_legal import company_fields, legal_information
 from zugferd import TAX_TREATMENTS, _dec, compute_totals, fmt_money, loc, payment_amounts
 
 
@@ -277,14 +277,38 @@ def _item_column_widths(items, currency: str, lang: str, font: str) -> tuple[int
     return 82 - price - total, 18, price, total
 
 
-def _legal_position(details: str, design: dict) -> str:
-    """Keep long lists out of the running footer so they can break across pages."""
-    if not details:
-        return ""
-    width = 174 * 72 / 25.4  # Inner page width in points, as in compact_header_layout.
-    lines = sum(max(1, math.ceil(text_width(line, design["font"], 7) / width))
-                for line in details.splitlines())
-    return design["footer_position"] if lines <= 6 else "overflow"
+def _company_layout(seller: dict, language: str, design: dict) -> dict:
+    """Prefer key/value rows. A long list gets the whole width before it needs extra pages."""
+    fields = company_fields(seller)
+    if not fields:
+        return {}
+    page = design["footer_position"] == "page"
+    style = design["page_footer_style"] if page else design["footer"]
+
+    def lines(text, width_mm, size=7):
+        width = width_mm * 72 / 25.4
+        return sum(max(1, math.ceil(text_width(line, design["font"], size) / width))
+                   for line in text.splitlines())
+
+    def inline(values):
+        return legal_information(values, language, include_register_number=True)
+
+    # Running footers cannot break across pages. Keep the register entries in
+    # place even when a very long list of names requires a separate continuation.
+    continuation = ""
+    if lines(inline(fields), 174) > 8:
+        rest = {}
+        for key in reversed(list(fields)):
+            rest[key] = fields.pop(key)
+            if lines(inline(fields), 174) <= 8:
+                break
+        continuation = inline(rest)
+    # Allow for the widest label in the 58 mm or 87 mm column.
+    value_width = 32 if page and style == "columns" else 51
+    if style == "compact" or sum(lines(value, value_width, 7 if page else 10)
+                                 for value in fields.values()) > 10:
+        return {"inline": inline(fields), "continuation": continuation}
+    return {"rows": fields, "continuation": continuation}
 
 
 def render_invoice_preview(seller, buyer, inv, items, mode=""):
@@ -308,7 +332,6 @@ def render_invoice_preview(seller, buyer, inv, items, mode=""):
     design = render_style(inv.get("design"))
     ti = translate(inv_lang)
     seller_country = format_seller_country(seller, buyer, inv_lang)
-    legal_details = legal_information(seller, inv_lang, include_register_number=True)
     compact_facts = [str(value) for value in (seller.get("subtitle"), seller.get("address_line"),
                      " ".join(str(seller.get(k) or "") for k in ("postcode", "city")).strip(), seller_country) if value]
     for key, label in (("phone", ti["phone"]), ("email", ti["email"]), ("web", ti["web"].split(" ")[0])):
@@ -332,8 +355,7 @@ def render_invoice_preview(seller, buyer, inv, items, mode=""):
         body_class=body_class,
         seller=seller,
         seller_country=seller_country,
-        legal_details=legal_details,
-        legal_position=_legal_position(legal_details, design),
+        company=_company_layout(seller, inv_lang, design),
         bank=bank,
         buyer=buyer,
         buyer_address_lines=format_buyer_address(buyer, inv_lang),
