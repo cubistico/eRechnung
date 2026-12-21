@@ -162,11 +162,16 @@ def test_compact_closing_without_page_footer_keeps_bank_and_directors_on_one_lin
               if box.element is not None and type(box).__name__ == "BlockBox"}
     pay = blocks["pay"]
     assert len(pay.children) == 1
-    bank = [b.text.strip() for b in pay.descendants() if getattr(b, "text", "").strip()]
-    assert bank == ["Bankverbindung", seller["account_name"], seller["iban"], "Beispielbank", seller["bic"]]
+    bank = [b for b in pay.descendants() if getattr(b, "text", "").strip()]
+    assert all(b.style["font_size"] == pay.style["font_size"] for b in bank)
+    text = " ".join("".join(b.text for b in bank).split())
+    assert text == f"Bankverbindung: {seller['account_name']} • {seller['iban']} • Beispielbank • {seller['bic']}"
+    signoff = blocks["signoff"]
+    assert pay.position_y + pay.height <= signoff.position_y
     if registered:
         legal = blocks["seller-legal"]
-        assert pay.position_y + pay.height <= legal.position_y < blocks["signoff"].position_y
+        assert signoff.position_y + signoff.height <= legal.position_y
+        assert blocks["name"].position_y + blocks["name"].height <= legal.position_y
         assert len(legal.children) == 1
         assert legal.element.text == ("Sitz: Düren · Amtsgericht Düren · HRB 442213 · "
                                       "Geschäftsführung: Daniel Crostini, Laura Schmagenfeld")
@@ -200,7 +205,7 @@ def test_compact_footer_fits_contact_bank_and_directors_in_one_line_each(registe
 
 @pytest.mark.parametrize("closing", ["stacked", "compact", "columns"])
 @pytest.mark.parametrize("with_bank", [True, False])
-def test_company_details_without_page_footer_precede_signoff(closing, with_bank):
+def test_company_details_without_page_footer_follow_closing_layout(closing, with_bank):
     seller, buyer, inv, items = curated_invoice("standard", "long", "de")
     inv["design"] = inv["design"] | {"footer": closing}
     if not with_bank:
@@ -208,10 +213,17 @@ def test_company_details_without_page_footer_precede_signoff(closing, with_bank)
     markup = render_invoice_preview(seller | DETAILS, buyer, inv, items)[0]
     root = html.fromstring(markup)
     assert not root.xpath('//footer')
-    payment = root.xpath('//*[@class="company-payment"]')[0]
-    assert "HRB 123456" in payment.text_content()
-    assert bool(payment.xpath('./div[@class="pay"]')) == with_bank
-    assert payment.getnext().get("class") == "signoff"
+    closing_block = root.xpath('//*[@class="payment-end"]')[0]
+    signoff = closing_block.find('./div[@class="signoff"]')
+    if closing == "compact":
+        assert not closing_block.xpath('.//*[@class="company-payment"]')
+        assert "HRB 123456" in signoff.getnext().text_content()
+        assert bool(closing_block.xpath('./div[@class="pay"]')) == with_bank
+    else:
+        payment = closing_block.find('./div[@class="company-payment"]')
+        assert "HRB 123456" in payment.text_content()
+        assert bool(payment.xpath('./div[@class="pay"]')) == with_bank
+        assert payment.getnext() == signoff
     pages = PdfReader(io.BytesIO(render_html_pdf(markup))).pages
     assert len(pages) > 1
     for index, page in enumerate(pages):

@@ -145,11 +145,11 @@ Kontoinhaber, IBAN, Bank und BIC. Leere Felder und Spalten entfallen.
   Sind **Geschäftsführung** und **Weitere rechtliche Angaben** leer, stehen in der
   zweiten Spalte die Kontaktdaten.
 
-Ist der Seitenfuß ausgeschaltet, erscheinen die Gesellschaftsangaben einmal bei
-den Zahlungsinformationen. Wählst du im Rechnungsabschluss **Kompakt**, stehen die
-Bankdaten unter einer gemeinsamen Bezeichnung in einer Zeile, soweit der Platz
-reicht. Darunter folgen die Gesellschaftsangaben. Sehr lange Namenslisten können
-am Rechnungsende über mehrere Seiten weiterlaufen.
+Ist der Seitenfuß ausgeschaltet, erscheinen die Gesellschaftsangaben einmal am
+Rechnungsende. Bei **Kompakt** trennt ein Punkt (•) die einzelnen Bankangaben.
+Die Gesellschaftsangaben stehen unter der Grußformel und dem Namen des Ausstellers.
+Bei **Untereinander** und **Zwei Spalten** stehen sie bei den Zahlungsinformationen.
+Sehr lange Namenslisten können sich über mehrere Seiten erstrecken.
 
 In der XML-Datei steht die Registernummer in BT-30, die übrigen Angaben in
 BT-33. Die Beschriftungen folgen der Rechnungssprache. Deine Eingaben

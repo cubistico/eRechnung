@@ -221,32 +221,30 @@
   </div>
   {% endif %}
 
-  {% if design.footer_position != 'page' %}
-  {% if company %}<div class="company-payment">{% endif %}
-  {% if has_payment_account %}
-  <div class="pay">
-    {% if design.footer == 'compact' %}
-      {{ bank_details(acct, akind, seller, ti) }}
-    {% else %}
-      {{ bank_table(acct, akind, seller, ti, cancelled) }}
+  {% set compact_closing = design.footer_position == 'flow' and design.footer == 'compact' %}
+  {% if compact_closing %}
+    {% if has_payment_account %}<div class="pay">{{ bank_details(acct, akind, seller, ti, inline=true) }}</div>{% endif %}
+  {% elif design.footer_position == 'flow' %}
+    {% if company %}<div class="company-payment">{% endif %}
+    {% if has_payment_account %}<div class="pay">{{ bank_table(acct, akind, seller, ti, cancelled) }}</div>{% endif %}
+    {% if company.rows %}
+    <div class="pay payment-registration">
+      <table>{{ company_rows(company.rows, ti) }}</table>
+      {% if company.rows.legal_extra %}<div>{{ company.rows.legal_extra }}</div>{% endif %}
+    </div>
+    {% elif company.inline %}
+    <div class="seller-legal">{{ company.inline }}</div>
     {% endif %}
-  </div>
-  {% endif %}
-  {% if company.rows %}
-  <div class="pay payment-registration">
-    <table>{{ company_rows(company.rows, ti) }}</table>
-    {% if company.rows.legal_extra %}<div>{{ company.rows.legal_extra }}</div>{% endif %}
-  </div>
-  {% elif company.inline %}
-  <div class="seller-legal">{{ company.inline }}</div>
-  {% endif %}
-  {% if company %}</div>{% endif %}
+    {% if company %}</div>{% endif %}
   {% endif %}
 
   <div class="signoff">
     <div>{{ design.signoff or ti.letter_greeting }}</div>
     <div class="name">{{ seller.name }}</div>
   </div>
+  {% if compact_closing and company.inline %}
+  <div class="seller-legal">{{ company.inline }}</div>
+  {% endif %}
   </div>
   </section>
   {% if company.continuation %}<div class="seller-legal continuation" data-design-module="footer">{{ company.continuation }}</div>{% endif %}
