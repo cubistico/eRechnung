@@ -1,13 +1,9 @@
-{% macro bank_rows(acct, akind, seller, ti, cancelled, stacked=false) %}
+{% macro bank_table(acct, akind, seller, ti, cancelled) %}
   {% macro entry(label, value) %}
-    {% if stacked %}
-      <div>{% if label %}{{ label }}: {% endif %}{{ value }}</div>
-    {% else %}
-      <tr><td class="k">{{ label }}</td><td class="v">{{ value }}</td></tr>
-    {% endif %}
+    <tr><td class="k">{{ label }}</td><td class="v">{{ value }}</td></tr>
   {% endmacro %}
-  {% set payee = ti.account_holder if cancelled else ti.pdf_payable_to %}
-  {{ entry('' if stacked else payee, acct.account_name or seller.name) }}
+  <table>
+  {{ entry(ti.account_holder if cancelled else ti.pdf_payable_to, acct.account_name or seller.name) }}
   {% if acct.bank_name %}{{ entry(ti.bank_name.split(' ')[0], acct.bank_name) }}{% endif %}
   {% if akind == 'intl' %}
     {{ entry(ti.pdf_account_number, acct.account_number) }}
@@ -17,13 +13,11 @@
     {{ entry(ti.iban, acct.iban) }}
     {% if acct.bic %}{{ entry(ti.bic, acct.bic) }}{% endif %}
   {% endif %}
-{% endmacro %}
-{% macro bank_table(acct, akind, seller, ti, cancelled) %}
-    <table>{{ bank_rows(acct, akind, seller, ti, cancelled) }}</table>
+  </table>
 {% endmacro %}
 
-{% macro company_rows(fields, ti, after_bank=false) %}
+{% macro company_rows(fields, ti) %}
   {% for key, value in fields.items() if key != 'legal_extra' %}
-  <tr{% if loop.first and after_bank %} class="registration-start"{% endif %}><td class="k">{{ ti[key] }}</td><td class="v">{{ value }}</td></tr>
+  <tr><td class="k">{{ ti[key] }}</td><td class="v">{{ value }}</td></tr>
   {% endfor %}
 {% endmacro %}

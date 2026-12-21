@@ -132,15 +132,22 @@ eine eigene Zeile. Unter **Weitere rechtliche Angaben** ist Platz für Vorstand
 und Aufsichtsratsvorsitz. Prüfe selbst, welche Angaben für deine Gesellschaft
 erforderlich sind.
 
-Bei **Drei Spalten** stehen die Gesellschaftsangaben in der Mitte zwischen den
-Kontaktdaten und der Bankverbindung. Bei **Vier Spalten** erhalten Geschäftsführung
-und Registerangaben je eine eigene Spalte. Lässt du **Geschäftsführung** und
-**Weitere rechtliche Angaben** leer, stehen in der zweiten Spalte die Kontaktdaten.
-Leere Spalten entfallen.
-Bei **Zwei Spalten** stehen die Angaben unter der Bankverbindung, bei **Kompakt**
-in einer eigenen Zeile. Ist der Seitenfuß ausgeschaltet, erscheinen sie einmal
-bei den Zahlungsinformationen vor der Grußformel. Sehr lange Namenslisten
-können am Rechnungsende über mehrere Seiten weiterlaufen.
+Im Seitenfuß stehen unter **Bankverbindung** bei einem IBAN-Konto der Reihe nach
+Kontoinhaber, IBAN, Bank und BIC. Leere Felder und Spalten entfallen.
+
+- **Kompakt** fasst Name, Anschrift und Kontaktdaten in einer Zeile zusammen,
+  soweit der Platz reicht. Bankverbindung und Gesellschaftsangaben folgen jeweils
+  in einer eigenen Zeile.
+- **Zwei Spalten** zeigt die Geschäftsführung unter den Kontaktdaten und die
+  Registerangaben unter der Bankverbindung.
+- **Drei Spalten** zeigt die Gesellschaftsangaben zwischen Kontakt und Bankverbindung.
+- **Vier Spalten** gibt Geschäftsführung und Registerangaben je eine eigene Spalte.
+  Sind **Geschäftsführung** und **Weitere rechtliche Angaben** leer, stehen in der
+  zweiten Spalte die Kontaktdaten.
+
+Ist der Seitenfuß ausgeschaltet, erscheinen die Gesellschaftsangaben einmal bei
+den Zahlungsinformationen vor der Grußformel. Sehr lange Namenslisten können am
+Rechnungsende über mehrere Seiten weiterlaufen.
 
 In der XML-Datei steht die Registernummer in BT-30, die übrigen Angaben in
 BT-33. Die Beschriftungen folgen der Rechnungssprache. Deine Eingaben

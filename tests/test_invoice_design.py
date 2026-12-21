@@ -709,6 +709,14 @@ def test_retired_issuer_cannot_change_design(client):
     assert (m.SELLER_FILE.parent / design.FILE_NAME).read_bytes() == before
 
 
+def _footer_blocks(footer):
+    blocks = {}
+    for box in footer.descendants():
+        if box.element is not None:
+            blocks.setdefault(box.element.get('class'), box)
+    return blocks
+
+
 @pytest.mark.parametrize('language', ['de', 'en'])
 @pytest.mark.parametrize('font', design.CHOICES['font'])
 @pytest.mark.parametrize('style,alignment', [('columns', 'center'), ('four_columns', 'center'), ('two_columns', 'center'),
@@ -731,11 +739,12 @@ def test_footer_styles_fit_long_company_and_contact_details(font, style, alignme
             assert box.position_y + box.height <= page.height - 6 * 96 / 25.4
             assert box.position_x >= 18 * 96 / 25.4 - .1
             assert box.position_x + box.width <= page.width - 18 * 96 / 25.4 + .1
-    blocks = {}
-    for box in footer.descendants():
-        if box.element is not None:
-            blocks.setdefault(box.element.get("class"), box)
-    company, bank, contact = (blocks[key] for key in ("footer-company", "footer-bank", "footer-contact"))
+    blocks = _footer_blocks(footer)
+    company, bank = blocks['footer-company'], blocks['footer-bank']
+    if style in ('compact', 'two_columns'):
+        assert 'footer-contact' not in blocks
+    else:
+        contact = blocks['footer-contact']
     if style == "four_columns":
         taxes = blocks['footer-register']
         for cell, key in ((company, 'name'), (contact, 'email'), (taxes, 'tax_number'), (bank, 'iban')):
@@ -762,9 +771,8 @@ def test_footer_styles_fit_long_company_and_contact_details(font, style, alignme
         footer_block.content_box_x() + footer_block.width * fraction, abs=.2)
     if style == "compact":
         assert company.position_y + company.height <= bank.position_y + .1
-        assert bank.position_y + bank.height <= contact.position_y + .1
-        lines_checked = 0
-        for group in (company, bank, contact):
+        for group in (company, bank):
+            lines_checked = 0
             for block in group.descendants():
                 if type(block).__name__ != 'BlockBox':
                     continue
@@ -779,7 +787,8 @@ def test_footer_styles_fit_long_company_and_contact_details(font, style, alignme
                         elif texts and alignment == 'right':
                             assert max(b.position_x + b.width for b in texts) == pytest.approx(block.content_box_x() + block.width, abs=.2)
                         lines_checked += 1
-        assert lines_checked >= 4  # Company heading, address, bank and contact rows.
+            # Long company and contact details wrap within the first group.
+            assert lines_checked >= (2 if group is company else 1)
     else:
         assert company.position_y == pytest.approx(bank.position_y, abs=.1)
         assert company.position_x + company.width < bank.position_x
@@ -790,8 +799,9 @@ def test_footer_styles_fit_long_company_and_contact_details(font, style, alignme
             assert contact.position_x + contact.width < taxes.position_x
             assert taxes.position_x + taxes.width < bank.position_x
         else:
-            assert contact.position_x == pytest.approx(company.content_box_x(), abs=.1)
-            assert contact.position_y > company.content_box_y()
+            phone = next(box for box in company.descendants() if getattr(box, 'text', '') == seller['phone'])
+            assert phone.position_x == pytest.approx(company.content_box_x(), abs=.1)
+            assert phone.position_y > company.content_box_y()
     pdf = PdfReader(io.BytesIO(document.write_pdf()))
     text = ''.join(''.join(p.extract_text().split()) for p in pdf.pages)
     for key in ("name", "email", "web", "iban", "tax_number"):
@@ -817,17 +827,93 @@ def test_four_column_footer_omits_empty_groups(contact, taxes, bank):
     columns = footer.xpath('./table[@class="footer-columns"]/tr/td')
     assert not footer.xpath('.//td[@class="k"]')
     assert seller['tax_number'] not in footer.text_content()
+    assert footer.text_content().count('Bankverbindung') == int(bank)
+    assert footer.text_content().count('Kontakt') == int(contact)
     assert len(columns) == len(expected)
     for cell, value in zip(columns, expected, strict=True):
         assert value in cell.text_content()
 
 
-@pytest.mark.parametrize('position,style', [('flow', 'stacked'), ('flow', 'columns'), ('page', 'columns'), ('page', 'two_columns')])
+def _assert_page_footer_fields(footer, seller, style, language, international):
+    def joined(values):
+        return ''.join(''.join(values).split())
+
+    def texts(group):
+        return [box for box in group.descendants() if getattr(box, 'text', '').strip()]
+
+    def check_heading(lines, heading):
+        assert lines[0].text == heading
+        gray = lines[0].style['color'].coordinates
+        assert gray[0] == gray[1] == gray[2]
+        assert lines[-1].style['color'].coordinates[0] < gray[0] < 1
+
+    groups = _footer_blocks(footer)
+    bank = texts(groups['footer-bank'])
+    check_heading(bank, 'Bankverbindung' if language == 'de' else 'Bank details')
+    if international:
+        number = 'Kontonummer' if language == 'de' else 'Account number'
+        values = [number, seller['account_number'], seller['bank_name'], 'Routing / ABA', seller['routing'], seller['swift']]
+    else:
+        values = [seller['iban'], seller['bank_name'], seller['bic']]
+    assert joined(b.text for b in bank[1:]).replace(':', '') == joined([seller['account_name'], *values])
+    footer_text = ''.join(b.text for b in texts(footer))
+    for label in ('Telefon', 'E-Mail', 'Web', 'Phone', 'Email'):
+        assert label not in footer_text
+    contact = joined(seller[key] for key in ('phone', 'email', 'web'))
+    if style in ('columns', 'four_columns'):
+        contact_group = groups['footer-contact']
+        lines = texts(contact_group)
+        check_heading(lines, 'Kontakt' if language == 'de' else 'Contact')
+        assert joined(b.text for b in lines[1:]) == contact
+    else:
+        assert 'footer-contact' not in groups
+        contact_group = groups['footer-company']
+        lines = texts(contact_group)
+        country = 'Deutschland' if language == 'de' else 'Germany'
+        assert joined([seller['city'], country, contact]) in joined(b.text for b in lines)
+        assert not any(b.text in ('Kontakt', 'Contact') for b in lines)
+    if style != 'compact':
+        for column in (contact_group, groups['footer-bank']):
+            starts = [b.position_x for b in column.descendants() if type(b).__name__ == 'LineBox']
+            assert max(starts) - min(starts) < .2
+
+
+@pytest.mark.parametrize('registered', [False, True])
+@pytest.mark.parametrize('alignment', design.CHOICES['page_footer_align'])
+def test_compact_footer_keeps_short_groups_on_distinct_lines(registered, alignment):
+    seller = SELLER | {'name': 'Atelier', 'address_line': 'Weg 1', 'email': 'a@example.org'}
+    if registered:
+        seller.update(register_court='AG Düren', register_number='HRB 123456')
+    inv = {'number': 'COMPACT-1', 'issue_date': '2026-12-04', 'language': 'de', 'tax_treatment': 'de_19',
+           'design': {'footer_position': 'page', 'page_footer_style': 'compact', 'page_footer_align': alignment}}
+    html, _ = render_invoice_preview(seller, BUYER, inv, [])
+    page = HTML(string=html, base_url=str(Path(m.__file__).parent)).render().pages[0]
+    footer = next(b for b in page._page_box.children if getattr(b, 'at_keyword', '') == '@bottom-center')
+    rows = next(box.children for box in footer.descendants() if box.element_tag == 'tr')
+    expected = ['footer-company', 'footer-bank'] + (['footer-register'] if registered else [])
+    assert [row.element.get('class') for row in rows] == expected
+    fraction = {'left': 0, 'center': .5, 'right': 1}[alignment]
+    for row in rows:
+        line, = [b for b in row.children if type(b).__name__ == 'LineBox']
+        assert line.position_x == pytest.approx(row.content_box_x() + (row.width - line.width) * fraction, abs=.2)
+    for before, after in zip(rows[:-1], rows[1:], strict=True):
+        assert before.position_y + before.height <= after.position_y + .1
+    company = ''.join(rows[0].element.itertext())
+    assert all(seller[key] in company for key in ('name', 'address_line', 'email', 'phone'))
+    assert seller['iban'] in ''.join(rows[1].element.itertext())
+    assert (seller['vat_id'] in company) == (not registered)
+    if registered:
+        register = ''.join(rows[2].element.itertext())
+        assert seller['register_number'] in register and seller['vat_id'] in register
+
+
+@pytest.mark.parametrize('position,style', [('flow', 'stacked'), ('flow', 'columns'),
+                                           *[('page', style) for style in design.CHOICES['page_footer_style']]])
 @pytest.mark.parametrize('language', ['de', 'en'])
 @pytest.mark.parametrize('long', [False, True])
 @pytest.mark.parametrize('font', ['sans', 'serif'])
 def test_payment_and_footer_contact_labels_keep_section_alignment(position, style, language, long, font):
-    seller = SELLER | {'web': 'www.example.com', 'bic': 'BYLADEM1001'}
+    seller = SELLER | {'web': 'www.example.com', 'bic': 'BYLADEM1001', 'account_name': 'Alex Beispiel'}
     if long:
         seller.update(account_name='Gesellschaft für internationale Gestaltung und Kommunikation GmbH',
                       bank_name='Beispielbank für Unternehmen und Selbstständige',
@@ -840,44 +926,27 @@ def test_payment_and_footer_contact_labels_keep_section_alignment(position, styl
            'tax_treatment': 'de_19', 'design': settings}
     html, _ = render_invoice_preview(seller, BUYER, inv, [])
     document = HTML(string=html, base_url=str(Path(m.__file__).parent)).render()
-    groups = [box for box in document.pages[0]._page_box.descendants()
-              if box.element is not None and
-              ((type(box).__name__ == 'BlockBox' and box.element.get('class') in ('pay', 'footer-contact'))
-               or (type(box).__name__ == 'TableCellBox' and box.element.get('class') == 'footer-bank'))]
-    assert len(groups) == (1 if position == 'flow' else 2)
-    for group in groups:
-        contact = group.element.get('class') == 'footer-contact'
-        right_labels = position == 'page' and not (style == 'two_columns' and contact)
-        cells = [box for box in group.descendants() if type(box).__name__ == 'TableCellBox'
+    boxes = list(document.pages[0]._page_box.descendants())
+    if position == 'flow':
+        pay, = [box for box in boxes if type(box).__name__ == 'BlockBox' and box.element.get('class') == 'pay']
+        cells = [box for box in pay.descendants() if type(box).__name__ == 'TableCellBox'
                  and box.element.get('class') in ('k', 'v')]
-        assert cells
+        labels = [''.join(cell.element.itertext()) for cell in cells if cell.element.get('class') == 'k']
+        assert labels == (['Zahlbar an' if language == 'de' else 'Payable to', 'Bank'] +
+                          (['Kontonummer' if language == 'de' else 'Account number', 'Routing / ABA', 'SWIFT/BIC']
+                           if long else ['IBAN', 'BIC']))
         label_edges, value_edges = [], []
         for cell in cells:
-            label = cell.element.get('class') == 'k'
-            lines = [box for box in cell.descendants() if type(box).__name__ == 'LineBox']
-            if label and position == 'page':
-                assert len(lines) == 1, 'Keep footer labels readable without mid-word wrapping'
-            for line in lines:
-                if label and right_labels:
-                    edge = line.position_x + line.width
-                    assert edge == pytest.approx(cell.content_box_x() + cell.width, abs=.2)
-                    label_edges.append(edge)
-                else:
+            for line in cell.descendants():
+                if type(line).__name__ == 'LineBox':
                     assert line.position_x == pytest.approx(cell.content_box_x(), abs=.2)
-                    (label_edges if label else value_edges).append(line.position_x)
+                    (label_edges if cell.element.get('class') == 'k' else value_edges).append(line.position_x)
         assert max(label_edges) - min(label_edges) < .2
         assert max(value_edges) - min(value_edges) < .2
         assert min(value_edges) - max(label_edges) > 4
-        if contact:
-            labels = [''.join(cell.element.itertext()) for cell in cells if cell.element.get('class') == 'k']
-            assert labels == (['Telefon', 'E-Mail', 'Web'] if language == 'de' else ['Phone', 'Email', 'Web'])
-            if style == 'two_columns':
-                company = next(box for box in document.pages[0]._page_box.descendants()
-                               if type(box).__name__ == 'TableCellBox' and box.element.get('class') == 'footer-company')
-                assert min(label_edges) == pytest.approx(company.content_box_x(), abs=.2)
-                label_right = max(line.position_x + line.width for cell in cells if cell.element.get('class') == 'k'
-                                  for line in cell.descendants() if type(line).__name__ == 'LineBox')
-                assert min(value_edges) - label_right == pytest.approx(2 * 96 / 25.4, abs=.2)
+    else:
+        footer = next(box for box in boxes if box.element is not None and box.element.get('id') == 'invoice-page-footer')
+        _assert_page_footer_fields(footer, seller, style, language, long)
     pdf_text = ''.join(''.join(page.extract_text().split()) for page in PdfReader(io.BytesIO(document.write_pdf())).pages)
     account_keys = ('account_number', 'routing', 'swift') if long else ('iban', 'bic')
     for key in ('phone', 'email', 'web', 'bank_name', *account_keys):
@@ -1000,6 +1069,7 @@ def test_business_footer_survives_single_page_and_repeats_on_every_page(language
     assert len(pages) == 1 if count == 1 else len(pages) > 1
     texts = [p.extract_text() for p in pages]
     for index, text in enumerate(texts, 1):
+        assert text.count('Bankverbindung' if language == 'de' else 'Bank details') == 1
         assert "DE02120300000000202051" in text
         assert "TAX-FOOTER-123" in text
         assert "test@example.com" in text

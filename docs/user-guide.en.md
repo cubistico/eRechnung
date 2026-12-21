@@ -125,12 +125,19 @@ the managing directors for each issuer. Enter one name per line. Use
 **Additional legal information** for details such as board members and the
 chair of the supervisory board. Check which details your company needs to provide.
 
-With **Three columns**, company details appear between contact and bank details.
-With **Four columns**, directors and registration details have separate columns.
-If you leave both the directors and additional legal information blank, the second
-column shows contact details instead. Empty columns are omitted. **Two columns**
-places company details below the bank details. **Compact** gives them their own
-line. If the footer is off, they appear once with the payment details before
+For accounts with an IBAN, the page footer lists the account holder, IBAN, bank
+and BIC in that order under **Bank details**. Empty fields and columns are omitted.
+
+- **Compact** keeps the name, address and contact details on one line when space
+  allows. Bank details and company information each follow on a separate line.
+- **Two columns** places directors below the contact details and registration
+  information below the bank details.
+- **Three columns** places company information between contact and bank details.
+- **Four columns** gives directors and registration details their own columns.
+  If you leave both the directors and additional legal information blank, the
+  second column shows contact details.
+
+If the footer is off, company details appear once with the payment details before
 the sign-off. Very long lists of names can continue across pages at the end of
 the invoice.
 

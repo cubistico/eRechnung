@@ -278,12 +278,15 @@ def _item_column_widths(items, currency: str, lang: str, font: str) -> tuple[int
 
 
 def _company_layout(seller: dict, language: str, design: dict) -> dict:
-    """Prefer key/value rows. A long list gets the whole width before it needs extra pages."""
+    """Keep company details together and move oversized lists out of the running footer."""
     fields = company_fields(seller)
     if not fields:
         return {}
     page = design["footer_position"] == "page"
     style = design["page_footer_style"] if page else design["footer"]
+    if page and style == "compact" and "managing_directors" in fields:
+        names = fields["managing_directors"].splitlines()
+        fields["managing_directors"] = ", ".join(name.strip() for name in names if name.strip())
 
     def lines(text, width_mm, size=7):
         width = width_mm * 72 / 25.4
@@ -299,23 +302,28 @@ def _company_layout(seller: dict, language: str, design: dict) -> dict:
     if lines(inline(fields), 174) > 8:
         rest = {}
         for key in reversed(list(fields)):
-            rest[key] = fields.pop(key)
+            # Keep the original line breaks between people in the continuation.
+            rest[key] = seller[key].strip()
+            del fields[key]
             if lines(inline(fields), 174) <= 8:
                 break
         continuation = inline(rest)
-    if style == "four_columns":
+    if page and style == "compact":
+        # The compact page footer groups the fields into full-width lines.
+        return {"rows": fields, "continuation": continuation}
+    if page and style in ("two_columns", "four_columns"):
         # Management and registration run alongside each other under headings.
+        width = 38 if style == "four_columns" else 80
         management_lines = register_lines = 0
         for key, value in fields.items():
             if key in ("managing_directors", "legal_extra"):
-                management_lines += lines(value, 38)
+                management_lines += lines(value, width)
             else:
-                register_lines += lines(value, 38)
+                register_lines += lines(value, width)
         height = max(management_lines, register_lines)
     else:
-        # Allow for the widest label in the 58 mm or 87 mm column.
-        value_width = 32 if page and style == "columns" else 51
-        height = sum(lines(value, value_width, 7 if page else 10) for value in fields.values())
+        # A full 58 mm column in the footer, or the value after a label in the body.
+        height = sum(lines(value, 51, 7 if page else 10) for value in fields.values())
     if style == "compact" or height > 10:
         return {"inline": inline(fields), "continuation": continuation}
     return {"rows": fields, "continuation": continuation}
