@@ -221,12 +221,16 @@
   </div>
   {% endif %}
 
-  {% set compact_closing = design.footer_position == 'flow' and design.footer == 'compact' %}
-  {% if compact_closing %}
-    {% if has_payment_account %}<div class="pay">{{ bank_details(acct, akind, seller, ti, inline=true) }}</div>{% endif %}
-  {% elif design.footer_position == 'flow' %}
-    {% if company %}<div class="company-payment">{% endif %}
-    {% if has_payment_account %}<div class="pay">{{ bank_table(acct, akind, seller, ti, cancelled) }}</div>{% endif %}
+  {% if design.footer_position == 'flow' %}
+    {% set company_payment = design.footer == 'columns' and company %}
+    {% if company_payment %}<div class="company-payment">{% endif %}
+    {% if has_payment_account %}
+      {% if design.footer == 'compact' %}
+      <div class="pay">{{ bank_details(acct, akind, seller, ti, inline=true) }}</div>
+      {% else %}
+      <div class="pay">{{ bank_table(acct, akind, seller, ti, cancelled) }}</div>
+      {% endif %}
+    {% endif %}
     {% if company.rows %}
     <div class="pay payment-registration">
       <table>{{ company_rows(company.rows, ti) }}</table>
@@ -235,15 +239,15 @@
     {% elif company.inline %}
     <div class="seller-legal">{{ company.inline }}</div>
     {% endif %}
-    {% if company %}</div>{% endif %}
+    {% if company_payment %}</div>{% endif %}
   {% endif %}
 
   <div class="signoff">
     <div>{{ design.signoff or ti.letter_greeting }}</div>
     <div class="name">{{ seller.name }}</div>
   </div>
-  {% if compact_closing and company.inline %}
-  <div class="seller-legal">{{ company.inline }}</div>
+  {% if company.after_signoff %}
+  <div class="seller-legal">{{ company.after_signoff }}</div>
   {% endif %}
   </div>
   </section>

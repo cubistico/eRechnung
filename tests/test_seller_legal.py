@@ -153,14 +153,32 @@ def compact_invoice(registered):
 
 
 @pytest.mark.parametrize("registered", [False, True])
-def test_compact_closing_without_page_footer_keeps_bank_and_directors_on_one_line_each(registered):
+@pytest.mark.parametrize("closing", ["stacked", "compact"])
+def test_closing_without_page_footer_places_company_details_below_signoff(registered, closing):
     seller, buyer, inv, items = compact_invoice(registered)
-    inv["design"] = inv["design"] | {"footer_position": "flow", "footer": "compact"}
+    inv["design"] = inv["design"] | {"footer_position": "flow", "footer": closing}
     markup = render_invoice_preview(seller, buyer, inv, items)[0]
     page, = _render_pdf_document(markup).pages
     blocks = {box.element.get("class"): box for box in page._page_box.descendants()
               if box.element is not None and type(box).__name__ == "BlockBox"}
     pay = blocks["pay"]
+    signoff = blocks["signoff"]
+    gap_above = signoff.border_box_y() - pay.border_box_y() - pay.border_height()
+    assert gap_above == pytest.approx(6 * 96 / 25.4, abs=.2)
+    if registered:
+        legal = blocks["seller-legal"]
+        assert legal.style["font_size"] == signoff.style["font_size"] == pay.style["font_size"]
+        gap_below = legal.content_box_y() - signoff.border_box_y() - signoff.border_height()
+        assert gap_below == pytest.approx(gap_above, abs=.2)
+        assert len(legal.children) == 1
+        assert legal.element.text == ("Sitz: Düren · Amtsgericht Düren · HRB 442213 · "
+                                      "Geschäftsführung: Daniel Crostini, Laura Schmagenfeld")
+        assert seller["managing_directors"] == "Daniel Crostini\nLaura Schmagenfeld"
+    else:
+        assert "seller-legal" not in blocks
+    if closing == "stacked":
+        assert len(pay.element.findall("./table//tr")) == 4
+        return
     assert len(pay.children) == 1
     bank = [b for b in pay.descendants() if getattr(b, "text", "").strip()]
     assert bank[0].style["font_weight"] == 700
@@ -179,20 +197,6 @@ def test_compact_closing_without_page_footer_keeps_bank_and_directors_on_one_lin
         gap = dot.position_x - (before.position_x + before.width)
         assert gap > 0
         assert after.position_x - (dot.position_x + dot.width) == pytest.approx(gap, abs=.1)
-    signoff = blocks["signoff"]
-    gap_above = signoff.border_box_y() - pay.border_box_y() - pay.border_height()
-    assert gap_above == pytest.approx(6 * 96 / 25.4, abs=.2)
-    if registered:
-        legal = blocks["seller-legal"]
-        assert legal.style["font_size"] == signoff.style["font_size"] == pay.style["font_size"]
-        gap_below = legal.content_box_y() - signoff.border_box_y() - signoff.border_height()
-        assert gap_below == pytest.approx(gap_above, abs=.2)
-        assert len(legal.children) == 1
-        assert legal.element.text == ("Sitz: Düren · Amtsgericht Düren · HRB 442213 · "
-                                      "Geschäftsführung: Daniel Crostini, Laura Schmagenfeld")
-        assert seller["managing_directors"] == "Daniel Crostini\nLaura Schmagenfeld"
-    else:
-        assert "seller-legal" not in blocks
 
 
 @pytest.mark.parametrize("registered", [False, True])
@@ -230,7 +234,7 @@ def test_company_details_without_page_footer_follow_closing_layout(closing, with
     assert not root.xpath('//footer')
     closing_block = root.xpath('//*[@class="payment-end"]')[0]
     signoff = closing_block.find('./div[@class="signoff"]')
-    if closing == "compact":
+    if closing in ("stacked", "compact"):
         assert not closing_block.xpath('.//*[@class="company-payment"]')
         assert "HRB 123456" in signoff.getnext().text_content()
         assert bool(closing_block.xpath('./div[@class="pay"]')) == with_bank
@@ -246,14 +250,19 @@ def test_company_details_without_page_footer_follow_closing_layout(closing, with
         assert text.count("HRB 123456") == int(index == len(pages) - 1)
 
 
-def test_long_company_information_can_continue_on_another_page():
+@pytest.mark.parametrize("position", ["page", "flow"])
+def test_long_company_information_can_continue_on_another_page(position):
     seller, buyer, inv, items = curated_invoice("editorial-v1", "short", "en")
+    inv["design"] = inv["design"] | {"footer_position": position, "footer": "stacked"}
     names = [f"Alex Example-{i:03}" for i in range(120)]
     seller.update(register_number="HRB 123456", managing_directors="\n".join(names))
     markup = render_invoice_preview(seller, buyer, inv, items)[0]
     pages = paginated_preview(markup)["pages"]
     assert len(pages) > 1
-    assert all("HRB 123456" in page["text"] for page in pages)
+    if position == "page":
+        assert all("HRB 123456" in page["text"] for page in pages)
+    else:
+        assert sum(page["text"].count("HRB 123456") for page in pages) == 1
     assert all(any(r["module"] == "footer" for r in page["regions"])
                for page in pages if "Alex Example" in page["text"])
     text = "\n".join(page["text"] for page in pages)

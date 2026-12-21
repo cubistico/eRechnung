@@ -138,10 +138,9 @@ and BIC in that order under **Bank details**. Empty fields and columns are omitt
   second column shows contact details.
 
 If the footer is off, company details appear once at the end of the invoice.
-**Compact** separates bank details with bullets (•) and places company information
-below the sign-off and issuer’s name. **Stacked** and **Two columns** show company
-information alongside the payment details. Very long lists of names can span
-multiple pages.
+**Stacked** and **Compact** place them below the sign-off and issuer’s name.
+**Two columns** groups them with the payment details. **Compact** separates
+bank details with bullets (•). Very long lists of names can span multiple pages.
 
 The XML file contains the registration number in BT-30 and the other details in BT-33.
 Labels follow the invoice language. The app keeps your entries in their original

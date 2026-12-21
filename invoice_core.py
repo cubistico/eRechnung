@@ -284,8 +284,8 @@ def _company_layout(seller: dict, language: str, design: dict) -> dict:
         return {}
     page = design["footer_position"] == "page"
     style = design["page_footer_style"] if page else design["footer"]
-    compact_closing = not page and style == "compact"
-    if style == "compact" and "managing_directors" in fields:
+    after_signoff = not page and style in ("stacked", "compact")
+    if (after_signoff or style == "compact") and "managing_directors" in fields:
         names = fields["managing_directors"].splitlines()
         fields["managing_directors"] = ", ".join(name.strip() for name in names if name.strip())
 
@@ -295,12 +295,12 @@ def _company_layout(seller: dict, language: str, design: dict) -> dict:
                    for line in text.splitlines())
 
     def inline(values):
-        return legal_information(values, language, include_register_number=True, compact=compact_closing)
+        return legal_information(values, language, include_register_number=True, compact=after_signoff)
 
     # Running footers cannot break across pages. Keep the register entries in
     # place even when a very long list of names requires a separate continuation.
     continuation = ""
-    inline_size = 10 if compact_closing else 7
+    inline_size = 10 if after_signoff else 7
     if lines(inline(fields), 174, inline_size) > 8:
         rest = {}
         for key in reversed(list(fields)):
@@ -310,6 +310,8 @@ def _company_layout(seller: dict, language: str, design: dict) -> dict:
             if lines(inline(fields), 174, inline_size) <= 8:
                 break
         continuation = inline(rest)
+    if after_signoff:
+        return {"after_signoff": inline(fields), "continuation": continuation}
     if page and style == "compact":
         # The compact page footer groups the fields into full-width lines.
         return {"rows": fields, "continuation": continuation}
@@ -326,7 +328,7 @@ def _company_layout(seller: dict, language: str, design: dict) -> dict:
     else:
         # A full 58 mm column in the footer, or the value after a label in the body.
         height = sum(lines(value, 51, 7 if page else 10) for value in fields.values())
-    if style == "compact" or height > 10:
+    if height > 10:
         return {"inline": inline(fields), "continuation": continuation}
     return {"rows": fields, "continuation": continuation}
 

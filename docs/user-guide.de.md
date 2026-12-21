@@ -146,9 +146,9 @@ Kontoinhaber, IBAN, Bank und BIC. Leere Felder und Spalten entfallen.
   zweiten Spalte die Kontaktdaten.
 
 Ist der Seitenfuß ausgeschaltet, erscheinen die Gesellschaftsangaben einmal am
-Rechnungsende. Bei **Kompakt** trennt ein Punkt (•) die einzelnen Bankangaben.
-Die Gesellschaftsangaben stehen unter der Grußformel und dem Namen des Ausstellers.
-Bei **Untereinander** und **Zwei Spalten** stehen sie bei den Zahlungsinformationen.
+Rechnungsende. Bei **Untereinander** und **Kompakt** stehen sie unter der
+Grußformel und dem Namen des Ausstellers. Bei **Zwei Spalten** stehen sie bei
+den Zahlungsinformationen. **Kompakt** trennt die einzelnen Bankangaben mit Punkten (•).
 Sehr lange Namenslisten können sich über mehrere Seiten erstrecken.
 
 In der XML-Datei steht die Registernummer in BT-30, die übrigen Angaben in
