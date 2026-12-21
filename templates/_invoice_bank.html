@@ -8,7 +8,10 @@
   {% set values = [acct.account_name or seller.name] + details %}
   {% if inline %}
     {# Keep each bullet with the following value when the line wraps. #}
-    <span class="footer-heading">{{ ti.pdf_bank_details }}:</span> {{ values|select|join(' •\u00a0') }}
+    <span class="footer-heading">{{ ti.pdf_bank_details }}:</span>
+    {% for value in values if value -%}
+      {% if not loop.first %} <span class="bank-separator" aria-hidden="true">•</span>&nbsp;{% endif %}{{ value }}
+    {%- endfor %}
   {% else %}
     <div class="footer-heading">{{ ti.pdf_bank_details }}</div>
     {% for value in values if value %}

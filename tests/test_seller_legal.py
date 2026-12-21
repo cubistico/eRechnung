@@ -166,6 +166,16 @@ def test_compact_closing_without_page_footer_keeps_bank_and_directors_on_one_lin
     assert all(b.style["font_size"] == pay.style["font_size"] for b in bank)
     text = " ".join("".join(b.text for b in bank).split())
     assert text == f"Bankverbindung: {seller['account_name']} • {seller['iban']} • Beispielbank • {seller['bic']}"
+    separators = [i for i, b in enumerate(bank) if b.text == "•"]
+    assert len(separators) == 3
+    for i in separators:
+        before, dot, after = bank[i - 1:i + 2]
+        gray = dot.style["color"].coordinates
+        assert gray[0] == gray[1] == gray[2]
+        assert bank[0].style["color"].coordinates[0] < gray[0] < 1
+        gap = dot.position_x - (before.position_x + before.width)
+        assert gap > 0
+        assert after.position_x - (dot.position_x + dot.width) == pytest.approx(gap, abs=.1)
     signoff = blocks["signoff"]
     assert pay.position_y + pay.height <= signoff.position_y
     if registered:
