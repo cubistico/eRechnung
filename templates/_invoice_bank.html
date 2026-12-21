@@ -1,3 +1,20 @@
+{% macro bank_details(acct, akind, seller, ti) %}
+  <div class="footer-heading">{{ ti.pdf_bank_details }}</div>
+  <div>{{ acct.account_name or seller.name }}</div>
+  {% if akind == 'intl' %}
+    <div>{{ ti.pdf_account_number }}: {{ acct.account_number }}</div>
+  {% else %}
+    <div>{{ acct.iban }}</div>
+  {% endif %}
+  {% if acct.bank_name %}<div>{{ acct.bank_name }}</div>{% endif %}
+  {% if akind == 'intl' %}
+    {% if acct.routing %}<div>{{ ti.pdf_routing }}: {{ acct.routing }}</div>{% endif %}
+    {% if acct.swift %}<div>{{ acct.swift }}</div>{% endif %}
+  {% elif acct.bic %}
+    <div>{{ acct.bic }}</div>
+  {% endif %}
+{% endmacro %}
+
 {% macro bank_table(acct, akind, seller, ti, cancelled) %}
   {% macro entry(label, value) %}
     <tr><td class="k">{{ label }}</td><td class="v">{{ value }}</td></tr>

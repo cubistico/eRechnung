@@ -140,8 +140,7 @@ def test_company_footer_aligns_directors_and_keeps_bank_details_together(style, 
         assert second.position_y < court.position_y
 
 
-@pytest.mark.parametrize("registered", [False, True])
-def test_compact_footer_fits_contact_bank_and_directors_in_one_line_each(registered):
+def compact_invoice(registered):
     seller, buyer, inv, items = curated_invoice("clear-v1", "short", "de")
     seller.update(name="Musteratelier GmbH" if registered else "Jonas Beispiel",
                   address_line="Musterstraße 1", phone="+493012345", email="hallo@example.org",
@@ -150,6 +149,35 @@ def test_compact_footer_fits_contact_bank_and_directors_in_one_line_each(registe
     if registered:
         seller.update(register_court="Amtsgericht Düren", register_number="HRB 442213",
                       registered_office="Düren", managing_directors="Daniel Crostini\nLaura Schmagenfeld")
+    return seller, buyer, inv, items
+
+
+@pytest.mark.parametrize("registered", [False, True])
+def test_compact_closing_without_page_footer_keeps_bank_and_directors_on_one_line_each(registered):
+    seller, buyer, inv, items = compact_invoice(registered)
+    inv["design"] = inv["design"] | {"footer_position": "flow", "footer": "compact"}
+    markup = render_invoice_preview(seller, buyer, inv, items)[0]
+    page, = _render_pdf_document(markup).pages
+    blocks = {box.element.get("class"): box for box in page._page_box.descendants()
+              if box.element is not None and type(box).__name__ == "BlockBox"}
+    pay = blocks["pay"]
+    assert len(pay.children) == 1
+    bank = [b.text.strip() for b in pay.descendants() if getattr(b, "text", "").strip()]
+    assert bank == ["Bankverbindung", seller["account_name"], seller["iban"], "Beispielbank", seller["bic"]]
+    if registered:
+        legal = blocks["seller-legal"]
+        assert pay.position_y + pay.height <= legal.position_y < blocks["signoff"].position_y
+        assert len(legal.children) == 1
+        assert legal.element.text == ("Sitz: Düren · Amtsgericht Düren · HRB 442213 · "
+                                      "Geschäftsführung: Daniel Crostini, Laura Schmagenfeld")
+        assert seller["managing_directors"] == "Daniel Crostini\nLaura Schmagenfeld"
+    else:
+        assert "seller-legal" not in blocks
+
+
+@pytest.mark.parametrize("registered", [False, True])
+def test_compact_footer_fits_contact_bank_and_directors_in_one_line_each(registered):
+    seller, buyer, inv, items = compact_invoice(registered)
     inv["design"] = inv["design"] | {"page_footer_style": "compact"}
     markup = render_invoice_preview(seller, buyer, inv, items)[0]
     page = _render_pdf_document(markup).pages[0]

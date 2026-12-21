@@ -22,24 +22,8 @@
     <div>{{ label }}: <span>{{ value }}</span></div>
   {% endfor %}
 {% endmacro %}
-{% macro bank_details() %}
-  <div class="footer-heading">{{ ti.pdf_bank_details }}</div>
-  <div>{{ acct.account_name or seller.name }}</div>
-  {% if akind == 'intl' %}
-    <div>{{ ti.pdf_account_number }}: {{ acct.account_number }}</div>
-  {% else %}
-    <div>{{ acct.iban }}</div>
-  {% endif %}
-  {% if acct.bank_name %}<div>{{ acct.bank_name }}</div>{% endif %}
-  {% if akind == 'intl' %}
-    {% if acct.routing %}<div>{{ ti.pdf_routing }}: {{ acct.routing }}</div>{% endif %}
-    {% if acct.swift %}<div>{{ acct.swift }}</div>{% endif %}
-  {% elif acct.bic %}
-    <div>{{ acct.bic }}</div>
-  {% endif %}
-{% endmacro %}
 {% macro bank_column() %}
-  {% if has_payment_account %}<td class="footer-bank">{{ bank_details() }}</td>{% endif %}
+  {% if has_payment_account %}<td class="footer-bank">{{ bank_details(acct, akind, seller, ti) }}</td>{% endif %}
 {% endmacro %}
 {% macro contact_column() %}
   {% if contact %}
@@ -98,7 +82,7 @@
       </td>
       {% if has_payment_account or (fields and (registration or taxes)) %}
         <td class="footer-bank">
-          {% if has_payment_account %}{{ bank_details() }}{% endif %}
+          {% if has_payment_account %}{{ bank_details(acct, akind, seller, ti) }}{% endif %}
           {% if fields and not legal_row %}{{ register_lines() }}{% endif %}
         </td>
       {% endif %}

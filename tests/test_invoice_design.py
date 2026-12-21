@@ -907,6 +907,32 @@ def test_compact_footer_keeps_short_groups_on_distinct_lines(registered, alignme
         assert seller['register_number'] in register and seller['vat_id'] in register
 
 
+@pytest.mark.parametrize('language,heading,number', [('de', 'Bankverbindung', 'Kontonummer'),
+                                                     ('en', 'Bank details', 'Account number')])
+@pytest.mark.parametrize('account', ['iban', 'intl', 'none'])
+def test_compact_payment_without_page_footer(language, heading, number, account):
+    from lxml import html as lhtml
+
+    seller = SELLER | {'account_name': 'Alex Beispiel', 'bic': 'BYLADEM1001'}
+    if account == 'intl':
+        seller.update(bank_kind='intl', account_number='9876543210', routing='123456789', swift='TESTUS33')
+    elif account == 'none':
+        seller['iban'] = ''
+    inv = {'number': 'FLOW-1', 'issue_date': '2026-12-05', 'language': language, 'tax_treatment': 'de_19',
+           'design': {'footer_position': 'flow', 'footer': 'compact'}}
+    root = lhtml.fromstring(render_invoice_preview(seller, BUYER, inv, [])[0])
+    assert not root.xpath('//footer')
+    payments = root.xpath('//div[@class="pay"]')
+    if account == 'none':
+        assert not payments and heading not in root.text_content()
+        return
+    payment, = payments
+    assert payment.xpath('./div[@class="footer-heading"]/text()') == [heading]
+    details = ([f'{number}: 9876543210', seller['bank_name'], 'Routing / ABA: 123456789', 'TESTUS33']
+               if account == 'intl' else [seller['iban'], seller['bank_name'], seller['bic']])
+    assert [value.strip() for value in payment.itertext() if value.strip()] == [heading, seller['account_name'], *details]
+
+
 @pytest.mark.parametrize('position,style', [('flow', 'stacked'), ('flow', 'columns'),
                                            *[('page', style) for style in design.CHOICES['page_footer_style']]])
 @pytest.mark.parametrize('language', ['de', 'en'])
