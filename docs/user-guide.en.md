@@ -159,6 +159,10 @@ and BIC in that order under **Bank details**. Empty fields and columns are omitt
   under **Bank details · text alignment** to line them up with the left edge of the
   contact values or dates on the right of the invoice header. Bullets (•) separate
   related details on the same line.
+  With **Label each date** enabled, switching to the two-column footer keeps the
+  letterhead in place. Long bank names can wrap. For IBANs with 25 or more
+  characters excluding spaces, only the bank column moves left if needed to
+  fit the IBAN on one line.
   Only this left-aligned layout offers **Label each bank detail**. It replaces
   the shared heading with individual labels to the left of the values. The option
   is off by default.
