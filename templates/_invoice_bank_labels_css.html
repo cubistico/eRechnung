@@ -1,6 +1,6 @@
 {# Reserve space to the left of the existing value column. Match the gap
    between contact labels and values in the letterhead, including cell spacing. #}
-{% set bank_gap_mm = 4 + cell_gap_px * 25.4 / 96 %}
+{% set bank_gap_mm = 4 + gap_mm %}
 {% set bank_label_mm = 20 + bank_gap_mm %}
 .footer-bank { width: {{ bank_value_mm + bank_label_mm }}mm; }
 .footer-bank-details { width: 100%; table-layout: fixed; border-collapse: collapse; }

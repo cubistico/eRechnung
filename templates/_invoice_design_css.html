@@ -46,23 +46,22 @@ url("data:image/svg+xml,{{ line_samples.hatch_tile(weight, design.accent)|urlenc
 {% set column_mm = 83 %}
 {% set label_mm = 22 %}
 {% set cell_gap_px = 2 %}
+{% set gap_mm = cell_gap_px * 25.4 / 96 %}
 {% set sender_pt = 8 %}
 {% set sender_leading = 1.4 + design.leading_adjustment %}
 {% set cell_padding_mm = 0.2 * design.spacing_scale %}
 {% set address_gap_mm = 2 %}
 {% set value_mm = column_mm - label_mm %}
 {% set sender_column = design.header in ['right', 'split'] %}
-{# The labelled dates share their longest value with the left-aligned sender.
-   Keep the full grid when a two-column bank block explicitly uses this axis. #}
+{# The two-column footer follows the measured sender and dates. #}
 {% set shift_mm = 0 %}
-{% if value_column_mm is not none and not (design.footer_position == 'page' and not legacy_footer and
-    design.page_footer_style == 'two_columns' and design.page_footer_bank_align == 'left' and has_payment_account) %}
-{% set shift_mm = [0, value_mm - 3 * cell_gap_px * 25.4 / 96 - value_column_mm]|max %}
+{% if value_column_mm is not none %}
+{% set shift_mm = [0, value_mm - 3 * gap_mm - value_column_mm]|max %}
 {% endif %}
 {% set sender_shift_mm = shift_mm if sender_column and design.sender_align == 'left' else 0 %}
-[data-design-header="right"] .brand-mark[data-align="right"] { width: {{ column_mm - sender_shift_mm }}mm; box-sizing: border-box; margin-left: auto; padding-left: {{ label_mm + 2 * cell_gap_px * 25.4 / 96 }}mm; padding-right: {{ cell_gap_px }}px; }
+[data-design-header="right"] .brand-mark[data-align="right"] { width: {{ column_mm - sender_shift_mm }}mm; box-sizing: border-box; margin-left: auto; padding-left: {{ label_mm + 2 * gap_mm }}mm; padding-right: {{ cell_gap_px }}px; }
 [data-design-header="right"][data-design-sender-align="left"] .brand-mark[data-align="right"] img { margin-left: 0; margin-right: auto; }
-[data-design-header="right"][data-design-logo-size="large"] .brand-mark[data-align="right"] img { max-width: {{ value_mm - 3 * cell_gap_px * 25.4 / 96 }}mm; }
+[data-design-header="right"][data-design-logo-size="large"] .brand-mark[data-align="right"] img { max-width: {{ value_mm - 3 * gap_mm }}mm; }
 .sender .contact .v { white-space: normal; overflow-wrap: anywhere; }
 .head { gap: 8mm; }
 .sender { max-width: {{ column_mm }}mm; min-width: 0; flex: 1; font-size: {{ sender_pt }}pt; line-height: {{ sender_leading }}; }
@@ -181,7 +180,6 @@ table.items { margin-top: {{ space(5) }}; }
 {% endif %}
 [data-design-details="right"] .invoice-line { text-align: right; }
 [data-design-details="right"] .invoice-details-block { display: table; width: auto; max-width: 100%; {{ position(design.details_position) }} }
-{% set gap_mm = cell_gap_px * 25.4 / 96 %}
 {% set block_mm = value_mm if sender_column else column_mm %}
 {% if block_label_mm is not none %}
 {# The number and dates share a value column. Long numbers wrap under the
@@ -330,7 +328,11 @@ table.items { margin-top: {{ space(5) }}; }
 {% set bank_value_mm = quantity_bank_mm %}
 {% else %}
 {# A date column without a sender above it has no contact-label inset. #}
-{% set bank_value_mm = column_mm if shared_details and not sender_column and not labelled_dates else value_mm - 2 * cell_gap_px * 25.4 / 96 %}
+{% set bank_value_mm = column_mm if shared_details and not sender_column and not labelled_dates else value_mm - 2 * gap_mm %}
+{% if design.page_footer_style == 'two_columns' %}
+{% set bank_shift_mm = shift_mm if shared_details and labelled_dates else sender_shift_mm %}
+{% set bank_value_mm = bank_value_mm - bank_shift_mm %}
+{% endif %}
 {% endif %}
 .footer-bank { width: {{ bank_value_mm }}mm; text-align: left; }
 {% elif design.page_footer_style == 'two_columns' %}

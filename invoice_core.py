@@ -380,7 +380,7 @@ def _supply_detail(inv, items, ti, labelled: bool) -> tuple[str, str] | None:
     return "", ti["pdf_service_eq_issue"]
 
 
-def _value_column_mm(rows, design, seller, sender_values, logo_size) -> float:
+def _value_column_mm(rows, design, seller, sender_values, logo_size, account_id: str) -> float:
     """Measure the common value column once for HTML and PDF, excluding labels."""
     font = design["font"]
     width = max(text_width(value, font, 10) for _, value in rows)
@@ -388,8 +388,11 @@ def _value_column_mm(rows, design, seller, sender_values, logo_size) -> float:
         width = max(width, text_width(seller.get("name") or "", font, 10, bold=True))
         for value in sender_values:
             width = max(width, text_width(value, font, 8))
+    # Keep the axis stable across footer choices. 33 mm covers a compact
+    # German IBAN at 7 pt. Measure longer or grouped account numbers as printed.
+    width = max(width, text_width(account_id, font, 7))
     # Allow for differences in font shaping and subpixel rounding.
-    width_mm = width * 25.4 / 72 + .2
+    width_mm = max(33, width * 25.4 / 72 + .2)
     if design["header"] == "right" and design["logo_align"] == "right" and seller.get("logo"):
         width_mm = max(width_mm, logo_size[0] if logo_size else 61)
     return width_mm
@@ -452,6 +455,7 @@ def render_invoice_preview(seller, buyer, inv, items, mode=""):
         labelled_rows = [*date_rows, supply] if supply else date_rows
         value_column_mm = _value_column_mm(
             labelled_rows, design, seller, address + [value for _, value in contacts], logo_size,
+            account_id=_acct_id(bank) if bank else "",
         )
         if labelled_dates:
             date_rows = labelled_rows
