@@ -95,10 +95,13 @@ Layout für den oben ausgewählten Rechnungsaussteller.
    lassen sich unabhängig vom Tabellenkopf einschalten. **Zurück zu allgemeinen
    Einstellungen** führt zur Gesamtansicht. Rückgängig und Wiederholen beziehen sich
    auf die noch nicht gespeicherten Designänderungen.
-   Unter **Rechnungsdetails → Nebeneinander** kannst du für die linksbündige
-   Datumsspalte **Datumsangaben einzeln beschriften** aktivieren. Die neue Vorlage
-   **Klar** verwendet dafür Beschriftungen in 8 pt und Werte in 10 pt. Wähle **Unten**,
-   damit die letzten Zeilen beider Spalten auf derselben Grundlinie stehen.
+   Unter **Rechnungsdetails** kannst du **Datumsangaben einzeln beschriften**
+   aktivieren, wenn du **Nebeneinander** oder **Rechtsbündig** wählst und den
+   Text in der Datumsspalte oder im Block linksbündig ausrichtest. Die Einstellung
+   bleibt beim Wechsel erhalten. **Klar** verwendet Beschriftungen in 8 pt und
+   Werte in 10 pt. Bei **Rechtsbündig** beginnt die Rechnungsnummer bündig mit
+   den Datumswerten darunter. Bei **Nebeneinander** richtet **Unten** die letzten
+   Zeilen beider Spalten auf derselben Grundlinie aus.
 4. Unter **Allgemeine Einstellungen → Live-Vorschau** prüfst du den aktuellen Entwurf
    oder Beispiele mit drei bzw. 32 Positionen. **Mit Zusatzangaben** ergänzt lange
    Adressen und Referenzen. Vorschau-Logos dienen nur zum Ausprobieren; sie werden

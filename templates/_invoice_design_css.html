@@ -181,22 +181,37 @@ table.items { margin-top: {{ space(5) }}; }
 {% endif %}
 [data-design-details="right"] .invoice-line { text-align: right; }
 [data-design-details="right"] .invoice-details-block { display: table; width: auto; max-width: 100%; {{ position(design.details_position) }} }
-[data-design-details="right"][data-design-details-align="left"] .invoice-details-block { display: block; width: {{ column_mm }}mm; text-align: left; }
-[data-design-details-align="left"] .invoice-dates { text-align: left; }
-{% if sender_column %}
-[data-design-details="right"][data-design-details-align="left"] .invoice-details-block { width: {{ value_mm }}mm; padding-left: {{ 2 * cell_gap_px }}px; padding-right: {{ cell_gap_px }}px; }
+{% set gap_mm = cell_gap_px * 25.4 / 96 %}
+{% set block_mm = value_mm if sender_column else column_mm %}
+{% if block_label_mm is not none %}
+{# The number and dates share a value column. Long numbers wrap under the
+   first digit, and the label column accommodates translated document titles. #}
+{% set label_column_mm = [shift_mm, block_label_mm + 4 + gap_mm]|max %}
+{% set block_mm = value_mm - shift_mm + label_column_mm %}
+.invoice-details-block .no, .invoice-details-block .date-row { display: table; width: 100%; table-layout: fixed; }
+.invoice-details-block .no > span, .invoice-details-block .date-row > span { display: table-cell; vertical-align: baseline; }
+.number-label, .date-label { width: {{ label_column_mm }}mm; padding-right: calc(4mm + {{ cell_gap_px }}px); text-align: right; }
+.invoice-details-block .no + .date-row { margin-top: {{ space(1) }}; }
 {% endif %}
+[data-design-details="right"][data-design-details-align="left"] .invoice-details-block {
+  display: block; width: {{ block_mm }}mm; text-align: left;
+  {% if block_label_mm is not none %}--dense-details-width: {{ column_mm + label_column_mm }}mm;{% endif %}
+  {% if sender_column or labelled_dates %}padding-left: {{ 2 * cell_gap_px }}px; padding-right: {{ cell_gap_px }}px;{% endif %}
+}
+[data-design-details-align="left"] .invoice-dates { text-align: left; }
 {% if sender_column or labelled_dates %}
 [data-design-details-align="left"] .invoice-dates-content { margin-left: {{ label_mm + shift_mm }}mm; padding-left: {{ 2 * cell_gap_px }}px; padding-right: {{ cell_gap_px }}px; }
 {% endif %}
 {% if labelled_dates %}
 .date-row { font-size: 10pt; line-height: {{ sender_leading }}; }
 .date-row + .date-row { margin-top: calc({{ 2 * cell_padding_mm }}mm + {{ cell_gap_px }}px); }
+.date-label { font-size: {{ sender_pt }}pt; color: #666; text-align: right; }
+{% if design.details == 'row' %}
 {# Hang the labels in the gutter so the last value still sets the baseline
    opposite the invoice number, even when the value spans multiple lines. #}
-.date-label { display: inline-block; font-size: {{ sender_pt }}pt; color: #666; text-align: right;
-  hyphens: auto; width: {{ 26 + shift_mm }}mm;
+.date-label { display: inline-block; hyphens: auto; width: {{ 26 + shift_mm }}mm;
   margin-left: calc(-{{ 30 + shift_mm }}mm - {{ cell_gap_px }}px); margin-right: calc(4mm + {{ cell_gap_px }}px); }
+{% endif %}
 {% endif %}
 .invoice-line .date > span { display: block; }
 .invoice-line .due-date { margin-top: {{ space(0.5) }}; }

@@ -2533,9 +2533,26 @@ def test_designer_curated_template_and_section_reset_preserve_other_edits(live_p
     hint = page.locator('#design-details-alignment-hint')
     expect(hint).to_be_visible()
     page.locator('[data-property="details"][data-value="right"]').click()
+    for position in ('center', 'left', 'right'):
+        page.locator(f'[data-property="details_position"][data-value="{position}"]').click()
+        expect(labels).to_be_visible()
+        expect(labels).to_be_checked()
+        expect(hint).to_be_hidden()
+        labels.press('Space')
+        expect(labels).not_to_be_checked()
+        expect(hint).to_be_visible(visible=position == 'right')
+        labels.press('Space')
+        expect(labels).to_be_checked()
+        expect(hint).to_be_hidden()
+    page.locator('[data-property="details_align"][data-value="right"]').click()
+    expect(labels).to_be_hidden()
+    page.locator('[data-property="details_align"][data-value="left"]').click()
+    expect(labels).to_be_checked()
+    page.locator('[data-property="details"][data-value="left"]').click()
     expect(labels).to_be_hidden()
     expect(hint).to_be_hidden()
     page.locator('[data-property="details"][data-value="row"]').click()
+    expect(labels).to_be_visible()
     expect(labels).to_be_checked()
     expect(hint).to_be_visible()
     page.locator('[data-property="details_align"][data-value="right"]').click()
@@ -2567,6 +2584,28 @@ def test_designer_curated_template_and_section_reset_preserve_other_edits(live_p
     assert state['assignments']['default'] not in design.BUNDLED
     saved = state['templates'][state['assignments']['default']]['settings']
     assert saved == design.BUNDLED['clear-v3'] | {'signoff': 'Warm regards', 'details_align': 'right'}
+
+
+@pytest.mark.parametrize('language', ['de', 'en'])
+def test_invoice_details_number_and_dates_share_sender_axis(live_page, language):
+    from test_designer_layout_matrix import spacing_invoice
+
+    import invoice_design as design
+
+    page, base = live_page
+    data = spacing_invoice(design.BUNDLED['clear-v3'] | {'details': 'right'})
+    data[0].pop('logo')
+    data[2].update(number='2026-001', language=language)
+    html, _ = m.render_invoice_preview(*data, mode='mini')
+    page.set_content(html.replace('<head>', f'<head><base href="{base}/">'))
+    page.evaluate('document.fonts.ready')
+    starts = page.locator('.sender .v.name, .number-value, .date-value').evaluate_all('''nodes => nodes.map(node => {
+        const range = document.createRange();
+        range.selectNodeContents(node);
+        return range.getBoundingClientRect().left;
+    })''')
+    assert len(starts) == 5
+    assert max(starts) - min(starts) < .2
 
 
 @pytest.mark.parametrize('font', ('sans', 'serif'))

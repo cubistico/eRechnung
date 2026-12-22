@@ -1,5 +1,10 @@
-{% set doc_title = ti.pdf_cancel if inv.doc_type == '381' else (ti.pdf_correction if inv.doc_type == '384' else (ti.pdf_prepayment if inv.doc_type == '386' else ti.pdf_invoice)) %}
-{% macro title() %}<div class="no">{{ doc_title }} {{ ti.pdf_no }} {{ inv.number }}</div>{% endmacro %}
+{% macro title() %}
+{% if block_label_mm is not none %}
+<div class="no"><span class="number-label">{{ number_label }}</span> <span class="number-value">{{ inv.number }}</span></div>
+{% else %}
+<div class="no">{{ number_label }} {{ inv.number }}</div>
+{% endif %}
+{% endmacro %}
 {% macro dates() %}
 {% if labelled_dates %}
   {% for label, value in date_rows %}

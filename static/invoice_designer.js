@@ -139,7 +139,7 @@
     dialog.querySelectorAll('[data-property="details_vertical_align"]').forEach(button => { button.disabled = draft.details !== 'row'; });
     $('details-alignment-title').textContent = text(draft.details === 'row' ? 'dates_align' : 'details_align');
     const dateLabels = $('date-labels');
-    dateLabels.disabled = dateLabels.parentElement.hidden = draft.details !== 'row' || draft.details_align !== 'left';
+    dateLabels.disabled = dateLabels.parentElement.hidden = draft.details === 'left' || draft.details_align !== 'left';
     dateLabels.checked = draft.date_labels === 'on';
     const sharesSenderEdge = draft.details === 'row' ||
       (draft.details === 'right' && draft.details_position === 'right' && draft.date_labels !== 'on');

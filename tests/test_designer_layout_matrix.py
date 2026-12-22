@@ -332,11 +332,12 @@ def test_tall_sender_and_narrow_details_keep_first_position_on_cover(alignment):
     assert 'POSITION-00' in first_page
 
 
-def test_split_header_keeps_long_references_and_first_item_on_cover():
+@pytest.mark.parametrize("date_labels", ["off", "on"])
+def test_split_header_keeps_long_references_and_first_item_on_cover(date_labels):
     settings = design.DEFAULT | {
         'font': 'serif', 'density': 'airy', 'header': 'split', 'header_line': 'bottom',
         'recipient_align': 'bottom', 'logo_vertical_align': 'bottom',
-        'details': 'right', 'details_align': 'left', 'details_position': 'center',
+        'details': 'right', 'details_align': 'left', 'details_position': 'center', 'date_labels': date_labels,
         'details_line': 'both', 'details_line_gap': 'far',
         'footer_position': 'page', 'page_footer_line': 'none',
         'language': 'de', 'logo': 'wide', 'account': 'iban',

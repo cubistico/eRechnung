@@ -434,10 +434,16 @@ def render_invoice_preview(seller, buyer, inv, items, mode=""):
         str(seller.get("name") or ""), compact_facts, design["font"], gap_mm=3 * design["spacing_scale"],
     ) if design["header"] == "line" else {}
     logo_size = logo_dimensions(seller.get("logo") or "", design)
+    title_key = {"381": "pdf_cancel", "384": "pdf_correction", "386": "pdf_prepayment"}.get(
+        inv.get("doc_type"), "pdf_invoice",
+    )
+    number_label = f"{ti[title_key]} {ti['pdf_no']}"
     date_rows = [(ti["pdf_date"], datefmt_filter(inv.get("issue_date")))]
     if inv.get("due_date"):
         date_rows.append((ti["pdf_due"], datefmt_filter(inv["due_date"])))
-    labelled_dates = design["date_labels"] == "on" and design["details"] == "row" and design["details_align"] == "left"
+    labelled_dates = (design["date_labels"] == "on" and design["details"] in ("row", "right")
+                      and design["details_align"] == "left")
+    block_label_mm = None
     value_column_mm = None
     if design["date_labels"] == "on":
         # Keep the same sender axis when switching the arrangement of the
@@ -449,12 +455,19 @@ def render_invoice_preview(seller, buyer, inv, items, mode=""):
         )
         if labelled_dates:
             date_rows = labelled_rows
+            if design["details"] == "right":
+                # The movable block must contain the full title even at the left page margin.
+                title_width = text_width(number_label, design["font"], 14, bold=True)
+                date_width = max(text_width(label, design["font"], 8) for label, _ in date_rows)
+                block_label_mm = max(title_width, date_width) * 25.4 / 72 + .2
     html = _templates.get_template("invoice_pdf.html").render(
         ti=ti,
         design=design,
         logo_dimensions=logo_size,
+        number_label=number_label,
         date_rows=date_rows,
         labelled_dates=labelled_dates,
+        block_label_mm=block_label_mm,
         value_column_mm=value_column_mm,
         supply_detail=None if labelled_dates else _supply_detail(inv, computed, ti, labelled=False),
         compact_facts=compact_facts,
