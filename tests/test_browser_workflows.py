@@ -2024,6 +2024,59 @@ def test_designer_existing_preset_only_upgrades_on_explicit_save(live_page):
     expect(four).to_be_visible()
 
 
+@pytest.mark.parametrize('upgrade_closing', [False, True])
+def test_designer_page_footer_reset_keeps_compact_closing_choice(live_page, upgrade_closing):
+    from playwright.sync_api import expect
+
+    import invoice_design as design
+
+    identity = 'c' * 32
+    path = m.SELLER_FILE.parent / design.FILE_NAME
+    m._write_json(path, {'version': 1, 'assignments': {'default': identity}, 'templates': {
+        identity: {'name': 'Studio', 'settings': {'footer_position': 'flow', 'footer': 'compact'}}}})
+    page = open_editor(live_page)
+    page.locator('#design-open').click()
+    closing = page.locator('#design-try-closing')
+    footer = page.locator('#design-try-footer')
+    reset = page.locator('#design-reset-section')
+    page.locator('[data-module="footer"]').click()
+    expect(closing).to_be_visible()
+    if upgrade_closing:
+        closing.check()
+    page.locator('#design-back').click()
+    page.locator('[data-module="page_footer"]').click()
+    expect(footer).to_be_hidden()
+    expect(reset).to_be_disabled()
+    page.locator('[data-property="page_footer_style"][data-value="two_columns"]').click()
+    expect(footer).to_be_visible()
+    if not upgrade_closing:
+        footer.check()
+    page.locator('[data-property="page_footer_bank_align"][data-value="left"]').click()
+    page.locator('#design-page-footer-bank-labels').check()
+    reset.click()
+    expect(page.locator('[data-property="page_footer_style"][data-value="off"]')).to_have_attribute('aria-pressed', 'true')
+    expect(footer).to_be_hidden()
+    expect(reset).to_be_disabled()
+    page.locator('#design-undo').click()
+    expect(page.locator('#design-page-footer-bank-labels')).to_be_checked()
+    reset.click()
+    page.locator('#design-back').click()
+    page.locator('[data-module="footer"]').click()
+    expect(closing).to_be_checked(checked=upgrade_closing)
+    expect(reset).to_be_enabled(enabled=upgrade_closing)
+    if upgrade_closing:
+        reset.click()
+        expect(closing).not_to_be_checked()
+        page.locator('#design-undo').click()
+        expect(closing).to_be_checked()
+    page.locator('#design-save').click()
+    expect(page.locator('#invoice-designer')).to_be_hidden()
+    settings = json.loads(path.read_text())['templates'][identity]['settings']
+    assert settings['footer_position'] == 'flow' and settings['footer'] == 'compact'
+    assert settings.get('footer_version', '1') == ('2' if upgrade_closing else '1')
+    assert settings.get('page_footer_bank_labels', 'off') == 'off'
+
+
 @pytest.mark.parametrize('position', ['page', 'flow'])
 def test_designer_custom_footer_survives_color_edit_copy_and_preview(live_page, position):
     from playwright.sync_api import expect
@@ -2048,6 +2101,18 @@ def test_designer_custom_footer_survives_color_edit_copy_and_preview(live_page, 
     page.locator(f'[data-module="{section}"]').click()
     upgrade = page.locator('#design-try-footer' if position == 'page' else '#design-try-closing')
     expect(page.locator('#design-page-footer-bank-alignment')).to_be_hidden()
+    if position == 'page':
+        # Restoring a previously active page footer must also restore its
+        # original style when the compact closing has been upgraded meanwhile.
+        page.locator('[data-property="page_footer_style"][data-value="off"]').click()
+        page.locator('#design-back').click()
+        page.locator('[data-module="footer"]').click()
+        page.locator('#design-try-closing').check()
+        page.locator('#design-back').click()
+        page.locator('[data-module="page_footer"]').click()
+        page.locator('#design-reset-section').click()
+        expect(upgrade).not_to_be_checked()
+        expect(page.locator('#design-reset-section')).to_be_disabled()
     upgrade.check()
     if position == 'page':
         expect(page.locator('#design-page-footer-bank-alignment')).to_be_visible()

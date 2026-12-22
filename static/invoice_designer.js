@@ -60,6 +60,10 @@
   let scaleGeneration = 0, zoomAnimation;
   let previewAbort, loadAbort, previewTimer, generation = 0, displayedGeneration = 0, pdfUrl = null;
   const current = () => state.templates.find(t => t.id === selected);
+  const compactClosing = () => draft.footer_position === 'flow' && draft.footer === 'compact';
+  // Remember the closing's choice while trying a page footer. Object spread
+  // keeps this key in undo snapshots, JSON excludes it from preview and save.
+  const closingVersion = Symbol('closingVersion');
   // Upgrading only the footer of a bundled layout assigns the current preset.
   // Keep the original as the baseline for undo and section reset.
   function targetTemplate() {
@@ -155,8 +159,8 @@
     const columnFooter = draft.footer_position === 'page' && !compactFooter;
     const modern = draft.footer_version === '2';
     const canUpgrade = current().settings.footer_version === '1';
-    $('legacy-footer').hidden = !canUpgrade;
-    $('try-closing').parentElement.hidden = !canUpgrade || draft.footer_position === 'page' || draft.footer !== 'compact';
+    $('legacy-footer').hidden = !canUpgrade || compactClosing();
+    $('try-closing').parentElement.hidden = !canUpgrade || !compactClosing();
     $('try-footer').checked = $('try-closing').checked = modern;
     dialog.querySelector('[data-property="page_footer_style"][data-value="four_columns"]').hidden = !modern;
     const twoColumns = modern && columnFooter && draft.page_footer_style === 'two_columns';
@@ -357,10 +361,18 @@
       draft.page_footer_bank_labels = current().settings.page_footer_bank_labels;
     }
   }
+  function setFooterPosition(position) {
+    if (position === 'page' && compactClosing()) draft[closingVersion] = draft.footer_version;
+    if (position === 'flow' && draft[closingVersion]) {
+      setFooterVersion(draft[closingVersion]);
+      delete draft[closingVersion];
+    }
+    draft.footer_position = position;
+  }
   function edit(key, value, inputGroup = null) {
     if (key === 'accent') $('color-text').removeAttribute('aria-invalid');
     if (key === 'page_footer_style') {
-      draft.footer_position = value === 'off' ? 'flow' : 'page';
+      setFooterPosition(value === 'off' ? 'flow' : 'page');
       if (value !== 'off') draft.page_footer_style = value;
     } else if (key === 'footer_version') setFooterVersion(value);
     else draft[key] = value;
@@ -415,7 +427,10 @@
     if (section === 'table') properties.add('table_stripes');
     if (section === 'page_footer') {
       properties.add('footer_position');
-      properties.add('footer_version');
+      // Returning to an inline closing restores its own version via setFooterPosition.
+      if (current().settings.footer_position === 'page' || (!compactClosing() && !draft[closingVersion])) {
+        properties.add('footer_version');
+      }
       properties.add('page_footer_bank_labels');
     }
     // Reset a compact closing in one step even if a different layout has
@@ -430,6 +445,7 @@
     if (section === 'global') $('color-text').removeAttribute('aria-invalid');
     for (const key of sectionProperties()) {
       if (key === 'footer_version') setFooterVersion(current().settings[key]);
+      else if (key === 'footer_position') setFooterPosition(current().settings[key]);
       else draft[key] = current().settings[key];
     }
     history.push(draft); draftChanged();
