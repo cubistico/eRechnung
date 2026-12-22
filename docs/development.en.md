@@ -58,8 +58,9 @@ and English. The app displays the version from `version.py`. Update the `id` and
 the text together when adding new highlights. For bug-fix releases, keep the
 existing ID and set `auto_open` to `False`. The highlights then remain available
 only from Settings. Omitting the field has the same effect. Set `auto_open: True`
-only for selected major features. In 1.5.0, the invoice designer highlights appeared
-automatically once. In 1.5.1, they are available from Settings. Setting
+only for selected major features. In 1.6.0, the highlights about company details
+and footers appear automatically once. The invoice designer highlights also appeared
+automatically once in 1.5.0 and were available only from Settings in 1.5.1. Setting
 `ANNOUNCEMENT = None` disables the dialog and menu entry entirely.
 
 Read announcement IDs are stored in the app's local `config.json`, independently
@@ -97,25 +98,32 @@ signature, stapled notarization ticket and Gatekeeper assessment, including for
 the extracted ZIP and app copied from the DMG. The DMG itself is also signed,
 notarized and checked. Missing notarization is an error.
 
-The manually triggered **Release verification** GitHub workflow checks already
-uploaded release files, including drafts: tag, source version, changelog, app
-version, signature, notarization and self-test. Enter the tag under
-**Actions → Release verification → Run workflow**. The optional publish-after-checks
-setting publishes the draft only after every check passes. All verified download
-checksums are compared again before publishing. New releases must include `eRechnung.dmg`
-and `eRechnung.app.zip`. Older source versions without a DMG build can still be
-verified with only their ZIP. Release notes put the DMG download before the ZIP
-alternative. Without the publish option, the workflow only verifies.
-Apple certificates and passwords do not need to be stored in GitHub for this check.
+### Prepare and verify a release draft
 
-To prepare a draft release, upload both files after updating the version and release notes:
+Update the version, changelog and release notes, then push the release commit
+to a branch. Build the downloads from that exact commit. For a new version,
+you can create the draft before creating the Git tag. The `--target` option
+pins the draft to the current commit. List the DMG download before the ZIP
+alternative in the release notes.
 
 ```bash
 TAG="v$(.venv/bin/python -c 'from version import __version__; print(__version__)')"
-gh release create "$TAG" --verify-tag --draft --notes-file "release-notes/$TAG.md" \
+gh release create "$TAG" --draft --target "$(git rev-parse HEAD)" --notes-file "release-notes/$TAG.md" \
   'dist/eRechnung.dmg#macOS – DMG (recommended)' \
   'dist/eRechnung.app.zip#macOS – ZIP (alternative)'
 ```
+
+Add the Windows files as described below. Under **Actions → Release verification
+→ Run workflow**, enter the intended tag and the Windows run ID. Leave the
+publish-after-checks option disabled (`publish=false`) until the release is
+approved. If the Git tag does not yet exist, the workflow checks the draft’s
+target commit. If the tag already exists, the workflow checks the tagged commit.
+
+The workflow checks version numbers, the changelog, signatures, notarization
+and self-tests for the uploaded files. New releases must include `eRechnung.dmg`
+and `eRechnung.app.zip`. Older source versions without a DMG build can still be
+verified with only their ZIP. Apple certificates and passwords do not need to
+be stored in GitHub for this check.
 
 ### Windows beta in the shared release
 
@@ -133,8 +141,8 @@ Before publishing, also:
    app version and installer SHA-256 checksum. Do not rename an older installer or
    upload the upgrade baseline or UI test tools.
 3. Add the tested installer, its `.exe.sha256` and `README-Beta.txt` to the shared
-   release draft. For 1.5.1 the installer is named
-   `eRechnung-1.5.1-windows-x64-beta.1-setup.exe`. Download labels and release notes
+   release draft. For 1.6.0 the installer is named
+   `eRechnung-1.6.0-windows-x64-beta.1-setup.exe`. Download labels and release notes
    must explicitly say **Windows Beta**.
 4. In **Release verification**, enter the numeric ID from the run URL
    `…/actions/runs/<ID>` in `windows_run_id`. The workflow checks the commit,

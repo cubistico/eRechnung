@@ -1,5 +1,13 @@
 # Änderungen
 
+## 1.6.0
+
+- Unter **Stammdaten → Gesellschaftsangaben** lassen sich Rechtsform, Sitz, Registergericht, Registernummer, Geschäftsführung und weitere rechtliche Angaben für jeden Aussteller speichern. Alle Felder sind optional.
+- Im PDF erscheinen die Angaben in der Seitenfußzeile oder bei ausgeschalteter Fußzeile unter der Grußformel. ZUGFeRD und XRechnung übernehmen die Registernummer in BT-30 und die weiteren Gesellschaftsangaben in BT-33.
+- Der Designer bietet eine neue vierspaltige Fußzeile. Bei zwei Spalten lassen sich linksbündige Bankdaten einzeln beschriften. Bei drei Spalten steht die Bankverbindung rechts. Die kompakte Fußzeile fasst Anschrift und Kontaktdaten platzsparend zusammen.
+- Beim Umbruch der zweispaltigen Fußzeile bleiben USt-IdNr. und Wert zusammen. Trennpunkte zwischen den Angaben entfallen am Zeilenwechsel. Lange Listen der Geschäftsführung lassen sich im kompakten Seitenfuß schneller darstellen.
+- Klar, Editorial und Kompakt haben neue Fußzeilen. Bereits zugeordnete und eigene Vorlagen behalten ihre Darstellung, bis du die neue Variante speicherst. Unveränderte Rechnungen aus 1.5.1 lassen sich erneut exportieren, ohne eine weitere Archivversion anzulegen.
+
 ## 1.5.1
 
 - Kurze Absenderblöcke stehen wieder am rechten Rand. Wo Logo oder Rechnungsdetails eine gemeinsame Spaltenkante benötigen, bleibt die Ausrichtung erhalten.

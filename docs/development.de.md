@@ -54,8 +54,9 @@ die `id` und die Texte gemeinsam aktualisieren. Bei reinen Fehlerkorrekturen
 die bisherige ID beibehalten und `auto_open` auf `False` setzen. Die Hinweise
 bleiben dann nur über die Einstellungen erreichbar. Das gilt auch, wenn das
 Feld fehlt. Nur für ausgewählte größere Neuerungen `auto_open: True` setzen.
-In 1.5.0 öffneten sich die Hinweise zum Rechnungsdesigner einmalig automatisch.
-In 1.5.1 sind sie über die Einstellungen abrufbar.
+In 1.6.0 öffnen sich die Hinweise zu Gesellschaftsangaben und Fußzeilen einmal
+automatisch. Die Hinweise zum Rechnungsdesigner öffneten sich in 1.5.0 ebenfalls
+einmal automatisch und waren in 1.5.1 nur über die Einstellungen abrufbar.
 `ANNOUNCEMENT = None` deaktiviert den Dialog und den Menüeintrag vollständig.
 
 Die App speichert gelesene IDs in ihrer lokalen `config.json`, unabhängig vom
@@ -95,27 +96,32 @@ Developer-ID-Signatur, das angeheftete Notarisierungsticket und Gatekeeper gepr�
 auch am entpackten ZIP und der aus dem DMG kopierten App. Das DMG selbst wird
 ebenfalls signiert, notarisiert und geprüft. Eine fehlende Notarisierung ist ein Fehler.
 
-Der manuell startbare GitHub-Ablauf **Release verification** prüft bereits
-hochgeladene Release-Dateien (auch aus einem Entwurf): Tag, Quellcode-Version,
-Änderungsprotokoll, App-Version, Signatur, Notarisierung und Selbsttest. Dazu unter
-**Actions → Release verification → Run workflow** den Tag angeben. Mit der optionalen
-Auswahl **Nach erfolgreicher Prüfung veröffentlichen** wird der Entwurf erst nach
-allen Prüfungen veröffentlicht. Unmittelbar davor werden die Prüfsummen aller
-geprüften Downloads erneut verglichen. Neue Releases müssen `eRechnung.dmg` und
-`eRechnung.app.zip` enthalten. Ältere Quellstände ohne DMG-Build bleiben mit ihrem
-ZIP allein prüfbar. In den Release-Notizen steht der DMG-Download vor der ZIP-Alternative.
-Ohne diese Auswahl wird nur geprüft.
-Apple-Zertifikate oder Apple-Passwörter müssen dafür nicht in GitHub gespeichert werden.
+### Release-Entwurf vorbereiten und prüfen
 
-Zum Vorbereiten eines Release-Entwurfs beide Dateien hochladen (Version und
-Release-Notizen zuvor aktualisieren):
+Aktualisiere Version, Änderungsprotokoll und Release-Notizen und pushe den
+Release-Commit auf einen Branch. Baue die Downloads aus genau diesem Commit.
+Für eine neue Version kannst du den Entwurf vor dem Git-Tag anlegen.
+`--target` bindet ihn an den aktuellen Commit. In den Release-Notizen steht
+der DMG-Download vor der ZIP-Alternative.
 
 ```bash
 TAG="v$(.venv/bin/python -c 'from version import __version__; print(__version__)')"
-gh release create "$TAG" --verify-tag --draft --notes-file "release-notes/$TAG.md" \
+gh release create "$TAG" --draft --target "$(git rev-parse HEAD)" --notes-file "release-notes/$TAG.md" \
   'dist/eRechnung.dmg#macOS – DMG (empfohlen)' \
   'dist/eRechnung.app.zip#macOS – ZIP (Alternative)'
 ```
+
+Füge die Windows-Dateien wie unten beschrieben hinzu. Gib unter **Actions →
+Release verification → Run workflow** den vorgesehenen Tag und die Windows-Lauf-ID
+an. Lass **Nach erfolgreicher Prüfung veröffentlichen** bis zur Abnahme
+deaktiviert (`publish=false`). Fehlt der Git-Tag noch, prüft der Ablauf den
+Ziel-Commit des Entwurfs. Existiert der Tag bereits, gilt dessen Commit.
+
+Der Ablauf prüft die Versionsangaben, das Änderungsprotokoll, die Signatur,
+die Notarisierung und den Selbsttest der hochgeladenen Dateien. Neue Releases
+benötigen `eRechnung.dmg` und `eRechnung.app.zip`. Ältere Quellstände ohne
+DMG-Build bleiben mit ihrem ZIP allein prüfbar. Apple-Zertifikate und
+Apple-Passwörter müssen dafür nicht in GitHub gespeichert werden.
 
 ### Windows-Beta im gemeinsamen Release
 
@@ -134,8 +140,8 @@ Vor der Veröffentlichung zusätzlich:
    Quell-Commit, App-Version und die SHA-256-Prüfsumme des Installers kontrollieren.
    Keinen älteren Installer umbenennen und keine Upgrade-Baseline oder UI-Testtools hochladen.
 3. Den getesteten Installer, seine `.exe.sha256` und `README-Beta.txt` dem gemeinsamen
-   Release-Entwurf hinzufügen. Für 1.5.1 heißt der Installer
-   `eRechnung-1.5.1-windows-x64-beta.1-setup.exe`. Die Download-Beschriftung und
+   Release-Entwurf hinzufügen. Für 1.6.0 heißt der Installer
+   `eRechnung-1.6.0-windows-x64-beta.1-setup.exe`. Die Download-Beschriftung und
    Release-Notizen müssen ausdrücklich **Windows Beta** nennen.
 4. Bei **Release verification** unter `windows_run_id` die numerische Lauf-ID aus
    der URL `…/actions/runs/<ID>` eintragen. Der Ablauf prüft den Commit, den Build
