@@ -102,6 +102,10 @@ table.items { table-layout: fixed; }
 table.items th:nth-child({{ loop.index }}) { width: {{ width }}%; }
 {% endfor %}
 table.items td.r, table.items th.r { padding-left: {{ numeric_padding_mm }}mm; padding-right: {{ numeric_padding_mm }}mm; white-space: normal; }
+/* Match the totals while preserving the text width reserved by _item_column_widths. */
+table.items td.r:last-child, table.items th.r:last-child {
+  padding-left: {{ 2 * numeric_padding_mm - amount_inset_mm }}mm; padding-right: {{ amount_inset_mm }}mm;
+}
 table.items td { overflow-wrap: anywhere; }
 /* Keep ordinary positions intact; oversized rows may still fragment when they
    cannot fit on a whole page. Keep the table's tail beside its closing block. */

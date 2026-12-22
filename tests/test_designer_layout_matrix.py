@@ -289,13 +289,25 @@ def test_curated_templates_keep_complete_readable_pages(identity, scenario, lang
     assert summary_pages == [len(document.pages) - 1]
     texts = [''.join(p.extract_text().split()) for p in PdfReader(io.BytesIO(document.write_pdf())).pages]
     assert all('POSITION-' in text or i == len(texts) - 1 for i, text in enumerate(texts))
+    amount_edges = [b.position_x + b.width for b in document.pages[-1]._page_box.descendants()
+                    if b.element is not None and b.element.get('class') == 'amt' and getattr(b, 'text', '')]
+    assert amount_edges
+    amount_edge = pytest.approx(amount_edges[-1], abs=.1)
+    assert all(edge == amount_edge for edge in amount_edges)
     row_pages = {}
     for i, page in enumerate(document.pages):
         for box in page._page_box.descendants():
-            if box.element is not None and box.element.get('class') == 'items':
-                for row in box.descendants():
-                    if row.element_tag == 'tr' and row.children and row.children[0].element_tag == 'td':
-                        row_pages.setdefault(row.element, set()).add(i)
+            if box.element is None or box.element.get('class') != 'items' or type(box).__name__ != 'TableBox':
+                continue
+            for row in box.descendants():
+                if row.element_tag != 'tr':
+                    continue
+                # The repeated heading and every line amount share the grand total's right edge.
+                value, = [b for b in row.children[-1].descendants() if getattr(b, 'text', '')]
+                assert value.position_x + value.width == amount_edge
+                if row.children[0].element_tag == 'td':
+                    row_pages.setdefault(row.element, set()).add(i)
+    assert len(row_pages) == len(data[3])
     assert all(len(pages) == 1 for pages in row_pages.values()), 'Ordinary positions remain intact'
     if scenario == 'long':
         assert 'POSITION-30' in texts[-1] and 'POSITION-31' in texts[-1]
