@@ -202,7 +202,7 @@ Oberfläche und Rechnungssprache sind unabhängig auf Deutsch oder Englisch eins
 - **ZUGFeRD / Factur-X und XRechnung 3.0** auf Deutsch oder Englisch erstellen, mit direkter PDF-Vorschau.
 - **Fortlaufende Rechnungsnummern** automatisch vorschlagen – getrennt je Aussteller und Kalenderjahr, bei Bedarf manuell anpassbar.
 - **Kunden, Stammdaten und Rechnungspositionen** speichern und bestehende Rechnungen als Vorlage wiederverwenden.
-- **Mehrere Aussteller** mit eigenen Logos, Bankverbindungen, Nummernfolgen und Archiven verwalten.
+- **Mehrere Aussteller** mit eigenen Logos, Gesellschaftsangaben, Bankverbindungen, Nummernfolgen und Archiven verwalten.
 - **Stornos, Korrektur- und Voraus-/Anzahlungsrechnungen** erstellen.
 - **Positions- und Gesamtrabatte** berücksichtigen und bereits geleistete Anzahlungen abziehen.
 - **Steuerliche Einstellungen** für Inlandsrechnungen, Kleinunternehmer und Reverse Charge auswählen.
@@ -338,7 +338,7 @@ Speichern, Vorlagenwechsel, Logo-Verwaltung und Vorschau Schritt für Schritt.
 - **Rechnungsbetrag:** helle Fläche, Linie oder Akzentfläche. Die Textfarbe auf
   Akzentflächen wird automatisch für guten Kontrast gewählt.
 - **Rechnungsabschluss und Seitenfuß:** Grußformel, Bank- und Kontaktdaten;
-  Seitenfuß wahlweise aus, dreispaltig, zweispaltig oder kompakt. Horizontale und
+  Seitenfuß wahlweise aus, mit zwei bis vier Spalten oder kompakt. Horizontale und
   vertikale Ausrichtung sowie Linienart, Stärke und Abstand sind einstellbar.
   Seitenzahlen erscheinen bei mehrseitigen Rechnungen und folgen im kompakten Fuß
   der Textausrichtung. Das Zahlungskonto entspricht dem der XML.

@@ -18,6 +18,8 @@ from drafthorse.models.party import TaxRegistration
 from drafthorse.models.payment import PaymentMeans, PaymentTerms
 from drafthorse.models.tradelines import LineItem
 
+from seller_legal import legal_information
+
 TWO = Decimal("0.01")
 
 
@@ -361,6 +363,10 @@ def build_xml(data) -> bytes:
     # Verkäufer (du)
     s = doc.trade.agreement.seller
     s.name = seller.get("name", "")
+    if register_number := (seller.get("register_number") or "").strip():
+        s.legal_organization.id = register_number  # BT-30
+    if legal_details := legal_information(seller, lang):
+        s.description = legal_details  # BT-33
     s.address.line_one = seller.get("address_line", "")
     s.address.postcode = seller.get("postcode", "")
     s.address.city_name = seller.get("city", "")
@@ -626,6 +632,17 @@ def _render_pdf_document(html: str, *, pdf_a: bool = False):
 
     rows = [item_rows(page) for page in document.pages]
     short_overflow = len(rows) == 2 and 0 < len(set.union(*rows)) <= 3
+    if short_overflow and has_footer and 'data-footer-version="1"' not in html:
+        # A single page has no counter. Try reclaiming its actual line and
+        # margin before tightening any of the designer's spacing settings.
+        counter = next((box for box in document.pages[0]._page_box.descendants()
+                        if box.element_tag == "footer::after"), None)
+        if counter is not None:
+            single_margin = max(24 * 96 / 25.4, needed - counter.margin_height())
+            single_page = weasyprint.CSS(string=f"@page {{ margin-bottom: {single_margin:.2f}px !important; }}")
+            fitted = source.render(stylesheets=[single_page, no_counter], **kwargs)
+            if len(fitted.pages) == 1:
+                return fitted
     if len(rows) > 1 and (short_overflow or (not rows[0] and any(rows[1:]))):
         # Long addresses/references can otherwise push even the start of the
         # first item off the cover page. Tighter spacing avoids unnecessary

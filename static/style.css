@@ -176,7 +176,7 @@ header .sub { margin: 4px 0 0; color: var(--muted); font-size: var(--text-sm); }
   max-width: 1080px; margin: 16px auto; padding: 20px 22px;
   background: var(--card); border: 1px solid var(--line); border-radius: 12px;
 }
-details.card summary { display: flex; align-items: center; gap: 10px; cursor: pointer; font-size: var(--text-base); list-style: none; }
+details.card summary { display: flex; align-items: center; gap: 10px; cursor: pointer; list-style: none; }
 .summary-text { flex: 1; min-width: 0; }
 .master-status {
   flex: 0 0 20px; width: 20px; height: 20px;
@@ -192,7 +192,7 @@ details.card summary { display: flex; align-items: center; gap: 10px; cursor: po
   flex: 0 0 auto; display: inline-flex; align-items: center;
   color: var(--muted); transition: transform .15s ease;
 }
-details[open] .details-chevron { transform: rotate(180deg); }
+details[open] > summary > .details-chevron { transform: rotate(180deg); }
 details.card summary::-webkit-details-marker { display: none; }
 
 /* Format-Umschalter (ZUGFeRD / XRechnung) im Titel – dezente Dropdown-Pille */
@@ -228,7 +228,7 @@ label.new-row { grid-column: 1; }  /* erzwingt Zeilenumbruch im Grid */
   grid-column: 1 / -1; margin: 16px 0 2px; font-size: var(--text-sm); font-weight: 600;
   color: var(--ink); padding-bottom: 7px; border-bottom: 1px solid var(--line);
 }
-.form-section:first-child { margin-top: 4px; }
+h3.form-section:first-child { margin-top: 4px; }
 input, select, textarea {
   font: inherit; font-size: var(--text-base); color: var(--ink); padding: 8px 10px;
   border: 1px solid var(--line); border-radius: 8px; background: var(--card); width: 100%;

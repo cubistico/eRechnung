@@ -22,6 +22,7 @@ from invoice_archive import (
     archive_bundle_names,
     archived_number_files,
     canonical,
+    comparison_fingerprint,
     data_lock,
     digest,
     invoice_stems,
@@ -206,10 +207,10 @@ def revise_invoice(data: dict, pdf: bytes, xml: bytes, output: Path, seller_file
         if data["invoice"]["number"] != original["invoice"]["number"]:
             _fail()
         identity = dict(sidecar, seller=seller_details(sidecar["seller"]))
-        fingerprint = digest(canonical(identity))
         current = _read(output / (stem + ".json"))
+        expected_fingerprint = comparison_fingerprint(identity, current.get("invoice"))
         if current.get("_archive", {}).get("revision_id") == grant["id"]:
-            if current["_archive"].get("fingerprint") != fingerprint:
+            if current["_archive"].get("fingerprint") != expected_fingerprint:
                 _fail()
             snapshot(output, stem + ".pdf", sidecar["issuer_id"])
             return {"reused": True, "filename": stem + ".pdf"}
@@ -217,14 +218,14 @@ def revise_invoice(data: dict, pdf: bytes, xml: bytes, output: Path, seller_file
         _, hashes = snapshot(output, grant["source"], sidecar["issuer_id"])
         if hashes != grant["sha256"]:
             _fail()
-        if current["_archive"].get("fingerprint") == fingerprint:
+        if current["_archive"].get("fingerprint") == expected_fingerprint:
             return {"reused": True, "filename": stem + ".pdf"}
         payloads = {stem + ".pdf": pdf}
         if data["invoice"]["profile"] == "xrechnung":
             payloads[stem + ".xml"] = xml
         stamp = datetime.now(UTC).isoformat()
         sidecar["_archive"] = {
-            "fingerprint": fingerprint, "created_at": original["_archive"]["created_at"],
+            "fingerprint": digest(canonical(identity)), "created_at": original["_archive"]["created_at"],
             "revised_at": stamp, "revision_id": grant["id"],
             "sha256": {n: digest(raw) for n, raw in payloads.items()},
         }

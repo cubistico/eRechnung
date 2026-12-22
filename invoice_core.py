@@ -14,6 +14,7 @@ from jinja2 import Environment, FileSystemLoader, select_autoescape
 from countries import COUNTRIES
 from i18n import t as translate
 from invoice_design import compact_header_layout, logo_dimensions, render_style, text_width
+from seller_legal import company_fields, legal_information
 from zugferd import TAX_TREATMENTS, _dec, compute_totals, fmt_money, loc, payment_amounts
 
 
@@ -276,6 +277,74 @@ def _item_column_widths(items, currency: str, lang: str, font: str) -> tuple[int
     return 82 - price - total, 18, price, total
 
 
+def _company_layout(seller: dict, language: str, design: dict) -> dict:
+    """Keep company details together and move oversized lists out of the running footer."""
+    fields = company_fields(seller)
+    if not fields:
+        return {}
+    after_signoff = design["footer_position"] == "flow"
+    style = design["page_footer_style"]
+    legacy = design["footer_version"] == "1"
+    if (legacy or after_signoff or style in ("compact", "two_columns")) and "managing_directors" in fields:
+        names = fields["managing_directors"].splitlines()
+        fields["managing_directors"] = ", ".join(name.strip() for name in names if name.strip())
+
+    def lines(text, width_mm, size=7):
+        width = width_mm * 72 / 25.4
+        return sum(max(1, math.ceil(text_width(line, design["font"], size) / width))
+                   for line in text.splitlines())
+
+    def inline(values):
+        return legal_information(values, language, include_register_number=True, compact=after_signoff)
+
+    # Running footers cannot break across pages. Keep the register entries in
+    # place even when a very long list of names requires a separate continuation.
+    continuation = ""
+    inline_size = 10 if after_signoff else 7
+    if lines(inline(fields), 174, inline_size) > 8:
+        rest = {}
+        for key in reversed(list(fields)):
+            # Keep the original line breaks between people in the continuation.
+            rest[key] = seller[key].strip()
+            del fields[key]
+            if lines(inline(fields), 174, inline_size) <= 8:
+                break
+        continuation = inline(rest)
+    if after_signoff:
+        return {"after_signoff": inline(fields), "continuation": continuation}
+    if legacy:
+        # Preserve the old columns, adding only explicitly entered company data.
+        return {"inline": inline(fields), "continuation": continuation}
+    if style == "compact":
+        # The compact page footer groups the fields into full-width lines.
+        return {"rows": fields, "continuation": continuation}
+    if style == "four_columns":
+        # Management and registration run alongside each other under headings.
+        width = 38
+        management_lines = register_lines = 0
+        for key, value in fields.items():
+            if key in ("managing_directors", "legal_extra"):
+                management_lines += lines(value, width)
+            else:
+                register_lines += lines(value, width)
+        height = max(management_lines, register_lines)
+    else:
+        # Management and registration share a column, wider in the two-column layout.
+        width = 104 if style == "two_columns" else 51
+        if (style == "two_columns" and design["page_footer_bank_align"] == "left"
+                and design["page_footer_bank_labels"] == "on" and seller_accounts(seller)):
+            # Labels take space from the issuer column. At the widest spacing
+            # the date grid leaves 61 mm, the inset sender grid leaves 84 mm.
+            date_grid = (design["header"] in ("center", "line") and design["details_align"] == "left"
+                         and (design["details"] == "row" or
+                              (design["details"] == "right" and design["details_position"] == "right")))
+            width = 61 if date_grid else 84
+        height = sum(lines(value, width) for value in fields.values())
+    if height > 10:
+        return {"inline": inline(fields), "continuation": continuation}
+    return {"rows": fields, "continuation": continuation}
+
+
 def render_invoice_preview(seller, buyer, inv, items, mode=""):
     """Rechnungs-HTML für Live-Vorschau und neue Exporte rendern.
     Rückgabe: (html, (line_total, discount, tax_basis, tax_total, grand_total, treatment))."""
@@ -320,6 +389,7 @@ def render_invoice_preview(seller, buyer, inv, items, mode=""):
         body_class=body_class,
         seller=seller,
         seller_country=seller_country,
+        company=_company_layout(seller, inv_lang, design),
         bank=bank,
         buyer=buyer,
         buyer_address_lines=format_buyer_address(buyer, inv_lang),

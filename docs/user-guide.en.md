@@ -79,9 +79,14 @@ the invoice issuer selected at the top.
 1. Choose a starting point under **Templates**: **Original** preserves the previous
    layout, **Clear** combines blue accents and row stripes, **Editorial** uses a
    serif typeface and centered sender details, and **Compact** uses a narrow header,
-   tighter spacing and yellow accents.
-2. Choose font, accent color and spacing in **General settings**. You can also
-   upload, replace or remove the issuer’s logo here (PNG, JPG or SVG, up to 512 KB).
+   tighter spacing and yellow accents. **Clear** and **Compact** use a three-column
+   footer with bank details on the right. **Editorial** uses a centered compact
+   footer. **Original** has the footer turned off.
+2. Choose font, accent color and spacing in **General settings**. **Compact**,
+   **Balanced** and **Spacious** also control line spacing in the new page footers.
+   The spacing matches the header’s contact rows in proportion to the font size.
+   You can adjust the gap to the divider separately. You can also upload, replace
+   or remove the issuer’s logo here (PNG, JPG or SVG, up to 512 KB).
    Logo changes are confirmed separately and saved immediately. They do not require
    **Save and use**; discarding design edits does not undo a confirmed logo change.
 3. Click a preview section or its button on the left to change its arrangement,
@@ -101,10 +106,19 @@ layout afterwards. Deletion is immediate and cannot be undone. Included template
 cannot be deleted. The logo remains assigned to the issuer; switching templates
 does not replace it.
 
-Set **Page footer** to **Off**, **Three columns**, **Two columns** or **Compact**.
-Even when off, its area remains selectable in the designer preview. Page numbers
-appear on multi-page invoices and follow the chosen alignment for compact footers.
+Set **Page footer** to **Off**, **Four columns**, **Three columns**, **Two columns**
+or **Compact**. Even when off, its area remains selectable in the designer
+preview. Page numbers appear on multi-page invoices and follow the chosen
+alignment for compact footers.
 Preview and export use the same page breaks.
+
+Previously assigned templates and your own designs keep their existing footer
+even when you change the accent color, for example. Older included templates
+carry the suffix **· 1.5.1**. Select **Try the new footer** under **Page footer**
+to preview the updated layout. For a compact closing with the footer off, select
+**Try the new bank details row** under **Closing section**. Changes take effect
+when you save. Choose **Save as a new template** to keep your original custom
+template for other issuers.
 
 Design changes apply to new exports. Archived PDFs are not restyled. Layout
 templates are saved in `invoice_designs.json` in the data folder and move with it.
@@ -117,6 +131,44 @@ additional profiles, for example for freelance work and a separate company. Each
 profile has its own sender and tax details, logo, bank accounts, invoice numbers
 and archive. The profile name only identifies it in the app; the invoice uses the
 name saved in the sender details. Customers and their saved line items are shared.
+
+Open **Company details** in the sender details to enter the legal form, registered
+office, register court, registration number (e.g. `HRB 123456`) and full names of
+the managing directors for each issuer. Enter one name per line. Use
+**Additional legal information** for details such as board members and the
+chair of the supervisory board. Check which details your company needs to provide.
+
+For accounts with an IBAN, the page footer lists the account holder, IBAN, bank
+and BIC in that order under **Bank details**. Empty fields and columns are omitted.
+
+- **Compact** keeps the name, address and contact details on one line when space
+  allows. Bank details and company information each follow on a separate line.
+- **Two columns** shows the issuer’s name, address and contact details on the left,
+  followed by the directors, other company information, registration and tax details.
+  Bank details in the second column are right-aligned by default. Choose **Left aligned**
+  under **Bank details · text alignment** to line them up with the left edge of the
+  contact values or dates on the right of the invoice header. Bullets (•) separate
+  related details on the same line.
+  Only this left-aligned layout offers **Label each bank detail**. It replaces
+  the shared heading with individual labels to the left of the values. The option
+  is off by default.
+- **Three columns** puts bank details on the right, aligned with the left edge
+  of the contact values or dates in the header. If you enter company information,
+  it appears in the middle, with directors’ names separated by commas below the
+  registration and tax details. Contact details then move from the middle column
+  to the left, below the address.
+- **Four columns** gives directors and registration details their own columns.
+  If you leave both the directors and additional legal information blank, the
+  second column shows contact details.
+
+If the footer is off, company details appear once at the end of the invoice,
+below the sign-off and issuer’s name. In **Two columns**, they span the full width
+below the bank details and sign-off. **Compact** separates bank details with
+bullets (•). Very long lists of names can span multiple pages.
+
+The XML file contains the registration number in BT-30 and the other details in BT-33.
+Labels follow the invoice language. The app keeps your entries in their original
+language and omits empty fields.
 
 With only one profile, the interface stays unchanged. Once you add a second, the
 sender section header shows a selector for the active issuer. It remains usable

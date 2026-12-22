@@ -1,14 +1,62 @@
+{% macro separated_values(values, separator='footer-separator') -%}
+  {# Keep a real space in extracted PDF text. The dot is painted only on the
+     collapsible space between entries, so it disappears at a line break. #}
+  {%- for value in values if value -%}
+    <span class="footer-item">{{ value }}{% if not loop.last %}&nbsp;{% endif %}</span>
+    {%- if not loop.last %}<span class="{{ separator }}" aria-hidden="true"> </span>{% endif -%}
+  {%- endfor -%}
+{%- endmacro %}
+
+{% macro bank_details(acct, akind, seller, ti, inline=false, combine_bank=false) %}
+  {% if akind == 'intl' %}
+    {% set details = [ti.pdf_account_number ~ ': ' ~ acct.account_number, acct.bank_name,
+                      ti.pdf_routing ~ ': ' ~ acct.routing if acct.routing else '', acct.swift] %}
+  {% elif combine_bank %}
+    {% set details = [acct.iban, separated_values([acct.bank_name, acct.bic])] %}
+  {% else %}
+    {% set details = [acct.iban, acct.bank_name, acct.bic] %}
+  {% endif %}
+  {% set values = [acct.account_name or seller.name] + details %}
+  {% if inline %}
+    <span class="footer-heading">{{ ti.pdf_bank_details }}:</span>
+    {{ separated_values(values, 'bank-separator') }}
+  {% else %}
+    <div class="footer-heading">{{ ti.pdf_bank_details }}</div>
+    {% for value in values if value %}
+      <div>{{ value }}</div>
+    {% endfor %}
+  {% endif %}
+{% endmacro %}
+
+{% macro labelled_bank(acct, akind, seller, ti) %}
+  {% set bank = (ti.bank_name.split(' ')[0], acct.bank_name) %}
+  {% if akind == 'intl' %}
+    {% set details = [(ti.pdf_account_number, acct.account_number), bank,
+                      (ti.pdf_routing, acct.routing), (ti.pdf_swift, acct.swift)] %}
+  {% else %}
+    {% set details = [(ti.iban, acct.iban), bank, (ti.bic, acct.bic)] %}
+  {% endif %}
+  <table class="footer-bank-details">
+    {% for label, value in [(ti.account_holder, acct.account_name or seller.name)] + details if value %}
+      <tr><th scope="row">{{ label }}</th><td>{{ value }}</td></tr>
+    {% endfor %}
+  </table>
+{% endmacro %}
+
 {% macro bank_table(acct, akind, seller, ti, cancelled) %}
-    <table>
-      <tr><td class="k">{{ ti.account_holder if cancelled else ti.pdf_payable_to }}</td><td class="v">{{ acct.account_name or seller.name }}</td></tr>
-      {% if acct.bank_name %}<tr><td class="k">{{ ti.bank_name.split(' ')[0] }}</td><td class="v">{{ acct.bank_name }}</td></tr>{% endif %}
-      {% if akind == 'intl' %}
-        <tr><td class="k">{{ ti.pdf_account_number }}</td><td class="v">{{ acct.account_number }}</td></tr>
-        {% if acct.routing %}<tr><td class="k">{{ ti.pdf_routing }}</td><td class="v">{{ acct.routing }}</td></tr>{% endif %}
-        {% if acct.swift %}<tr><td class="k">{{ ti.pdf_swift }}</td><td class="v">{{ acct.swift }}</td></tr>{% endif %}
-      {% else %}
-        <tr><td class="k">{{ ti.iban }}</td><td class="v">{{ acct.iban }}</td></tr>
-        {% if acct.bic %}<tr><td class="k">{{ ti.bic }}</td><td class="v">{{ acct.bic }}</td></tr>{% endif %}
-      {% endif %}
-    </table>
+  {% macro entry(label, value) %}
+    <tr><td class="k">{{ label }}</td><td class="v">{{ value }}</td></tr>
+  {% endmacro %}
+  <table>
+  {{ entry(ti.account_holder if cancelled else ti.pdf_payable_to, acct.account_name or seller.name) }}
+  {% if acct.bank_name %}{{ entry(ti.bank_name.split(' ')[0], acct.bank_name) }}{% endif %}
+  {% if akind == 'intl' %}
+    {{ entry(ti.pdf_account_number, acct.account_number) }}
+    {% if acct.routing %}{{ entry(ti.pdf_routing, acct.routing) }}{% endif %}
+    {% if acct.swift %}{{ entry(ti.pdf_swift, acct.swift) }}{% endif %}
+  {% else %}
+    {{ entry(ti.iban, acct.iban) }}
+    {% if acct.bic %}{{ entry(ti.bic, acct.bic) }}{% endif %}
+  {% endif %}
+  </table>
 {% endmacro %}

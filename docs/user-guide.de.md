@@ -79,8 +79,13 @@ Layout für den oben ausgewählten Rechnungsaussteller.
 1. Wähle unter **Vorlagen** einen Ausgangspunkt: **Original** bewahrt das bisherige
    Layout, **Klar** kombiniert blaue Akzente und Zeilenstreifen, **Editorial** nutzt
    Serifenschrift und einen zentrierten Absender, **Kompakt** eine schmale Kopfzeile,
-   engere Abstände und gelbe Akzente.
+   engere Abstände und gelbe Akzente. **Klar** und **Kompakt** haben eine
+   dreispaltige Fußzeile mit der Bankverbindung rechts. **Editorial** verwendet
+   die zentrierte kompakte Fußzeile. Bei **Original** ist die Fußzeile aus.
 2. In den **Allgemeinen Einstellungen** wählst du Schrift, Akzentfarbe und Abstände.
+   **Kompakt**, **Ausgewogen** und **Großzügig** steuern auch den Zeilenabstand
+   der neuen Seitenfußzeilen. Er richtet sich proportional zur Schriftgröße nach
+   den Kontaktzeilen im Briefkopf. Den Abstand zur Trennlinie wählst du separat.
    Hier kannst du auch das Logo des Ausstellers hochladen, ersetzen oder entfernen
    (PNG, JPG oder SVG, bis 512 KB). Logoänderungen werden separat bestätigt und sofort
    gespeichert. **Speichern und verwenden** ist dafür nicht erforderlich; das
@@ -105,10 +110,19 @@ Original-Layout. Das Löschen ist sofort wirksam und nicht rückgängig zu mache
 Mitgelieferte Vorlagen lassen sich nicht löschen. Das Logo bleibt dem Aussteller
 zugeordnet und wird durch einen Vorlagenwechsel nicht ausgetauscht.
 
-Die Seitenfußzeile lässt sich auf **Aus**, **Drei Spalten**, **Zwei Spalten** oder
-**Kompakt** setzen. Auch ausgeschaltet bleibt ihr Bereich in der Designer-Vorschau
-anwählbar. Bei mehreren Seiten erscheint die Seitenzählung; im kompakten Fuß folgt
-sie der gewählten Ausrichtung. Vorschau und Export verwenden dieselben Seitenumbrüche.
+Die Seitenfußzeile lässt sich auf **Aus**, **Vier Spalten**, **Drei Spalten**,
+**Zwei Spalten** oder **Kompakt** setzen. Auch ausgeschaltet bleibt ihr Bereich in
+der Designer-Vorschau anwählbar. Bei mehreren Seiten erscheint die Seitenzählung.
+Im kompakten Fuß folgt sie der gewählten Ausrichtung. Vorschau und Export
+verwenden dieselben Seitenumbrüche.
+
+Bereits zugeordnete Vorlagen und eigene Designs behalten ihre bisherige Fußzeile,
+auch wenn du etwa die Farbe änderst. Bei einer älteren mitgelieferten Vorlage
+erkennst du die bisherige Fassung am Zusatz **· 1.5.1**. Unter **Seitenfußzeile**
+kannst du **Neue Fußzeile ausprobieren** aktivieren. Für den kompakten Abschluss
+ohne Seitenfuß findest du **Neue Bankzeile ausprobieren** unter **Rechnungsabschluss**.
+Erst beim Speichern übernimmst du die Änderung. Mit **Als neue Vorlage speichern**
+behältst du die bisherige eigene Vorlage auch für andere Aussteller.
 
 Das Design gilt für neue Exporte. Archivierte PDFs werden nicht nachträglich
 umgestaltet. Layoutvorlagen werden im Datenordner in `invoice_designs.json`
@@ -123,6 +137,48 @@ hat eigene Stammdaten, Steuerangaben, Logo, Bankverbindungen, Rechnungsnummern u
 ein eigenes Archiv. Der Profilname dient nur zur Unterscheidung in der App; auf der
 Rechnung steht der in den Stammdaten hinterlegte Name. Die Kundenliste und deren
 gespeicherte Positionen werden gemeinsam genutzt.
+
+Unter **Stammdaten → Gesellschaftsangaben** kannst du für jeden Aussteller
+Rechtsform, Sitz, Registergericht, Registernummer (z. B. `HRB 123456`) und die
+vollständigen Namen der Geschäftsführung eintragen. Verwende für jede Person
+eine eigene Zeile. Unter **Weitere rechtliche Angaben** ist Platz für Vorstand
+und Aufsichtsratsvorsitz. Prüfe selbst, welche Angaben für deine Gesellschaft
+erforderlich sind.
+
+Im Seitenfuß stehen unter **Bankverbindung** bei einem IBAN-Konto der Reihe nach
+Kontoinhaber, IBAN, Bank und BIC. Leere Felder und Spalten entfallen.
+
+- **Kompakt** fasst Name, Anschrift und Kontaktdaten in einer Zeile zusammen,
+  soweit der Platz reicht. Bankverbindung und Gesellschaftsangaben folgen jeweils
+  in einer eigenen Zeile.
+- **Zwei Spalten** zeigt Name, Anschrift, Kontaktdaten, Geschäftsführung sowie
+  weitere Gesellschafts-, Register- und Steuerangaben linksbündig. Die Bankverbindung
+  steht in der zweiten Spalte standardmäßig rechtsbündig. Wählst du unter
+  **Bankverbindung · Textausrichtung** die Option **Linksbündig**, beginnen die
+  Bankdaten an derselben Kante wie die linksbündigen Kontaktwerte oder Datumsangaben
+  rechts im Briefkopf. Punkte (•) trennen zusammengehörige Angaben in einer Zeile.
+  Nur bei dieser linksbündigen Anordnung kannst du **Bankdaten einzeln beschriften**
+  aktivieren. Dann stehen die Beschriftungen links vor den Werten und die gemeinsame
+  Überschrift entfällt. Standardmäßig ist diese Option aus.
+- Bei **Drei Spalten** steht die Bankverbindung rechts und beginnt auf derselben
+  Linie wie die linksbündigen Kontaktwerte oder Datumsangaben im Briefkopf.
+  Sind Gesellschaftsangaben vorhanden, stehen sie in der Mitte. Die Namen der
+  Geschäftsführer folgen dort durch Kommas getrennt unter den Register- und
+  Steuerangaben. Die Kontaktdaten stehen dann links unter der Anschrift,
+  sonst in der Mitte.
+- **Vier Spalten** gibt Geschäftsführung und Registerangaben je eine eigene Spalte.
+  Sind **Geschäftsführung** und **Weitere rechtliche Angaben** leer, stehen in der
+  zweiten Spalte die Kontaktdaten.
+
+Ist der Seitenfuß ausgeschaltet, stehen die Gesellschaftsangaben einmal am
+Rechnungsende unter der Grußformel und dem Namen des Ausstellers. Bei **Zwei Spalten**
+nutzen sie die gesamte Breite unter den Bankdaten und der Grußformel.
+**Kompakt** trennt die einzelnen Bankangaben mit Punkten (•).
+Sehr lange Namenslisten können sich über mehrere Seiten erstrecken.
+
+In der XML-Datei steht die Registernummer in BT-30, die übrigen Angaben in
+BT-33. Die Beschriftungen folgen der Rechnungssprache. Deine Eingaben
+bleiben in der Sprache, in der du sie erfasst hast. Leere Felder entfallen.
 
 Solange nur ein Profil vorhanden ist, bleibt die Oberfläche wie gewohnt. Ab dem
 zweiten Profil zeigt die Kopfzeile der Stammdaten den aktiven Rechnungsaussteller

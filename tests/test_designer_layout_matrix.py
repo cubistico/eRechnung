@@ -157,7 +157,7 @@ def test_designer_pairwise_long_multipage_layout(case):
         assert ''.join(value.split()) in all_text
     if case['footer_position'] == 'page':
         for text in page_texts:
-            for value in (seller['name'], seller['bank_name'], seller['email']):
+            for value in (seller['name'], seller['bank_name'], seller['email'], seller['vat_id'], seller['tax_number']):
                 assert ''.join(value.split()) in text, 'Page footer details must repeat on every page'
 
 
@@ -321,7 +321,7 @@ def test_tall_sender_and_narrow_details_keep_first_position_on_cover(alignment):
 
 
 def test_oversized_position_can_still_continue_across_pages_without_losing_text():
-    seller, buyer, inv, items = curated_invoice('compact-v1', 'short', 'en')
+    seller, buyer, inv, items = curated_invoice('compact-v2', 'short', 'en')
     description = 'POSITION-00 ' + ' '.join(f'DETAIL{i:04}' for i in range(400))
     items = [items[0] | {'description': description}]
     html, _ = render_invoice_preview(seller, buyer, inv, items)
@@ -521,7 +521,14 @@ def test_rule_distance_scales_with_global_spacing_and_reserves_footer_space(dens
             if b.element is not None:
                 key = 'header' if b.element.get('data-design-module') == 'header' else b.element.get('class')
                 blocks.setdefault(key, b)
-        gap = {'near': 1.5, 'balanced': 3, 'far': 6}[distance] * {'compact': .75, 'standard': 1, 'airy': 1.25}[density] * MM
+        scale = {'compact': .75, 'standard': 1, 'airy': 1.25}[density]
+        gap = {'near': 1.5, 'balanced': 3, 'far': 6}[distance] * scale * MM
+        if distance != 'far':
+            # With spacious settings this fits at the requested spacing only
+            # when the single-page footer gives back its unused counter space.
+            assert len(doc.pages) == 1
+            assert blocks['invoice-line'].margin_top == pytest.approx(10 * scale * MM, abs=.2)
+            assert not any(b.element_tag == 'footer::after' for b in blocks['page-footer'].descendants())
         for key in ('header', 'invoice-line', 'page-footer'):
             block = blocks[key]
             for edge in ('top', 'bottom'):
@@ -532,24 +539,94 @@ def test_rule_distance_scales_with_global_spacing_and_reserves_footer_space(dens
         assert near < balanced < far
 
 
+@pytest.mark.parametrize('style,registered', [('two_columns', False), ('columns', False), ('columns', True)])
+@pytest.mark.parametrize('header,details,density', [
+    ('right', 'row', 'standard'), ('split', 'right', 'compact'),
+    ('right', 'left', 'airy'), ('split', 'left', 'standard'),
+    ('line', 'row', 'compact'), ('center', 'right', 'airy'),
+])
+def test_left_aligned_bank_shares_header_grid_on_every_page(style, registered, header, details, density):
+    seller, buyer, inv, items = curated_invoice('clear-v2', 'long', 'de')
+    if header != 'split':
+        seller['logo'] = ''
+    if registered:
+        seller.update(register_court='Amtsgericht Düren', register_number='HRB 442213',
+                      registered_office='Düren', managing_directors='Daniel Crostini\nLaura Schmagenfeld')
+    seller['bank_name'] = 'Beispielbank für Gestaltung und internationale Kommunikation'
+    inv['design'] = inv['design'] | {
+        'header': header, 'details': details, 'density': density,
+        'page_footer_style': style, 'page_footer_bank_align': 'left' if style == 'two_columns' else 'right',
+    }
+    doc = _render_pdf_document(render_invoice_preview(seller, buyer, inv, items)[0])
+    assert len(doc.pages) > 1
+    assert not (errors := inspect_document(doc, len(items))), errors
+    header_text = [b for b in doc.pages[0]._page_box.descendants() if getattr(b, 'text', '').strip()]
+    edges = []
+    if header in ('right', 'split'):
+        edges.append(next(b.position_x for b in header_text if b.text == seller['phone']))
+    if details in ('row', 'right'):
+        edges.append(next(b.position_x for b in header_text if b.text.startswith('Datum:')))
+    for page in doc.pages:
+        bank = next(b for b in page._page_box.descendants()
+                    if b.element is not None and b.element.get('class') == 'footer-bank')
+        lines = [line for block in bank.children for line in block.children if type(line).__name__ == 'LineBox']
+        assert len(lines) >= 4
+        assert all(line.position_x == pytest.approx(edge, abs=.1) for line in lines for edge in edges)
+
+
+@pytest.mark.parametrize('position,style,account', [
+    ('page', 'two_columns', False), ('flow', 'two_columns', True),
+    ('page', 'compact', True), ('page', 'columns', True), ('page', 'four_columns', True),
+])
+def test_inactive_bank_alignment_keeps_sender_and_footer_unchanged(position, style, account):
+    seller, buyer, inv, items = curated_invoice('standard', 'short', 'de')
+    seller['logo'] = ''
+    if not account:
+        seller['iban'] = ''
+    settings = inv['design'] | {'footer_position': position, 'page_footer_style': style}
+    markup = [render_invoice_preview(seller, buyer, inv | {'design': settings | {'page_footer_bank_align': align}}, items)[0]
+              for align in ('left', 'right')]
+    assert markup[0] == markup[1]
+
+
 @pytest.mark.parametrize('style', design.CHOICES['page_footer_style'])
 @pytest.mark.parametrize('font', design.CHOICES['font'])
 def test_page_footer_spacing_has_visible_effect_in_every_style(style, font):
     heights = []
     leading = []
+
+    def baseline(block, text):
+        run = next(b for b in block.descendants() if getattr(b, 'text', '').strip() == text)
+        return run.position_y + run.baseline
+
     for density in ('compact', 'standard', 'airy'):
         settings = design.DEFAULT | {'footer_position': 'page', 'page_footer_style': style, 'font': font, 'density': density}
-        doc = _render_pdf_document(render_invoice_preview(*spacing_invoice(settings))[0])
-        footer = next(b for b in doc.pages[0]._page_box.descendants()
-                      if b.element is not None and b.element.get('class') == 'page-footer')
+        seller, buyer, inv, items = spacing_invoice(settings)
+        seller['account_name'] = 'Mia Beispiel'
+        doc = _render_pdf_document(render_invoice_preview(seller, buyer, inv, items)[0])
+        blocks = list(doc.pages[0]._page_box.descendants())
+        sender, footer = (next(b for b in blocks if b.element is not None and b.element.get('class') == name)
+                          for name in ('sender', 'page-footer'))
         heights.append(footer.border_height())
         assert footer.style['font_size'] == pytest.approx(7 * 96 / 72)
-        leading.append(footer.style['line_height'])
+        # Measure the printed lines, including table-cell spacing in the header.
+        # A growing divider gap alone must not make this test pass.
+        contact_step = baseline(sender, seller['email']) - baseline(sender, seller['phone'])
+        if style == 'compact':
+            step = baseline(footer, seller['iban']) - baseline(footer, seller['email'])
+        else:
+            step = baseline(footer, seller['bank_name']) - baseline(footer, seller['iban'])
+            name_gap = baseline(footer, seller['address_line']) - baseline(footer, seller['name'])
+            bank_gap = baseline(footer, seller['account_name']) - baseline(footer, 'Bankverbindung')
+            assert name_gap == pytest.approx(bank_gap, abs=.1)
+            assert name_gap > step
+        assert step == pytest.approx(contact_step * 7 / 8, abs=.1)
+        leading.append(step)
     assert heights[0] + 5 < heights[1] < heights[2] - 5
     assert leading[0] < leading[1] < leading[2]
 
 
-@pytest.mark.parametrize('style', ('columns', 'two_columns'))
+@pytest.mark.parametrize('style', ('columns', 'four_columns', 'two_columns'))
 @pytest.mark.parametrize('font', design.CHOICES['font'])
 @pytest.mark.parametrize('tall_bank', (False, True))
 def test_footer_vertical_alignment_moves_shorter_columns_on_every_page(style, font, tall_bank):
@@ -561,6 +638,9 @@ def test_footer_vertical_alignment_moves_shorter_columns_on_every_page(style, fo
         seller['bic'] = 'BYLADEM1001'
         if tall_bank:
             seller['bank_name'] = 'International Example Bank for Design and Communication ' * 5
+        elif style == 'two_columns':
+            # Short company and bank details otherwise have the same four-line height.
+            seller['subtitle'] = 'Strategie und Design'
         document = _render_pdf_document(render_invoice_preview(seller, buyer, inv, items * 32)[0])
         assert len(document.pages) > 1
         geometry = []
@@ -570,11 +650,12 @@ def test_footer_vertical_alignment_moves_shorter_columns_on_every_page(style, fo
             table = next(b for b in footer.descendants()
                          if type(b).__name__ == 'TableBox' and b.element.get('class') == 'footer-columns')
             row = table.children[0].children[0]
-            assert len(row.children) == (2 if style == 'two_columns' else 3)
+            assert len(row.children) == {'two_columns': 2, 'columns': 3, 'four_columns': 4}[style]
             heights = [cell.height for cell in row.children]
             assert max(heights) - min(heights) > 5, 'Exercise visibly different column heights'
             if tall_bank:
-                assert heights[1] > heights[0]
+                assert row.children[-1].element.get('class') == 'footer-bank'
+                assert heights[-1] > heights[0]
             for cell in row.children:
                 assert cell.content_box_y() == pytest.approx(row.position_y + (row.height - cell.height) * factor, abs=.2)
                 assert cell.content_box_y() + cell.height <= row.position_y + row.height + .2
@@ -701,7 +782,7 @@ def test_long_custom_signoff_wraps_without_collisions(footer, font, count):
 def test_two_column_signoff_keeps_right_edge_without_bank_details(payment_terms):
     edges = []
     for with_bank in (True, False):
-        seller, buyer, inv, items = curated_invoice('clear-v1', 'short', 'de')
+        seller, buyer, inv, items = curated_invoice('clear-v2', 'short', 'de')
         inv = inv | {'payment_terms': payment_terms,
                      'design': inv['design'] | {'footer_position': 'flow'}}
         if not with_bank:

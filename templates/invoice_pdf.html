@@ -1,5 +1,9 @@
 <!doctype html>
 {% set cancelled = inv.doc_type == '381' %}
+{% set legacy_footer = design.footer_version == '1' %}
+{% set acct = bank if bank else {'iban': seller.iban, 'bic': seller.bic, 'bank_name': seller.bank_name, 'account_name': seller.account_name, 'account_number': seller.account_number, 'routing': seller.routing, 'swift': seller.swift, 'kind': seller.bank_kind} %}
+{% set akind = acct.kind or ('intl' if acct.account_number else 'iban') %}
+{% set has_payment_account = (akind == 'intl' and acct.account_number) or (akind != 'intl' and acct.iban) %}
 <html lang="{{ inv.language }}" class="{{ body_class }}">
 <head>
 <meta charset="utf-8">
@@ -25,15 +29,12 @@
   .recipient div { margin: .3mm 0; }
   .recipient .email { overflow-wrap: break-word; }
 
-  .sender { text-align: left; font-size: 8pt; line-height: 1.4; }
-  .sender .contact tr td { padding: .2mm 0; vertical-align: top; }
+  .sender { text-align: left; }
+  .sender .contact tr td { padding: 0; vertical-align: top; }
   .sender .contact .k { color: #666; padding-right: 4mm; text-align: right; white-space: nowrap; }
   .sender .contact .v { text-align: left; white-space: nowrap; }
   .sender .contact .name { font-weight: 700; font-size: 10pt; }
   .sender .contact .subtitle { color: #555; }
-  .sender .contact .gap { padding-top: 2mm; }
-  .sender .contact .block-end { padding-bottom: 2.5mm; }
-  .sender .contact .taxgap { padding-top: 2.5mm; }
 
   .invoice-line { margin-top: 10mm; }
   .invoice-line .no { font-weight: 700; font-size: 14pt; }
@@ -102,12 +103,11 @@
   {% include "_invoice_design_css.html" %}
 </style>
 </head>
-{% from "_invoice_bank.html" import bank_table %}
-  {% set acct = bank if bank else {'iban': seller.iban, 'bic': seller.bic, 'bank_name': seller.bank_name, 'account_name': seller.account_name, 'account_number': seller.account_number, 'routing': seller.routing, 'swift': seller.swift, 'kind': seller.bank_kind} %}
-  {% set akind = acct.kind or ('intl' if acct.account_number else 'iban') %}
-  {% set has_payment_account = (akind == 'intl' and acct.account_number) or (akind != 'intl' and acct.iban) %}
+{% from "_invoice_bank.html" import bank_details, bank_table %}
 <body class="{{ body_class }}" data-design-font="{{ design.font }}" data-design-header="{{ design.header }}" data-design-sender-align="{{ design.sender_align }}" data-design-recipient-align="{{ design.recipient_align }}" data-design-logo-size="{{ design.logo_size }}" data-design-details="{{ design.details }}" data-design-details-align="{{ design.details_align }}" data-design-table="{{ design.table }}" data-design-table-stripes="{{ design.table_stripes }}" data-design-total="{{ design.total }}" data-design-footer="{{ design.footer }}" data-design-density="{{ design.density }}" data-design-footer-position="{{ design.footer_position }}">
-  {% if design.footer_position == 'page' %}{% include "_invoice_page_footer.html" %}{% endif %}
+  {% if design.footer_position == 'page' %}
+    {% include "_invoice_page_footer_v1.html" if legacy_footer else "_invoice_page_footer.html" %}
+  {% endif %}
   {% macro brand_mark() %}
   {% if seller.logo %}<div class="brand-mark" data-align="{{ design.logo_align }}"><img src="{{ seller.logo }}" alt=""></div>{% endif %}
   {% endmacro %}
@@ -221,15 +221,23 @@
   </div>
   {% endif %}
 
-  {% if design.footer_position != 'page' and has_payment_account %}
-  <div class="pay">{{ bank_table(acct, akind, seller, ti, cancelled) }}</div>
+  {% if design.footer_position == 'flow' and has_payment_account %}
+    {% if design.footer == 'compact' and not legacy_footer %}
+    <div class="pay">{{ bank_details(acct, akind, seller, ti, inline=true) }}</div>
+    {% else %}
+    <div class="pay">{{ bank_table(acct, akind, seller, ti, cancelled) }}</div>
+    {% endif %}
   {% endif %}
 
   <div class="signoff">
     <div>{{ design.signoff or ti.letter_greeting }}</div>
     <div class="name">{{ seller.name }}</div>
   </div>
+  {% if company.after_signoff %}
+  <div class="seller-legal">{{ company.after_signoff }}</div>
+  {% endif %}
   </div>
   </section>
+  {% if company.continuation %}<div class="seller-legal continuation" data-design-module="footer">{{ company.continuation }}</div>{% endif %}
 </body>
 </html>

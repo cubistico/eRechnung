@@ -60,9 +60,20 @@
   let scaleGeneration = 0, zoomAnimation;
   let previewAbort, loadAbort, previewTimer, generation = 0, displayedGeneration = 0, pdfUrl = null;
   const current = () => state.templates.find(t => t.id === selected);
+  const compactClosing = () => draft.footer_position === 'flow' && draft.footer === 'compact';
+  // Remember the closing's choice while trying a page footer. Object spread
+  // keeps this key in undo snapshots, JSON excludes it from preview and save.
+  const closingVersion = Symbol('closingVersion');
+  // Upgrading only the footer of a bundled layout assigns the current preset.
+  // Keep the original as the baseline for undo and section reset.
+  function targetTemplate() {
+    const source = current();
+    return source.successor && draft.footer_version === '2'
+      ? state.templates.find(t => t.id === source.successor) : source;
+  }
   const snapshot = () => JSON.stringify([selected, draft, $('name').value, $('copy').checked]);
   const dirty = () => !!state && snapshot() !== baseline;
-  const action = () => saveAction(current(), draft, $('name').value, $('copy').checked);
+  const action = () => saveAction(targetTemplate(), draft, $('name').value, $('copy').checked);
   function issuerUrl(url) {
     const target = new URL(url, location.href);
     target.searchParams.set('issuer', designIssuer);
@@ -145,7 +156,19 @@
     const compactFooter = draft.footer_position === 'page' && draft.page_footer_style === 'compact';
     $('page-footer-alignment').hidden = !compactFooter;
     dialog.querySelectorAll('[data-property="page_footer_align"]').forEach(button => { button.disabled = !compactFooter; });
-    const columnFooter = draft.footer_position === 'page' && ['columns', 'two_columns'].includes(draft.page_footer_style);
+    const columnFooter = draft.footer_position === 'page' && !compactFooter;
+    const modern = draft.footer_version === '2';
+    const canUpgrade = current().settings.footer_version === '1';
+    $('legacy-footer').hidden = !canUpgrade || compactClosing();
+    $('try-closing').parentElement.hidden = !canUpgrade || !compactClosing();
+    $('try-footer').checked = $('try-closing').checked = modern;
+    dialog.querySelector('[data-property="page_footer_style"][data-value="four_columns"]').hidden = !modern;
+    const twoColumns = modern && columnFooter && draft.page_footer_style === 'two_columns';
+    $('page-footer-bank-alignment').hidden = !twoColumns;
+    dialog.querySelectorAll('[data-property="page_footer_bank_align"]').forEach(button => { button.disabled = !twoColumns; });
+    const labels = $('page-footer-bank-labels');
+    labels.disabled = labels.parentElement.hidden = !twoColumns || draft.page_footer_bank_align !== 'left';
+    labels.checked = draft.page_footer_bank_labels === 'on';
     $('page-footer-vertical-alignment').hidden = !columnFooter;
     dialog.querySelectorAll('[data-property="page_footer_vertical_align"]').forEach(button => { button.disabled = !columnFooter; });
     $('closing-layout').hidden = draft.footer_position === 'page';
@@ -172,19 +195,21 @@
     $('name').disabled = current().bundled && action() === 'assign';
     $('reset').disabled = selected === 'standard' && action() === 'assign';
     $('reset-section').disabled = !sectionProperties().some(key => draft[key] !== current().settings[key]);
-    $('template-description').textContent = current().description || '';
-    $('template-description').hidden = !current().description;
+    const target = targetTemplate();
+    $('template-description').textContent = target.description || '';
+    $('template-description').hidden = !target.description;
     $('delete-row').hidden = !!current().bundled;
     $('original-hint').hidden = !current().bundled;
-    dialog.querySelectorAll('[data-template-id]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.templateId === selected)));
+    dialog.querySelectorAll('[data-template-id]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.templateId === target.id)));
     syncHistory();
   }
   function renderTemplates() {
     $('bundled-templates').replaceChildren(); $('own-templates').replaceChildren();
     for (const template of state.templates) {
       const button = document.createElement('button');
-      button.type = 'button'; button.className = 'design-template-choice'; button.dataset.templateId = template.id; button.title = template.name;
-      const name = document.createElement('span'); name.className = 'design-template-name'; name.textContent = template.name;
+      button.type = 'button'; button.className = 'design-template-choice'; button.dataset.templateId = template.id;
+      button.title = template.successor ? template.name + ' · 1.5.1' : template.name;
+      const name = document.createElement('span'); name.className = 'design-template-name'; name.textContent = button.title;
       const check = document.createElement('span'); check.className = 'design-template-check'; check.append($('check-icon').content.cloneNode(true));
       button.append(name, check);
       button.addEventListener('click', () => switchTemplate(template.id));
@@ -313,7 +338,7 @@
     });
   });
   function switchTemplate(identity) {
-    if (identity === selected) return;
+    if (identity === targetTemplate().id) return;
     const altered = action() !== 'assign';
     if (altered) askDiscard(() => choose(identity)); else choose(identity);
   }
@@ -327,12 +352,30 @@
     $('section-reset-status').textContent = ''; $('history-status').textContent = '';
     error(''); sync(); showHtml(); preview();
   }
+  function setFooterVersion(version) {
+    draft.footer_version = version;
+    if (version === '1') {
+      // The old layout has no four-column style or bank controls.
+      if (draft.page_footer_style === 'four_columns') draft.page_footer_style = current().settings.page_footer_style;
+      draft.page_footer_bank_align = current().settings.page_footer_bank_align;
+      draft.page_footer_bank_labels = current().settings.page_footer_bank_labels;
+    }
+  }
+  function setFooterPosition(position) {
+    if (position === 'page' && compactClosing()) draft[closingVersion] = draft.footer_version;
+    if (position === 'flow' && draft[closingVersion]) {
+      setFooterVersion(draft[closingVersion]);
+      delete draft[closingVersion];
+    }
+    draft.footer_position = position;
+  }
   function edit(key, value, inputGroup = null) {
     if (key === 'accent') $('color-text').removeAttribute('aria-invalid');
     if (key === 'page_footer_style') {
-      draft.footer_position = value === 'off' ? 'flow' : 'page';
+      setFooterPosition(value === 'off' ? 'flow' : 'page');
       if (value !== 'off') draft.page_footer_style = value;
-    } else draft[key] = value;
+    } else if (key === 'footer_version') setFooterVersion(value);
+    else draft[key] = value;
     history.push(draft, inputGroup);
     draftChanged();
   }
@@ -342,6 +385,10 @@
   dialog.querySelectorAll('[data-line-property]').forEach(control => control.addEventListener('change', e => edit(control.dataset.lineProperty, e.target.value)));
   $('signoff').addEventListener('input', e => edit('signoff', e.target.value, 'signoff'));
   $('table-stripes').addEventListener('change', e => edit('table_stripes', e.target.checked ? 'on' : 'off'));
+  $('page-footer-bank-labels').addEventListener('change', e => edit('page_footer_bank_labels', e.target.checked ? 'on' : 'off'));
+  for (const id of ['try-footer', 'try-closing']) {
+    $(id).addEventListener('change', e => edit('footer_version', e.target.checked ? '2' : '1'));
+  }
   const validAccent = value => /^#[0-9a-f]{6}$/i.test(value);
   $('color-text').addEventListener('input', e => {
     if (validAccent(e.target.value)) edit('accent', e.target.value.toLowerCase(), 'color-text');
@@ -378,12 +425,29 @@
     if (section === 'global') properties.add('accent');
     if (section === 'footer') properties.add('signoff');
     if (section === 'table') properties.add('table_stripes');
-    if (section === 'page_footer') properties.add('footer_position');
+    if (section === 'page_footer') {
+      properties.add('footer_position');
+      // Returning to an inline closing restores its own version via setFooterPosition.
+      if (current().settings.footer_position === 'page' || (!compactClosing() && !draft[closingVersion])) {
+        properties.add('footer_version');
+      }
+      properties.add('page_footer_bank_labels');
+    }
+    // Reset a compact closing in one step even if a different layout has
+    // temporarily hidden its upgrade checkbox.
+    if (section === 'footer' && draft.footer_position === 'flow' &&
+        (draft.footer === 'compact' || current().settings.footer === 'compact')) {
+      properties.add('footer_version');
+    }
     return [...properties];
   }
   $('reset-section').addEventListener('click', () => {
     if (section === 'global') $('color-text').removeAttribute('aria-invalid');
-    for (const key of sectionProperties()) draft[key] = current().settings[key];
+    for (const key of sectionProperties()) {
+      if (key === 'footer_version') setFooterVersion(current().settings[key]);
+      else if (key === 'footer_position') setFooterPosition(current().settings[key]);
+      else draft[key] = current().settings[key];
+    }
     history.push(draft); draftChanged();
     $('section-reset-status').textContent = text(section === 'global' ? 'general_restored' : 'section_restored');
   });
@@ -744,7 +808,7 @@
     setBusy(true); error('');
     try {
       const result = await readResponse(await fetch(issuerUrl(config.saveUrl), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({
-        action: operation, id: selected, settings: draft, name: $('name').value, revision: state.revision, scope: state.scope, confirm_shared: $('shared').checked
+        action: operation, id: targetTemplate().id, settings: draft, name: $('name').value, revision: state.revision, scope: state.scope, confirm_shared: $('shared').checked
       }) }));
       state = result; baseline = snapshot();
       if (typeof window.updatePreview === 'function') window.updatePreview(true);

@@ -89,6 +89,7 @@ from invoice_journal import (
 from invoice_validation import input_number, invoice_input_errors
 from invoice_validation import normalize_number as _num_str
 from issuer_store import seller_revision as seller_revision
+from seller_legal import LEGAL_FIELDS
 from version import __version__ as APP_VERSION
 from whats_new import ANNOUNCEMENT
 from zugferd import (
@@ -1191,6 +1192,7 @@ def save_seller_form() -> tuple[dict, int]:
 
 SELLER_FIELDS = [
     "profile_label", "name", "subtitle", "address_line", "postcode", "city", "country", "vat_id",
+    *LEGAL_FIELDS,
     "tax_number", "email", "phone", "web", "iban", "bic", "bank_name",
     "account_name",
     # Hauptkonto-Kontotyp + Nicht-IBAN-Felder (International): Kontonummer,
@@ -1202,7 +1204,12 @@ SELLER_FIELDS = [
 def apply_seller_form(seller: dict, form) -> dict:
     for field in SELLER_FIELDS:
         if field in form:
-            seller[field] = form.get(field, "").strip()
+            value = form.get(field, "").strip()
+            # Keep the revision of existing issuers stable when no company details are set.
+            if field in LEGAL_FIELDS and not value:
+                seller.pop(field, None)
+            else:
+                seller[field] = value
     # Checkbox "Steuernummer ausblenden": aktiv -> show_tax_number = False.
     seller["show_tax_number"] = form.get("hide_tax_number") is None
     # Logo (Briefkopf) als data-URI – nur echte Bild-URIs akzeptieren, Größe deckeln
@@ -1874,16 +1881,24 @@ def _design_issuer():
 def _design_response(state):
     profiles = issuer_profiles(include_deleted=True)
     ui = translate(get_ui_lang(request))
+    assigned = state["assignments"].get(current_issuer(), "standard")
     templates = [{"id": identity, "name": ui["design_" + identity.split("-")[0]],
                   "description": ui["design_preset_" + identity.split("-")[0]],
                   "settings": settings, "bundled": True, "used_by": []}
                  for identity, settings in invoice_design.BUNDLED.items()]
+    # Keep only the issuer's previous preset available alongside the current
+    # collection. Its identity survives previewing another template or copying.
+    if assigned in invoice_design.LEGACY_BUNDLED:
+        templates.append({"id": assigned, "name": ui["design_" + assigned.split("-")[0]],
+                          "description": ui["design_legacy_footer_hint"],
+                          "settings": invoice_design.LEGACY_BUNDLED[assigned], "bundled": True,
+                          "successor": invoice_design.UPGRADED_PRESETS[assigned], "used_by": []})
     for identity, template in state["templates"].items():
         templates.append({**template, "settings": invoice_design.validate_settings(template["settings"]), "id": identity, "used_by": [
             {"id": profile["id"], "label": profile["label"]} for profile in profiles
             if state["assignments"].get(profile["id"]) == identity
         ]})
-    return {"templates": templates, "assigned": state["assignments"].get(current_issuer(), "standard"),
+    return {"templates": templates, "assigned": assigned,
             "issuer": _design_issuer(),
             "revision": invoice_design.revision(state), "scope": issuer_scope()}
 

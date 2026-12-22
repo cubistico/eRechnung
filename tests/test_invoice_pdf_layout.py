@@ -29,8 +29,9 @@ def test_one_page_footer_loads_only_the_selected_fonts_and_combines_passes(font,
 
     monkeypatch.setattr(URLFetcher, "fetch", track_fetch)
     monkeypatch.setattr(weasyprint.HTML, "render", track_render)
-    settings = design.BUNDLED["clear-v1"] | {"font": font}
-    markup, _ = render_invoice_preview(*spacing_invoice(settings))
+    settings = design.BUNDLED["clear-v2"] | {"font": font}
+    seller, buyer, invoice, items = spacing_invoice(settings)
+    markup, _ = render_invoice_preview(seller, buyer, invoice, items)
     doc = _render_pdf_document(markup, pdf_a=True)
     assert len(doc.pages) == 1
     assert len(passes) <= 2
@@ -41,7 +42,8 @@ def test_one_page_footer_loads_only_the_selected_fonts_and_combines_passes(font,
         if b.element is not None and b.element.get("id") == "invoice-page-footer"
     )
     text = " ".join(getattr(b, "text", "") for b in footer.descendants())
-    assert "IBAN" in text and "1 of 1" not in text and "1 von 1" not in text
+    assert "Bankverbindung" in text and seller["iban"] in text
+    assert "1 of 1" not in text and "1 von 1" not in text
 
 
 def test_tall_footer_restores_counters_if_margin_adjustment_adds_a_page():

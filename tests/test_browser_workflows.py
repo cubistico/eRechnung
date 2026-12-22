@@ -156,12 +156,12 @@ def test_designer_history_undo_redo_inputs_resets_and_template_boundary(live_pag
     preview.locator('[data-design-module="page_footer"]').press('ControlOrMeta+z')
     expect(preview.locator('body')).to_have_attribute('data-design-footer-position', 'flow')
     page.locator('#design-manage').click()
-    page.locator('[data-template-id="compact-v1"]').click()
+    page.locator('[data-template-id="compact-v2"]').click()
     expect(page.locator('#design-discard')).to_be_visible()
     expect(undo).to_be_disabled()
     page.locator('#design-keep').click()
     expect(undo).to_be_enabled()
-    page.locator('[data-template-id="compact-v1"]').click()
+    page.locator('[data-template-id="compact-v2"]').click()
     page.locator('#design-discard-confirm').click()
     expect(undo).to_be_disabled()
     expect(redo).to_be_disabled()
@@ -338,7 +338,7 @@ def test_designer_letterhead_options_preview_save_and_reload(live_page):
     page.locator('[data-property="page_footer_style"][data-value="columns"]').click()
     expect(page.locator('#design-page-footer-settings')).to_be_visible()
     page.locator('#design-page-footer-line').select_option('none')
-    for style in ('columns', 'two_columns', 'compact'):
+    for style in ('four_columns', 'columns', 'two_columns', 'compact'):
         page.locator(f'[data-property="page_footer_style"][data-value="{style}"]').click()
         expect(preview.locator('body')).to_have_attribute('data-design-page-footer-style', style)
     expect(preview.locator('[data-design-module="page_footer"]')).to_be_in_viewport()
@@ -722,7 +722,7 @@ def test_designer_variant_switches_keep_gaps_and_use_full_preview_height(live_pa
     page.locator('#design-back').click()
     page.locator('[data-module="page_footer"]').click()
     assert_gaps(edit(page.locator('[data-property="page_footer_style"][data-value="columns"]').click))
-    for value in ('two_columns', 'compact', 'columns'):
+    for value in ('four_columns', 'two_columns', 'compact', 'columns'):
         assert_gaps(edit(page.locator(f'[data-property="page_footer_style"][data-value="{value}"]').click))
     assert_gaps(edit(page.locator('[data-property="page_footer_style"][data-value="off"]').click))
 
@@ -1175,7 +1175,7 @@ def test_designer_switches_issuers_without_changing_invoice_and_saves_to_selecte
     store = m.SELLER_FILE.parent / design.FILE_NAME
     original = {'version': 1, 'templates': {
         first_template: {'name': 'First design', 'settings': design.DEFAULT},
-        second_template: {'name': 'Second design', 'settings': design.BUNDLED['compact-v1'] | {'font': 'geist_mono'}},
+        second_template: {'name': 'Second design', 'settings': design.BUNDLED['compact-v2'] | {'font': 'geist_mono'}},
     }, 'assignments': {'default': first_template, other: second_template}}
     m._write_json(store, original)
     page, base = live_page
@@ -1882,7 +1882,7 @@ def test_designer_compact_footer_alignment_persists_and_can_be_undone(live_page,
     expect(group.locator('[data-value="center"]')).to_have_attribute('aria-pressed', 'true')
     page.locator('#design-redo').click()
     expect(group.locator('[data-value="right"]')).to_have_attribute('aria-pressed', 'true')
-    for style in ('columns', 'two_columns', 'off'):
+    for style in ('four_columns', 'columns', 'two_columns', 'off'):
         page.locator(f'[data-property="page_footer_style"][data-value="{style}"]').click()
         expect(group).to_be_hidden()
         expect(group.locator('button:disabled')).to_have_count(3)
@@ -1905,6 +1905,239 @@ def test_designer_compact_footer_alignment_persists_and_can_be_undone(live_page,
 
 
 @pytest.mark.parametrize('language', ('de', 'en'))
+def test_designer_two_columns_bank_alignment_is_independent_and_persists(live_page, language):
+    from playwright.sync_api import expect
+
+    page, base = live_page
+    page.context.add_cookies([{'name': 'lang', 'value': language, 'url': base}])
+    page = open_editor(live_page)
+    page.locator('#design-open').click()
+    page.locator('[data-module="page_footer"]').click()
+    preview = page.frame_locator('#design-frame').locator('body')
+    group = page.locator('#design-page-footer-bank-alignment')
+    compact = page.locator('#design-page-footer-alignment')
+    two_columns = page.locator('[data-property="page_footer_style"][data-value="two_columns"]')
+    left = group.locator('[data-value="left"]')
+    right = group.locator('[data-value="right"]')
+    labels = page.locator('#design-page-footer-bank-labels')
+    expect(page.locator('#design-legacy-footer')).to_be_hidden()
+    expect(group).to_be_hidden()
+    two_columns.press('Enter')
+    expect(group).to_be_visible()
+    expect(group.locator('[role="group"]')).to_have_accessible_name(
+        'Bankverbindung · Textausrichtung' if language == 'de' else 'Bank details · text alignment')
+    expect(right).to_have_attribute('aria-pressed', 'true')
+    expect(labels).to_be_hidden()
+    left.press('Space')
+    expect(preview).to_have_attribute('data-design-page-footer-bank-align', 'left')
+    expect(labels).to_have_accessible_name('Bankdaten einzeln beschriften' if language == 'de' else 'Label each bank detail')
+    expect(labels).not_to_be_checked()
+    labels.press('Space')
+    expect(preview).to_have_attribute('data-design-page-footer-bank-labels', 'on')
+    page.locator('#design-undo').click()
+    expect(labels).not_to_be_checked()
+    page.locator('#design-undo').click()
+    expect(right).to_have_attribute('aria-pressed', 'true')
+    expect(labels).to_be_hidden()
+    page.locator('#design-redo').click()
+    expect(left).to_have_attribute('aria-pressed', 'true')
+    page.locator('#design-redo').click()
+    expect(labels).to_be_checked()
+    page.locator('#design-reset-section').click()
+    expect(labels).not_to_be_checked()
+    page.locator('#design-undo').click()
+    expect(labels).to_be_checked()
+    for style in ('off', 'columns', 'four_columns', 'compact'):
+        page.locator(f'[data-property="page_footer_style"][data-value="{style}"]').click()
+        expect(group).to_be_hidden()
+        expect(labels).to_be_disabled()
+        expect(group.locator('button:disabled')).to_have_count(2)
+    expect(compact.locator('[data-value="center"]')).to_have_attribute('aria-pressed', 'true')
+    compact.locator('[data-value="right"]').press('Enter')
+    two_columns.press('Enter')
+    expect(left).to_have_attribute('aria-pressed', 'true')
+    with page.expect_response(lambda response: '/designs/save' in response.url) as saved:
+        page.locator('#design-save').click()
+    assert saved.value.status == 200
+    settings = saved.value.request.post_data_json['settings']
+    assert settings['page_footer_bank_align'] == 'left'
+    assert settings['page_footer_bank_labels'] == 'on'
+    assert settings['page_footer_align'] == 'right'
+    page.locator('#design-open').click()
+    page.locator('[data-module="page_footer"]').click()
+    expect(group).to_be_visible()
+    expect(left).to_have_attribute('aria-pressed', 'true')
+    expect(labels).to_be_checked()
+    expect(preview).to_have_attribute('data-design-page-footer-bank-align', 'left')
+    page.locator('[data-property="page_footer_style"][data-value="compact"]').click()
+    expect(compact.locator('[data-value="right"]')).to_have_attribute('aria-pressed', 'true')
+
+
+def test_designer_existing_preset_only_upgrades_on_explicit_save(live_page):
+    from playwright.sync_api import expect
+
+    import invoice_design as design
+
+    path = m.SELLER_FILE.parent / design.FILE_NAME
+    state = {'version': 1, 'assignments': {'default': 'clear-v1', 'a' * 32: 'compact-v1'}, 'templates': {}}
+    m._write_json(path, state)
+    before = path.read_bytes()
+    page = open_editor(live_page)
+    page.locator('#design-open').click()
+    preview = page.frame_locator('#design-frame').locator('body')
+    expect(preview).to_have_attribute('data-design-footer-version', '1')
+    page.locator('#design-manage').click()
+    expect(page.locator('[data-template-id="clear-v1"]')).to_have_attribute('aria-pressed', 'true')
+    expect(page.locator('[data-template-id="clear-v2"]')).to_be_visible()
+    expect(page.locator('[data-template-id="compact-v1"]')).to_have_count(0)
+    page.locator('[data-template-id="clear-v1"]').click()
+    page.locator('#design-editor-tab').click()
+    page.locator('[data-module="page_footer"]').click()
+    upgrade = page.locator('#design-try-footer')
+    four = page.locator('[data-property="page_footer_style"][data-value="four_columns"]')
+    expect(four).to_be_hidden()
+    expect(upgrade).not_to_be_checked()
+    page.locator('[data-property="page_footer_style"][data-value="columns"]').click()
+    expect(page.locator('#design-undo')).to_be_disabled()
+    upgrade.press('Space')
+    expect(preview).to_have_attribute('data-design-footer-version', '2')
+    four.click()
+    upgrade.uncheck()
+    expect(four).to_be_hidden()
+    expect(preview).to_have_attribute('data-design-footer-version', '1')
+    page.locator('#design-undo').click()
+    expect(four).to_have_attribute('aria-pressed', 'true')
+    page.locator('#design-reset-section').click()
+    expect(upgrade).not_to_be_checked()
+    expect(four).to_be_hidden()
+    assert path.read_bytes() == before
+    upgrade.check()
+    page.locator('#design-manage').click()
+    expect(page.locator('[data-template-id="clear-v2"]')).to_have_attribute('aria-pressed', 'true')
+    page.locator('#design-save').click()
+    expect(page.locator('#invoice-designer')).to_be_hidden()
+    state['assignments']['default'] = 'clear-v2'
+    assert json.loads(path.read_text()) == state
+    page.locator('#design-open').click()
+    page.locator('[data-module="page_footer"]').click()
+    expect(upgrade).to_be_hidden()
+    expect(four).to_be_visible()
+
+
+@pytest.mark.parametrize('upgrade_closing', [False, True])
+def test_designer_page_footer_reset_keeps_compact_closing_choice(live_page, upgrade_closing):
+    from playwright.sync_api import expect
+
+    import invoice_design as design
+
+    identity = 'c' * 32
+    path = m.SELLER_FILE.parent / design.FILE_NAME
+    m._write_json(path, {'version': 1, 'assignments': {'default': identity}, 'templates': {
+        identity: {'name': 'Studio', 'settings': {'footer_position': 'flow', 'footer': 'compact'}}}})
+    page = open_editor(live_page)
+    page.locator('#design-open').click()
+    closing = page.locator('#design-try-closing')
+    footer = page.locator('#design-try-footer')
+    reset = page.locator('#design-reset-section')
+    page.locator('[data-module="footer"]').click()
+    expect(closing).to_be_visible()
+    if upgrade_closing:
+        closing.check()
+    page.locator('#design-back').click()
+    page.locator('[data-module="page_footer"]').click()
+    expect(footer).to_be_hidden()
+    expect(reset).to_be_disabled()
+    page.locator('[data-property="page_footer_style"][data-value="two_columns"]').click()
+    expect(footer).to_be_visible()
+    if not upgrade_closing:
+        footer.check()
+    page.locator('[data-property="page_footer_bank_align"][data-value="left"]').click()
+    page.locator('#design-page-footer-bank-labels').check()
+    reset.click()
+    expect(page.locator('[data-property="page_footer_style"][data-value="off"]')).to_have_attribute('aria-pressed', 'true')
+    expect(footer).to_be_hidden()
+    expect(reset).to_be_disabled()
+    page.locator('#design-undo').click()
+    expect(page.locator('#design-page-footer-bank-labels')).to_be_checked()
+    reset.click()
+    page.locator('#design-back').click()
+    page.locator('[data-module="footer"]').click()
+    expect(closing).to_be_checked(checked=upgrade_closing)
+    expect(reset).to_be_enabled(enabled=upgrade_closing)
+    if upgrade_closing:
+        reset.click()
+        expect(closing).not_to_be_checked()
+        page.locator('#design-undo').click()
+        expect(closing).to_be_checked()
+    page.locator('#design-save').click()
+    expect(page.locator('#invoice-designer')).to_be_hidden()
+    settings = json.loads(path.read_text())['templates'][identity]['settings']
+    assert settings['footer_position'] == 'flow' and settings['footer'] == 'compact'
+    assert settings.get('footer_version', '1') == ('2' if upgrade_closing else '1')
+    assert settings.get('page_footer_bank_labels', 'off') == 'off'
+
+
+@pytest.mark.parametrize('position', ['page', 'flow'])
+def test_designer_custom_footer_survives_color_edit_copy_and_preview(live_page, position):
+    from playwright.sync_api import expect
+
+    import invoice_design as design
+
+    identity = 'c' * 32
+    settings = {'footer_position': position, 'page_footer_style': 'two_columns', 'footer': 'compact'}
+    path = m.SELLER_FILE.parent / design.FILE_NAME
+    m._write_json(path, {'version': 1, 'assignments': {'default': identity}, 'templates': {
+        identity: {'name': 'Studio', 'settings': settings}}})
+    page = open_editor(live_page)
+    page.locator('#design-open').click()
+    page.locator('#design-color-text').fill('#203060')
+    page.locator('#design-save').click()
+    expect(page.locator('#invoice-designer')).to_be_hidden()
+    before = json.loads(path.read_text())['templates'][identity]
+    assert before['settings']['footer_version'] == '1'
+    assert before['settings']['accent'] == '#203060'
+    page.locator('#design-open').click()
+    section = 'page_footer' if position == 'page' else 'footer'
+    page.locator(f'[data-module="{section}"]').click()
+    upgrade = page.locator('#design-try-footer' if position == 'page' else '#design-try-closing')
+    expect(page.locator('#design-page-footer-bank-alignment')).to_be_hidden()
+    if position == 'page':
+        # Restoring a previously active page footer must also restore its
+        # original style when the compact closing has been upgraded meanwhile.
+        page.locator('[data-property="page_footer_style"][data-value="off"]').click()
+        page.locator('#design-back').click()
+        page.locator('[data-module="footer"]').click()
+        page.locator('#design-try-closing').check()
+        page.locator('#design-back').click()
+        page.locator('[data-module="page_footer"]').click()
+        page.locator('#design-reset-section').click()
+        expect(upgrade).not_to_be_checked()
+        expect(page.locator('#design-reset-section')).to_be_disabled()
+    upgrade.check()
+    if position == 'page':
+        expect(page.locator('#design-page-footer-bank-alignment')).to_be_visible()
+    else:
+        page.locator('[data-property="footer"][data-value="stacked"]').click()
+        expect(upgrade).to_be_hidden()
+    page.locator('#design-reset-section').click()
+    expect(upgrade).to_be_visible()
+    expect(upgrade).not_to_be_checked()
+    page.locator('#design-undo').click()
+    if position == 'flow':
+        page.locator('#design-undo').click()
+    expect(upgrade).to_be_checked()
+    page.locator('#design-manage').click()
+    page.locator('#design-copy').check()
+    page.locator('#design-name').fill('Studio neu')
+    page.locator('#design-save').click()
+    expect(page.locator('#invoice-designer')).to_be_hidden()
+    state = json.loads(path.read_text())
+    assert state['templates'][identity] == before
+    copy = state['templates'][state['assignments']['default']]
+    assert copy['settings'] == before['settings'] | {'footer_version': '2'}
+
+
+@pytest.mark.parametrize('language', ('de', 'en'))
 def test_designer_footer_vertical_alignment_persists_and_can_be_undone(live_page, language):
     from playwright.sync_api import expect
 
@@ -1916,8 +2149,10 @@ def test_designer_footer_vertical_alignment_persists_and_can_be_undone(live_page
     preview = page.frame_locator('#design-frame')
     group = page.locator('#design-page-footer-vertical-alignment')
     expect(group).to_be_hidden()
-    for style in ('columns', 'two_columns'):
-        page.locator(f'[data-property="page_footer_style"][data-value="{style}"]').click()
+    four_columns = page.locator('[data-property="page_footer_style"][data-value="four_columns"]')
+    expect(four_columns).to_have_accessible_name('Vier Spalten' if language == 'de' else 'Four columns')
+    for style in ('columns', 'two_columns', 'four_columns'):
+        page.locator(f'[data-property="page_footer_style"][data-value="{style}"]').press('Enter')
         expect(group).to_be_visible()
         expect(group.locator('h5')).to_have_text(
             'Spalten · vertikale Ausrichtung' if language == 'de' else 'Columns · vertical alignment')
@@ -1932,7 +2167,7 @@ def test_designer_footer_vertical_alignment_persists_and_can_be_undone(live_page
         page.locator(f'[data-property="page_footer_style"][data-value="{style}"]').click()
         expect(group).to_be_hidden()
         expect(group.locator('button:disabled')).to_have_count(3)
-        page.locator('[data-property="page_footer_style"][data-value="two_columns"]').click()
+        four_columns.press('Space')
         expect(group.locator('[data-value="bottom"]')).to_have_attribute('aria-pressed', 'true')
     page.locator('#design-reset-section').click()
     expect(group).to_be_hidden()
@@ -1944,9 +2179,12 @@ def test_designer_footer_vertical_alignment_persists_and_can_be_undone(live_page
         page.locator('#design-save').click()
     assert saved.value.status == 200
     assert saved.value.request.post_data_json['settings']['page_footer_vertical_align'] == 'bottom'
+    assert saved.value.request.post_data_json['settings']['page_footer_style'] == 'four_columns'
     page.locator('#design-open').click()
     page.locator('[data-module="page_footer"]').click()
     expect(group).to_be_visible()
+    expect(four_columns).to_have_attribute('aria-pressed', 'true')
+    expect(preview.locator('body')).to_have_attribute('data-design-page-footer-style', 'four_columns')
     expect(group.locator('[data-value="bottom"]')).to_have_attribute('aria-pressed', 'true')
     expect(preview.locator('body')).to_have_attribute('data-design-page-footer-vertical-align', 'bottom')
 
@@ -2270,12 +2508,12 @@ def test_designer_curated_template_and_section_reset_preserve_other_edits(live_p
     page.locator('#design-open').click()
     expect(page.locator('#design-reset-section')).to_have_text('Allgemeine Einstellungen zurücksetzen' if language == 'de' else 'Reset general settings')
     page.locator('#design-manage').click()
-    page.locator('[data-template-id="clear-v1"]').click()
+    page.locator('[data-template-id="clear-v2"]').click()
     expect(page.locator('#design-template-description')).to_be_visible()
     page.locator('#design-save').click()
     expect(page.locator('#invoice-designer')).not_to_be_visible()
     path = m.SELLER_FILE.parent / design.FILE_NAME
-    assert json.loads(path.read_text())['assignments']['default'] == 'clear-v1'
+    assert json.loads(path.read_text())['assignments']['default'] == 'clear-v2'
     page.locator('#design-open').click()
     page.locator('[data-module="footer"]').click()
     page.locator('#design-signoff').fill('Warm regards')
@@ -2308,7 +2546,7 @@ def test_designer_curated_template_and_section_reset_preserve_other_edits(live_p
     state = json.loads(path.read_text())
     assert state['assignments']['default'] not in design.BUNDLED
     saved = state['templates'][state['assignments']['default']]['settings']
-    assert saved == design.BUNDLED['clear-v1'] | {'signoff': 'Warm regards', 'details_align': 'right'}
+    assert saved == design.BUNDLED['clear-v2'] | {'signoff': 'Warm regards', 'details_align': 'right'}
 
 
 @pytest.mark.parametrize('font', ('sans', 'serif'))
