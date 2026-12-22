@@ -545,7 +545,7 @@ def test_rule_distance_scales_with_global_spacing_and_reserves_footer_space(dens
     ('right', 'left', 'airy'), ('split', 'left', 'standard'),
     ('line', 'row', 'compact'), ('center', 'right', 'airy'),
 ])
-def test_left_aligned_bank_shares_header_grid_on_every_page(style, registered, header, details, density):
+def test_left_aligned_bank_keeps_its_grid_on_every_page(style, registered, header, details, density):
     seller, buyer, inv, items = curated_invoice('clear-v2', 'long', 'de')
     if header != 'split':
         seller['logo'] = ''
@@ -561,11 +561,14 @@ def test_left_aligned_bank_shares_header_grid_on_every_page(style, registered, h
     assert len(doc.pages) > 1
     assert not (errors := inspect_document(doc, len(items))), errors
     header_text = [b for b in doc.pages[0]._page_box.descendants() if getattr(b, 'text', '').strip()]
-    edges = []
-    if header in ('right', 'split'):
-        edges.append(next(b.position_x for b in header_text if b.text == seller['phone']))
-    if details in ('row', 'right'):
-        edges.append(next(b.position_x for b in header_text if b.text.startswith('Datum:')))
+    if details == 'left':
+        # With no dates on the right, the bank still uses the standard value
+        # column (61 mm with two 2 px cell gaps), independent of the sender.
+        edges = [doc.pages[0].width - (18 + 61) * MM + 4]
+    else:
+        edges = [next(b.position_x for b in header_text if b.text.startswith('Datum:'))]
+        if header in ('right', 'split'):
+            edges.append(next(b.position_x for b in header_text if b.text == seller['phone']))
     for page in doc.pages:
         bank = next(b for b in page._page_box.descendants()
                     if b.element is not None and b.element.get('class') == 'footer-bank')

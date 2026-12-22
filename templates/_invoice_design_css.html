@@ -58,16 +58,14 @@ url("data:image/svg+xml,{{ line_samples.hatch_tile(weight, design.accent)|urlenc
 .sender .contact .v { white-space: normal; overflow-wrap: anywhere; }
 .head { gap: 8mm; }
 .sender { max-width: {{ column_mm }}mm; min-width: 0; flex: 1; font-size: {{ sender_pt }}pt; line-height: {{ sender_leading }}; }
-{# Only reserve the full column when another block shares its value edge. #}
+{# Only a logo above or invoice details below can fix the sender's left edge.
+   The bank column uses the grid independently, even for a short sender. #}
 {% set shared_logo = design.header == 'right' and seller.logo and design.logo_align == 'right' %}
 {% set shared_details = design.details_align == 'left' and
     (design.details == 'row' or (design.details == 'right' and design.details_position == 'right')) %}
-{% set shared_bank = not legacy_footer and design.footer_position == 'page' and has_payment_account and
-    (design.page_footer_style == 'columns' or
-     (design.page_footer_style == 'two_columns' and design.page_footer_bank_align == 'left')) %}
 .sender .contact {
   border-spacing: {{ cell_gap_px }}px;
-  {% if sender_column and design.sender_align == 'left' and not (shared_logo or shared_details or shared_bank) %}
+  {% if sender_column and design.sender_align == 'left' and not (shared_logo or shared_details) %}
   width: auto; max-width: 100%; margin-left: auto;
   {% else %}
   width: 100%; table-layout: fixed;
@@ -284,7 +282,10 @@ table.items { margin-top: {{ space(5) }}; }
 .footer-register > .footer-multiline::before { content: ""; display: inline-block; width: {{ space(compact_margins[0]) }}; }
 {% else %}
 .footer-company > strong, .footer-heading { display: block; margin-bottom: {{ space(address_gap_mm * footer_pt / sender_pt) }}; }
-{% if shared_bank %}
+{% set bank_on_grid = has_payment_account and
+    (design.page_footer_style == 'columns' or
+     (design.page_footer_style == 'two_columns' and design.page_footer_bank_align == 'left')) %}
+{% if bank_on_grid %}
 {# A date column without a sender above it has no contact-label inset. #}
 {% set bank_value_mm = column_mm if shared_details and not sender_column else value_mm - 2 * cell_gap_px * 25.4 / 96 %}
 .footer-bank { width: {{ bank_value_mm }}mm; text-align: left; }
@@ -294,7 +295,7 @@ table.items { margin-top: {{ space(5) }}; }
 {% endif %}
 {% if design.page_footer_style == 'two_columns' %}
 .footer-company > strong, .footer-heading { font-weight: 600; color: inherit; }
-{% if shared_bank and design.page_footer_bank_labels == 'on' %}
+{% if bank_on_grid and design.page_footer_bank_labels == 'on' %}
 {% include '_invoice_bank_labels_css.html' %}
 {% endif %}
 {% else %}
