@@ -561,6 +561,9 @@ def test_footer_vertical_alignment_moves_shorter_columns_on_every_page(style, fo
         seller['bic'] = 'BYLADEM1001'
         if tall_bank:
             seller['bank_name'] = 'International Example Bank for Design and Communication ' * 5
+        elif style == 'two_columns':
+            # Short company and bank details otherwise have the same four-line height.
+            seller['subtitle'] = 'Strategie und Design'
         document = _render_pdf_document(render_invoice_preview(seller, buyer, inv, items * 32)[0])
         assert len(document.pages) > 1
         geometry = []

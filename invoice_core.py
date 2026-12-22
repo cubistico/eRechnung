@@ -284,7 +284,7 @@ def _company_layout(seller: dict, language: str, design: dict) -> dict:
         return {}
     after_signoff = design["footer_position"] == "flow"
     style = design["page_footer_style"]
-    if (after_signoff or style == "compact") and "managing_directors" in fields:
+    if (after_signoff or style in ("compact", "two_columns")) and "managing_directors" in fields:
         names = fields["managing_directors"].splitlines()
         fields["managing_directors"] = ", ".join(name.strip() for name in names if name.strip())
 
@@ -314,9 +314,9 @@ def _company_layout(seller: dict, language: str, design: dict) -> dict:
     if style == "compact":
         # The compact page footer groups the fields into full-width lines.
         return {"rows": fields, "continuation": continuation}
-    if style in ("two_columns", "four_columns"):
+    if style == "four_columns":
         # Management and registration run alongside each other under headings.
-        width = 38 if style == "four_columns" else 80
+        width = 38
         management_lines = register_lines = 0
         for key, value in fields.items():
             if key in ("managing_directors", "legal_extra"):
@@ -325,8 +325,9 @@ def _company_layout(seller: dict, language: str, design: dict) -> dict:
                 register_lines += lines(value, width)
         height = max(management_lines, register_lines)
     else:
-        # Management and registration share one column in the three-column footer.
-        height = sum(lines(value, 51) for value in fields.values())
+        # Management and registration share a column, wider in the two-column layout.
+        width = 104 if style == "two_columns" else 51
+        height = sum(lines(value, width) for value in fields.values())
     if height > 10:
         return {"inline": inline(fields), "continuation": continuation}
     return {"rows": fields, "continuation": continuation}

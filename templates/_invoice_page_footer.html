@@ -1,3 +1,4 @@
+{% from "_invoice_bank.html" import separated_values %}
 {% set fields = company.rows or {} %}
 {% set style = design.page_footer_style %}
 {% set tax_number = seller.tax_number if seller.get('show_tax_number', True) else '' %}
@@ -5,7 +6,6 @@
 {% set management = fields.managing_directors or fields.legal_extra %}
 {% set registration = fields.register_court or fields.register_number or fields.legal_form or fields.registered_office %}
 {% set taxes = seller.vat_id or tax_number %}
-{% set legal_row = style == 'two_columns' and has_payment_account and management and (registration or taxes) %}
 
 {% macro address() %}
   <strong>{{ seller.name }}</strong>
@@ -76,14 +76,25 @@
       {% endif %}
     {% elif style == 'two_columns' %}
       <td class="footer-company">
-        {{ address() }}{{ contact_lines() }}
-        {% if not fields %}{{ tax_lines() }}{% endif %}
-        {% if not legal_row %}{{ management_lines() }}{% endif %}
+        <strong>{{ seller.name }}</strong>
+        {% if seller.subtitle %}<div>{{ seller.subtitle }}</div>{% endif %}
+        <div>{{ separated_values([seller.address_line, (seller.postcode ~ ' ' ~ seller.city)|trim, seller_country]) }}</div>
+        {% if contact %}<div>{{ separated_values([seller.phone, seller.email, seller.web]) }}</div>{% endif %}
+        {% if fields.managing_directors %}<div>{{ ti.managing_directors }}: {{ fields.managing_directors }}</div>{% endif %}
+        {% if fields.legal_extra %}<div class="footer-multiline">{{ fields.legal_extra }}</div>{% endif %}
+        {% if registration or taxes %}
+          <div>{{ separated_values([
+            ti.legal_form ~ ': ' ~ fields.legal_form if fields.legal_form,
+            ti.registered_office ~ ': ' ~ fields.registered_office if fields.registered_office,
+            fields.register_court, fields.register_number,
+            ti.vat_id ~ ': ' ~ seller.vat_id if seller.vat_id,
+            ti.tax_number ~ ': ' ~ tax_number if tax_number
+          ]) }}</div>
+        {% endif %}
       </td>
-      {% if has_payment_account or (fields and (registration or taxes)) %}
+      {% if has_payment_account %}
         <td class="footer-bank">
-          {% if has_payment_account %}{{ bank_details(acct, akind, seller, ti) }}{% endif %}
-          {% if fields and not legal_row %}{{ register_lines() }}{% endif %}
+          {{ bank_details(acct, akind, seller, ti, combine_bank=not fields.managing_directors) }}
         </td>
       {% endif %}
     {% elif style == 'four_columns' %}
@@ -108,12 +119,6 @@
       {{ contact_column() }}
     {% endif %}
   </tr>
-  {% if legal_row %}
-    <tr>
-      <td class="footer-management">{{ management_lines() }}</td>
-      <td class="footer-register">{{ register_lines() }}</td>
-    </tr>
-  {% endif %}
   </table>
   {% if company.inline %}<div class="seller-legal">{{ company.inline }}</div>{% endif %}
 </footer>

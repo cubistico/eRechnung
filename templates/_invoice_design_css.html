@@ -241,8 +241,12 @@ table.items { margin-top: {{ space(5) }}; }
 .footer-columns > tbody > tr > td { display: block; width: auto; padding: 0; }
 .footer-columns td + td { margin-top: {{ space(1) }}; }
 .footer-columns td > * { display: inline-block; max-width: calc(100% - {{ space(3) }}); margin: 0 {{ space(compact_margins[1]) }} 0 {{ space(compact_margins[0]) }}; }
+{% elif design.page_footer_style == 'two_columns' %}
+.footer-company:not(:only-child) { width: 64%; }
+.footer-bank { text-align: right; }
+.footer-company > strong, .footer-heading { display: block; font-weight: 600; color: inherit; margin-bottom: {{ space(0.75) }}; }
+.footer-separator { display: inline-block; color: #909090; margin: 0 {{ space(0.55) }}; line-height: 1; transform: scale(0.79); }
 {% else %}
-.footer-columns > tbody > tr + tr > td { padding-top: {{ space(2) }}; }
 .footer-company > strong, .footer-heading { display: block; margin-bottom: {{ space(0.8) }}; }
 .footer-heading:not(:first-child) { margin-top: {{ space(2) }}; }
 .footer-multiline + .footer-multiline { margin-top: {{ space(1) }}; }

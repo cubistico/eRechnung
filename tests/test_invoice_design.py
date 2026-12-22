@@ -799,7 +799,7 @@ def test_footer_styles_fit_long_company_and_contact_details(font, style, alignme
             assert contact.position_x + contact.width < taxes.position_x
             assert taxes.position_x + taxes.width < bank.position_x
         else:
-            phone = next(box for box in company.descendants() if getattr(box, 'text', '') == seller['phone'])
+            phone = next(box for box in company.descendants() if getattr(box, 'text', '').strip() == seller['phone'])
             assert phone.position_x == pytest.approx(company.content_box_x(), abs=.1)
             assert phone.position_y > company.content_box_y()
     pdf = PdfReader(io.BytesIO(document.write_pdf()))
@@ -849,12 +849,20 @@ def _assert_page_footer_fields(footer, seller, style, language, international):
 
     groups = _footer_blocks(footer)
     bank = texts(groups['footer-bank'])
-    check_heading(bank, 'Bankverbindung' if language == 'de' else 'Bank details')
+    heading = 'Bankverbindung' if language == 'de' else 'Bank details'
+    if style == 'two_columns':
+        assert bank[0].text == heading
+        assert bank[0].style['font_weight'] == 600
+        assert bank[0].style['color'] == bank[-1].style['color']
+    else:
+        check_heading(bank, heading)
     if international:
         number = 'Kontonummer' if language == 'de' else 'Account number'
         values = [number, seller['account_number'], seller['bank_name'], 'Routing / ABA', seller['routing'], seller['swift']]
     else:
         values = [seller['iban'], seller['bank_name'], seller['bic']]
+        if style == 'two_columns':
+            values.insert(2, '•')
     assert joined(b.text for b in bank[1:]).replace(':', '') == joined([seller['account_name'], *values])
     footer_text = ''.join(b.text for b in texts(footer))
     for label in ('Telefon', 'E-Mail', 'Web', 'Phone', 'Email'):
@@ -870,12 +878,22 @@ def _assert_page_footer_fields(footer, seller, style, language, international):
         contact_group = groups['footer-company']
         lines = texts(contact_group)
         country = 'Deutschland' if language == 'de' else 'Germany'
-        assert joined([seller['city'], country, contact]) in joined(b.text for b in lines)
+        if style == 'two_columns':
+            contact = '•'.join(seller[key] for key in ('phone', 'email', 'web'))
+            assert joined([seller['city'], '•', country, contact]) in joined(b.text for b in lines)
+        else:
+            assert joined([seller['city'], country, contact]) in joined(b.text for b in lines)
         assert not any(b.text in ('Kontakt', 'Contact') for b in lines)
     if style != 'compact':
         for column in (contact_group, groups['footer-bank']):
-            starts = [b.position_x for b in column.descendants() if type(b).__name__ == 'LineBox']
-            assert max(starts) - min(starts) < .2
+            for block in column.children:
+                for line in block.children:
+                    if type(line).__name__ != 'LineBox':
+                        continue
+                    if style == 'two_columns' and column is groups['footer-bank']:
+                        assert line.position_x + line.width == pytest.approx(column.content_box_x() + column.width, abs=.2)
+                    else:
+                        assert line.position_x == pytest.approx(column.content_box_x(), abs=.2)
 
 
 @pytest.mark.parametrize('registered', [False, True])

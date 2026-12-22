@@ -1,17 +1,23 @@
-{% macro bank_details(acct, akind, seller, ti, inline=false) %}
+{% macro separated_values(values, separator='footer-separator') -%}
+  {# Keep each bullet with the following value when the line wraps. #}
+  {%- for value in values if value -%}
+    {% if not loop.first %} <span class="{{ separator }}" aria-hidden="true">•</span>&nbsp;{% endif %}{{ value }}
+  {%- endfor -%}
+{%- endmacro %}
+
+{% macro bank_details(acct, akind, seller, ti, inline=false, combine_bank=false) %}
   {% if akind == 'intl' %}
     {% set details = [ti.pdf_account_number ~ ': ' ~ acct.account_number, acct.bank_name,
                       ti.pdf_routing ~ ': ' ~ acct.routing if acct.routing else '', acct.swift] %}
+  {% elif combine_bank %}
+    {% set details = [acct.iban, separated_values([acct.bank_name, acct.bic])] %}
   {% else %}
     {% set details = [acct.iban, acct.bank_name, acct.bic] %}
   {% endif %}
   {% set values = [acct.account_name or seller.name] + details %}
   {% if inline %}
-    {# Keep each bullet with the following value when the line wraps. #}
     <span class="footer-heading">{{ ti.pdf_bank_details }}:</span>
-    {% for value in values if value -%}
-      {% if not loop.first %} <span class="bank-separator" aria-hidden="true">•</span>&nbsp;{% endif %}{{ value }}
-    {%- endfor %}
+    {{ separated_values(values, 'bank-separator') }}
   {% else %}
     <div class="footer-heading">{{ ti.pdf_bank_details }}</div>
     {% for value in values if value %}

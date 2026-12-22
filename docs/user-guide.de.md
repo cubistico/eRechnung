@@ -138,8 +138,9 @@ Kontoinhaber, IBAN, Bank und BIC. Leere Felder und Spalten entfallen.
 - **Kompakt** fasst Name, Anschrift und Kontaktdaten in einer Zeile zusammen,
   soweit der Platz reicht. Bankverbindung und Gesellschaftsangaben folgen jeweils
   in einer eigenen Zeile.
-- **Zwei Spalten** zeigt die Geschäftsführung unter den Kontaktdaten und die
-  Registerangaben unter der Bankverbindung.
+- **Zwei Spalten** zeigt Name, Anschrift, Kontaktdaten, Geschäftsführung sowie
+  weitere Gesellschafts-, Register- und Steuerangaben linksbündig. Die Bankverbindung
+  steht rechtsbündig. Punkte (•) trennen zusammengehörige Angaben in einer Zeile.
 - **Drei Spalten** zeigt die Gesellschaftsangaben zwischen Kontakt und Bankverbindung.
 - **Vier Spalten** gibt Geschäftsführung und Registerangaben je eine eigene Spalte.
   Sind **Geschäftsführung** und **Weitere rechtliche Angaben** leer, stehen in der
