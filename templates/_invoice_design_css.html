@@ -331,7 +331,8 @@ table.items { margin-top: {{ space(5) }}; }
 {% set bank_value_mm = column_mm if shared_details and not sender_column and not labelled_dates else value_mm - 2 * gap_mm %}
 {% if design.page_footer_style == 'two_columns' %}
 {% set bank_shift_mm = shift_mm if shared_details and labelled_dates else sender_shift_mm %}
-{% set bank_value_mm = bank_value_mm - bank_shift_mm %}
+{# The bank cell reaches one cell gap further right than the sender values. #}
+{% set bank_value_mm = [bank_value_mm - bank_shift_mm, long_iban_mm + gap_mm]|max %}
 {% endif %}
 {% endif %}
 .footer-bank { width: {{ bank_value_mm }}mm; text-align: left; }

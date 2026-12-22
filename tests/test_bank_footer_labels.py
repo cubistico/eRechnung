@@ -101,6 +101,7 @@ def test_two_column_bank_follows_measured_letterhead_without_moving_it(language,
 @pytest.mark.parametrize("field,identifier", [
     ("iban", "DE02 1203 0000 0000 2020 51"), ("iban", "GB29NWBK60161331926819"),
     ("iban", "FR1420041010050500013M02606"), ("iban", "ES9121000418450200051332"),
+    ("iban", "EG38 0019 0005 0000 0000 2631 8000 2"),
     ("account_number", "123456789012345678901234"),
 ])
 def test_selected_account_number_fits_without_moving_sender_on_footer_toggle(font, field, identifier):
@@ -121,6 +122,38 @@ def test_selected_account_number_fits_without_moving_sender_on_footer_toggle(fon
             assert line.position_x == pytest.approx(positions[0], abs=.1)
             assert line.position_x + line.width <= 192 * MM + .1
     assert positions[0] == pytest.approx(positions[1], abs=.1)
+
+
+@pytest.mark.parametrize("font", ["sans", "serif", "mono", "geist_mono", "dm_mono"])
+@pytest.mark.parametrize("labels,iban", [
+    ("on", "JO94 CBJO 0010 0000 0000 0131 0003 02"),
+    ("on", "RU03 0445 2522 5408 1781 0538 0913 1041 9"),
+    ("off", "MT84MALT011000012345MTLCAST001S"),
+])
+def test_extra_long_iban_only_widens_the_bank_column(font, labels, iban):
+    seller, buyer, inv, items = labelled_invoice()
+    seller.pop("logo")
+    reference = "DE02 1203 0000 0000 2020 51" if " " in iban else seller["iban"]
+    seller.update(name="Mia Klein", iban=reference, accounts=[{"iban": iban, "bank_name": "Beispielbank"}])
+    inv["design"].update(font=font, date_labels="on", page_footer_bank_labels=labels)
+
+    def render(account):
+        markup = render_invoice_preview(seller, buyer, inv | {"bank_account": account}, items)[0]
+        doc = _render_pdf_document(markup)
+        assert not (errors := inspect_document(doc, len(items))), errors
+        text = [b for b in doc.pages[0]._page_box.descendants() if getattr(b, "text", "").strip()]
+        phone = next(b for b in text if b.text == seller["phone"])
+        dates = [b for b in text if b.element.get("class") == "date-value"]
+        assert len(dates) == 3 and all(b.position_x == pytest.approx(phone.position_x, abs=.1) for b in dates)
+        line, = [b for b in text if b.text == account]
+        assert line.position_x + line.width <= 192 * MM + .1
+        return phone.position_x, line.position_x
+
+    sender, bank = render(reference)
+    assert bank == pytest.approx(sender, abs=.1)
+    long_sender, long_bank = render(iban)
+    assert long_sender == pytest.approx(sender, abs=.1)
+    assert long_bank < bank - 5 * MM
 
 
 @pytest.mark.parametrize("header,density,language", [
