@@ -79,10 +79,12 @@ Layout für den oben ausgewählten Rechnungsaussteller.
 1. Wähle unter **Vorlagen** einen Ausgangspunkt: **Original** bewahrt das bisherige
    Layout, **Klar** kombiniert blaue Akzente und Zeilenstreifen, **Editorial** nutzt
    Serifenschrift und einen zentrierten Absender, **Kompakt** eine schmale Kopfzeile,
-   engere Abstände und gelbe Akzente.
+   engere Abstände und gelbe Akzente. **Klar** und **Kompakt** haben eine
+   dreispaltige Fußzeile mit der Bankverbindung rechts. **Editorial** verwendet
+   die zentrierte kompakte Fußzeile. Bei **Original** ist die Fußzeile aus.
 2. In den **Allgemeinen Einstellungen** wählst du Schrift, Akzentfarbe und Abstände.
    **Kompakt**, **Ausgewogen** und **Großzügig** steuern auch den Zeilenabstand
-   aller Seitenfußzeilen. Er richtet sich proportional zur Schriftgröße nach
+   der neuen Seitenfußzeilen. Er richtet sich proportional zur Schriftgröße nach
    den Kontaktzeilen im Briefkopf. Den Abstand zur Trennlinie wählst du separat.
    Hier kannst du auch das Logo des Ausstellers hochladen, ersetzen oder entfernen
    (PNG, JPG oder SVG, bis 512 KB). Logoänderungen werden separat bestätigt und sofort
@@ -113,6 +115,14 @@ Die Seitenfußzeile lässt sich auf **Aus**, **Vier Spalten**, **Drei Spalten**,
 der Designer-Vorschau anwählbar. Bei mehreren Seiten erscheint die Seitenzählung.
 Im kompakten Fuß folgt sie der gewählten Ausrichtung. Vorschau und Export
 verwenden dieselben Seitenumbrüche.
+
+Bereits zugeordnete Vorlagen und eigene Designs behalten ihre bisherige Fußzeile,
+auch wenn du etwa die Farbe änderst. Bei einer älteren mitgelieferten Vorlage
+erkennst du die bisherige Fassung am Zusatz **· 1.5.1**. Unter **Seitenfußzeile**
+kannst du **Neue Fußzeile ausprobieren** aktivieren. Für den kompakten Abschluss
+ohne Seitenfuß findest du **Neue Bankzeile ausprobieren** unter **Rechnungsabschluss**.
+Erst beim Speichern übernimmst du die Änderung. Mit **Als neue Vorlage speichern**
+behältst du die bisherige eigene Vorlage auch für andere Aussteller.
 
 Das Design gilt für neue Exporte. Archivierte PDFs werden nicht nachträglich
 umgestaltet. Layoutvorlagen werden im Datenordner in `invoice_designs.json`
@@ -147,6 +157,9 @@ Kontoinhaber, IBAN, Bank und BIC. Leere Felder und Spalten entfallen.
   **Bankverbindung · Textausrichtung** die Option **Linksbündig**, beginnen die
   Bankdaten an derselben Kante wie die linksbündigen Kontaktwerte oder Datumsangaben
   rechts im Briefkopf. Punkte (•) trennen zusammengehörige Angaben in einer Zeile.
+  Nur bei dieser linksbündigen Anordnung kannst du **Bankdaten einzeln beschriften**
+  aktivieren. Dann stehen die Beschriftungen links vor den Werten und die gemeinsame
+  Überschrift entfällt. Standardmäßig ist diese Option aus.
 - Bei **Drei Spalten** steht die Bankverbindung rechts und beginnt auf derselben
   Linie wie die linksbündigen Kontaktwerte oder Datumsangaben im Briefkopf.
   Sind Gesellschaftsangaben vorhanden, stehen sie in der Mitte. Die Namen der

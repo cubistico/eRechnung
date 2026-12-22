@@ -44,7 +44,8 @@ html:has(#invoice-designer[open]), body:has(#invoice-designer[open]) { overflow:
 .design-controls label:not(.design-checkbox), .design-controls h3, .design-controls h5 { display: block; margin: 16px 0 6px; color: var(--muted); font-size: 13px; font-weight: 500; }
 .design-controls label:first-child { margin-top: 0; }
 .design-control-group { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--line); }
-.design-options > h3 + .design-control-group { margin-top: 12px; padding-top: 0; border-top: 0; }
+.design-options > h3 + .design-control-group,
+.design-options > h3 + .design-control-group[hidden] + .design-control-group { margin-top: 12px; padding-top: 0; border-top: 0; }
 .design-control-group > h4, .design-control-group > label:first-child:not(.design-checkbox) { margin: 0 0 8px; color: var(--ink); font-size: 13px; font-weight: 500; }
 .design-control-group > h4 + h5, #design-recipient-alignment h5 { margin-top: 0; }
 .design-control-group > .design-hint:last-child { margin-bottom: 0; }

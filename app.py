@@ -1881,16 +1881,24 @@ def _design_issuer():
 def _design_response(state):
     profiles = issuer_profiles(include_deleted=True)
     ui = translate(get_ui_lang(request))
+    assigned = state["assignments"].get(current_issuer(), "standard")
     templates = [{"id": identity, "name": ui["design_" + identity.split("-")[0]],
                   "description": ui["design_preset_" + identity.split("-")[0]],
                   "settings": settings, "bundled": True, "used_by": []}
                  for identity, settings in invoice_design.BUNDLED.items()]
+    # Keep only the issuer's previous preset available alongside the current
+    # collection. Its identity survives previewing another template or copying.
+    if assigned in invoice_design.LEGACY_BUNDLED:
+        templates.append({"id": assigned, "name": ui["design_" + assigned.split("-")[0]],
+                          "description": ui["design_legacy_footer_hint"],
+                          "settings": invoice_design.LEGACY_BUNDLED[assigned], "bundled": True,
+                          "successor": invoice_design.UPGRADED_PRESETS[assigned], "used_by": []})
     for identity, template in state["templates"].items():
         templates.append({**template, "settings": invoice_design.validate_settings(template["settings"]), "id": identity, "used_by": [
             {"id": profile["id"], "label": profile["label"]} for profile in profiles
             if state["assignments"].get(profile["id"]) == identity
         ]})
-    return {"templates": templates, "assigned": state["assignments"].get(current_issuer(), "standard"),
+    return {"templates": templates, "assigned": assigned,
             "issuer": _design_issuer(),
             "revision": invoice_design.revision(state), "scope": issuer_scope()}
 

@@ -79,9 +79,11 @@ the invoice issuer selected at the top.
 1. Choose a starting point under **Templates**: **Original** preserves the previous
    layout, **Clear** combines blue accents and row stripes, **Editorial** uses a
    serif typeface and centered sender details, and **Compact** uses a narrow header,
-   tighter spacing and yellow accents.
+   tighter spacing and yellow accents. **Clear** and **Compact** use a three-column
+   footer with bank details on the right. **Editorial** uses a centered compact
+   footer. **Original** has the footer turned off.
 2. Choose font, accent color and spacing in **General settings**. **Compact**,
-   **Balanced** and **Spacious** also control line spacing in every page footer.
+   **Balanced** and **Spacious** also control line spacing in the new page footers.
    The spacing matches the header’s contact rows in proportion to the font size.
    You can adjust the gap to the divider separately. You can also upload, replace
    or remove the issuer’s logo here (PNG, JPG or SVG, up to 512 KB).
@@ -109,6 +111,14 @@ or **Compact**. Even when off, its area remains selectable in the designer
 preview. Page numbers appear on multi-page invoices and follow the chosen
 alignment for compact footers.
 Preview and export use the same page breaks.
+
+Previously assigned templates and your own designs keep their existing footer
+even when you change the accent color, for example. Older included templates
+carry the suffix **· 1.5.1**. Select **Try the new footer** under **Page footer**
+to preview the updated layout. For a compact closing with the footer off, select
+**Try the new bank details row** under **Closing section**. Changes take effect
+when you save. Choose **Save as a new template** to keep your original custom
+template for other issuers.
 
 Design changes apply to new exports. Archived PDFs are not restyled. Layout
 templates are saved in `invoice_designs.json` in the data folder and move with it.
@@ -139,6 +149,9 @@ and BIC in that order under **Bank details**. Empty fields and columns are omitt
   under **Bank details · text alignment** to line them up with the left edge of the
   contact values or dates on the right of the invoice header. Bullets (•) separate
   related details on the same line.
+  Only this left-aligned layout offers **Label each bank detail**. It replaces
+  the shared heading with individual labels to the left of the values. The option
+  is off by default.
 - **Three columns** puts bank details on the right, aligned with the left edge
   of the contact values or dates in the header. If you enter company information,
   it appears in the middle, with directors’ names separated by commas below the

@@ -49,26 +49,34 @@ CHOICES = {
     "page_footer_style": ("columns", "four_columns", "two_columns", "compact"),
     "page_footer_align": ("center", "left", "right"),
     "page_footer_bank_align": ("right", "left"),
+    "page_footer_bank_labels": ("off", "on"),
     "page_footer_vertical_align": ("top", "middle", "bottom"),
     "page_footer_line": ("top", "none", "bottom", "both"),
 } | LINE_APPEARANCE
-DEFAULT = {key: values[0] for key, values in CHOICES.items()} | {"accent": "#333333", "closing_note": "", "signoff": ""}
+DEFAULT = {key: values[0] for key, values in CHOICES.items()} | {
+    "accent": "#333333", "closing_note": "", "signoff": "", "footer_version": "2",
+}
 # Versioned identities keep assigned built-ins stable when future collections grow.
 # Existing layouts and archived snapshots never inherit a new preset implicitly.
-BUNDLED = {
-    "standard": DEFAULT,
-    "clear-v1": DEFAULT | {"accent": "#315c85", "details": "row", "details_align": "left",
+LEGACY_BUNDLED = {
+    "clear-v1": DEFAULT | {"footer_version": "1", "accent": "#315c85", "details": "row", "details_align": "left",
                            "details_vertical_align": "bottom", "table": "plain", "table_stripes": "on", "total": "accent",
                            "footer": "columns", "footer_position": "page", "page_footer_style": "columns"},
-    "editorial-v1": DEFAULT | {"font": "serif", "accent": "#635444", "header": "center",
+    "editorial-v1": DEFAULT | {"footer_version": "1", "font": "serif", "accent": "#635444", "header": "center",
                                "logo_align": "center", "header_line": "bottom", "header_line_weight": "0.5", "header_line_gap": "far",
                                "details": "row", "total": "line", "footer": "compact",
                                "footer_position": "page", "page_footer_style": "compact"},
-    "compact-v1": DEFAULT | {"accent": "#e7bf4f", "density": "compact", "header": "line",
+    "compact-v1": DEFAULT | {"footer_version": "1", "accent": "#e7bf4f", "density": "compact", "header": "line",
                              "compact_align": "justify", "logo_align": "left", "logo_size": "small",
                              "details": "row", "details_vertical_align": "bottom", "table": "plain", "table_stripes": "on",
                              "total": "accent", "footer_position": "page", "page_footer_style": "columns", "page_footer_line": "none"},
 }
+UPGRADED_PRESETS = {"clear-v1": "clear-v2", "editorial-v1": "editorial-v2", "compact-v1": "compact-v2"}
+BUNDLED = {"standard": DEFAULT} | {
+    current: LEGACY_BUNDLED[previous] | {"footer_version": "2"}
+    for previous, current in UPGRADED_PRESETS.items()
+}
+ALL_PRESETS = BUNDLED | LEGACY_BUNDLED
 FONT_FAMILIES = {"sans": "IBM Plex Sans", "serif": "IBM Plex Serif", "mono": "IBM Plex Mono",
                  "geist_mono": "Geist Mono", "dm_mono": "DM Mono"}
 # Regular and heading faces; the mono families use Medium for a quieter contrast.
@@ -214,6 +222,16 @@ def validate_settings(value) -> dict:
     if set(value) - set(DEFAULT):
         raise DesignError()
     result = DEFAULT | value
+    # 1.5.1 saved the settings themselves in custom templates and invoice
+    # snapshots. Only a running footer or a compact closing changed appearance.
+    # Four columns and bank alignment were first introduced in the new layout.
+    if ("footer_version" not in value and "page_footer_bank_align" not in value
+            and "page_footer_bank_labels" not in value and result["page_footer_style"] != "four_columns"
+            and (result["footer_position"] == "page" or result["footer"] == "compact")):
+        result["footer_version"] = "1"
+    if result["footer_version"] not in ("1", "2") or (
+            result["footer_version"] == "1" and result["page_footer_style"] == "four_columns"):
+        raise DesignError()
     # The former striped style combined a plain header and striped rows. Read
     # it as two independent choices without rewriting templates or archives.
     if result["table"] == "zebra":
@@ -255,6 +273,7 @@ def validate_settings(value) -> dict:
         # Older customized templates always drew a line; the original did not.
         legacy_keys = DEFAULT.keys() - LINE_APPEARANCE.keys() - {
             "details_line", "details_line_width", "page_footer_style", "page_footer_align", "page_footer_bank_align",
+            "footer_version", "page_footer_bank_labels",
             "page_footer_vertical_align", "logo_align", "logo_vertical_align", "header_line", "page_footer_line",
             "signoff", "sender_align", "details_align", "compact_align", "details_vertical_align",
             "recipient_position", "details_position", "details_line_align", "signoff_position",
@@ -304,7 +323,7 @@ def read(directory: Path) -> dict:
                 raise ValueError("template")
             validate_settings(template.get("settings"))
         for issuer, template in state["assignments"].items():
-            if (issuer != "default" and not re.fullmatch(r"[a-f0-9]{32}", issuer)) or (template not in state["templates"] and template not in BUNDLED):
+            if (issuer != "default" and not re.fullmatch(r"[a-f0-9]{32}", issuer)) or (template not in state["templates"] and template not in ALL_PRESETS):
                 raise ValueError("assignment")
     except (OSError, ValueError, TypeError) as exc:
         raise DesignError("design_unreadable", 409) from exc
@@ -313,8 +332,8 @@ def read(directory: Path) -> dict:
 
 def assigned_settings(state: dict, issuer: str) -> dict:
     identity = state["assignments"].get(issuer)
-    if identity in BUNDLED:
-        return dict(BUNDLED[identity])
+    if identity in ALL_PRESETS:
+        return dict(ALL_PRESETS[identity])
     return validate_settings(state["templates"][identity]["settings"]) if identity else dict(DEFAULT)
 
 
@@ -338,7 +357,7 @@ def changed_state(state: dict, payload: dict, issuer: str) -> dict:
         if identity == "standard":
             result["assignments"].pop(issuer, None)
             return result
-        if not isinstance(identity, str) or (identity not in result["templates"] and identity not in BUNDLED):
+        if not isinstance(identity, str) or (identity not in result["templates"] and identity not in ALL_PRESETS):
             raise DesignError()
     elif action in ("create", "update"):
         name = payload.get("name")

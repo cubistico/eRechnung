@@ -48,6 +48,56 @@ def test_rejects_arbitrary_style_input(value):
         design.validate_settings(value)
 
 
+@pytest.mark.parametrize("settings", [
+    {"footer_version": "3"}, {"footer_version": "1", "page_footer_style": "four_columns"},
+    {"page_footer_bank_labels": True},
+])
+def test_rejects_unknown_footer_options(settings):
+    with pytest.raises(design.DesignError):
+        design.validate_settings(settings)
+
+
+@pytest.mark.parametrize('previous,successor', design.UPGRADED_PRESETS.items())
+def test_previous_preset_is_only_offered_to_its_issuer(client, previous, successor):
+    path = m.SELLER_FILE.parent / design.FILE_NAME
+    m._write_json(path, {'version': 1, 'assignments': {'default': previous}, 'templates': {}})
+    before = path.read_bytes()
+    state = client.get('/designs').json
+    templates = {t['id']: t for t in state['templates']}
+    assert state['assigned'] == previous
+    assert set(templates) == set(design.BUNDLED) | {previous}
+    assert templates[previous]['successor'] == successor
+    assert templates[previous]['settings']['footer_version'] == '1'
+    assert templates[successor]['settings'] == templates[previous]['settings'] | {'footer_version': '2'}
+    other = client.get('/designs', query_string={'issuer': OTHER}).json
+    assert {t['id'] for t in other['templates']} == set(design.BUNDLED)
+    assert path.read_bytes() == before
+
+
+def test_old_shared_footer_is_preserved_when_upgrading_a_copy(client):
+    identity = 'c' * 32
+    settings = design.DEFAULT | {'footer_position': 'page', 'page_footer_style': 'two_columns'}
+    for key in ('footer_version', 'page_footer_bank_align', 'page_footer_bank_labels'):
+        settings.pop(key)
+    template = {'name': 'Studio', 'settings': settings}
+    path = m.SELLER_FILE.parent / design.FILE_NAME
+    m._write_json(path, {'version': 1, 'assignments': {'default': identity, OTHER: identity},
+                         'templates': {identity: template}})
+    before = path.read_bytes()
+    state = client.get('/designs').json
+    restored = next(t['settings'] for t in state['templates'] if t['id'] == identity)
+    assert restored == design.DEFAULT | settings | {'footer_version': '1'}
+    updated = restored | {'footer_version': '2', 'page_footer_bank_align': 'left', 'page_footer_bank_labels': 'on'}
+    assert save(client, action='update', id=identity, settings=updated).status_code == 400
+    assert path.read_bytes() == before
+    copy = save(client, name='Studio neu', settings=updated).json['assigned']
+    saved = design.read(path.parent)
+    assert saved['templates'][identity] == template
+    assert saved['assignments'] == {'default': copy, OTHER: identity}
+    assert design.assigned_settings(saved, OTHER) == restored
+    assert design.assigned_settings(saved, 'default') == updated
+
+
 def test_legacy_striped_table_keeps_its_appearance_without_rewriting_storage(client):
     identity = 'c' * 32
     settings = design.DEFAULT | {'table': 'zebra', 'accent': '#315c85'}
@@ -255,7 +305,8 @@ def test_original_and_legacy_default_settings_keep_the_line_hidden():
     assert design.validate_settings({'header_line_style': 'dashed', 'page_footer_line_weight': '2'})['details_line'] == 'none'
     assert design.validate_settings({'page_footer_align': 'right'})['details_line'] == 'none'
     assert design.validate_settings({'page_footer_bank_align': 'left'})['details_line'] == 'none'
-    previous_bank = {key: value for key, value in design.BUNDLED['clear-v1'].items() if key != 'page_footer_bank_align'}
+    assert design.validate_settings({'footer_version': '1', 'page_footer_bank_labels': 'off'})['details_line'] == 'none'
+    previous_bank = {key: value for key, value in design.BUNDLED['clear-v2'].items() if key != 'page_footer_bank_align'}
     previous_bank['page_footer_style'] = 'two_columns'
     assert design.validate_settings(previous_bank) == previous_bank | {'page_footer_bank_align': 'right'}
     with pytest.raises(design.DesignError):
@@ -569,7 +620,7 @@ def test_designer_logo_belongs_to_issuer_not_template(client, issuer, kind):
     assert store.read_bytes() == designs_before
     assert logo in client.post('/preview-html', query_string={'issuer': issuer}, data=FORM).get_data(as_text=True)
     # Assigning a different template never replaces the issuer's logo.
-    assert save(client, issuer=issuer, action='assign', id='compact-v1').status_code == 200
+    assert save(client, issuer=issuer, action='assign', id='compact-v2').status_code == 200
     assert client.get('/designs', query_string={'issuer': issuer}).json['issuer']['logo'] == logo
     removed = confirmed_post(client, '/designs/logo', query_string={'issuer': issuer}, headers={'X-Requested-With': 'fetch'},
                              json=payload | {'logo': '', 'revision': saved.json['issuer']['revision']})
@@ -828,7 +879,7 @@ def test_four_column_footer_omits_empty_groups(contact, taxes, bank):
         seller['iban'] = ''
     expected = [seller[key] for key in ('name', 'email', 'vat_id', 'iban') if seller[key]]
     inv = {'number': 'FOUR-1', 'issue_date': '2026-12-04', 'language': 'de', 'tax_treatment': 'de_19',
-           'design': {'footer_position': 'page', 'page_footer_style': 'four_columns'}}
+           'design': design.DEFAULT | {'footer_position': 'page', 'page_footer_style': 'four_columns'}}
     html, _ = render_invoice_preview(seller, BUYER, inv, [])
     footer = lhtml.fromstring(html).get_element_by_id('invoice-page-footer')
     columns = footer.xpath('./table[@class="footer-columns"]/tr/td')
@@ -910,7 +961,7 @@ def test_compact_footer_keeps_short_groups_on_distinct_lines(registered, alignme
     if registered:
         seller.update(register_court='AG Düren', register_number='HRB 123456')
     inv = {'number': 'COMPACT-1', 'issue_date': '2026-12-04', 'language': 'de', 'tax_treatment': 'de_19',
-           'design': {'footer_position': 'page', 'page_footer_style': 'compact', 'page_footer_align': alignment}}
+           'design': design.DEFAULT | {'footer_position': 'page', 'page_footer_style': 'compact', 'page_footer_align': alignment}}
     html, _ = render_invoice_preview(seller, BUYER, inv, [])
     page = HTML(string=html, base_url=str(Path(m.__file__).parent)).render().pages[0]
     footer = next(b for b in page._page_box.children if getattr(b, 'at_keyword', '') == '@bottom-center')
@@ -948,7 +999,7 @@ def test_compact_payment_without_page_footer(language, heading, number, account,
         seller['iban'] = ''
     seller.update(dict.fromkeys(omit, ''))
     inv = {'number': 'FLOW-1', 'issue_date': '2026-12-05', 'language': language, 'tax_treatment': 'de_19',
-           'design': {'footer_position': 'flow', 'footer': 'compact'}}
+           'design': design.DEFAULT | {'footer_position': 'flow', 'footer': 'compact'}}
     root = lhtml.fromstring(render_invoice_preview(seller, BUYER, inv, [])[0])
     assert not root.xpath('//footer')
     payments = root.xpath('//div[@class="pay"]')
@@ -1055,14 +1106,14 @@ def test_saved_style_reaches_export_with_snapshot_and_unchanged_xml(client, prof
     assert json.loads(pdf_path.with_suffix('.json').read_text(encoding='utf-8')) == archived
 
 
-@pytest.mark.parametrize('identity', ('clear-v1', 'editorial-v1', 'compact-v1'))
+@pytest.mark.parametrize('identity', [key for key in design.ALL_PRESETS if key != 'standard'])
 @pytest.mark.parametrize('profile', ('en16931', 'xrechnung'))
 def test_bundled_assignment_is_snapshotted_in_export(client, identity, profile):
     assert save(client, action='assign', id=identity).status_code == 200
     assert export_invoice(client, data=FORM | {'profile': profile}).status_code == 200
     pdf_path = m.OUTPUT_DIR / 'Rechnung_DESIGN-1.pdf'
     archived = json.loads(pdf_path.with_suffix('.json').read_text(encoding="utf-8"))
-    assert archived['invoice']['design'] == design.BUNDLED[identity]
+    assert archived['invoice']['design'] == design.ALL_PRESETS[identity]
     xml = pdf_path.with_suffix('.xml').read_bytes() if profile == 'xrechnung' else extract_xml_from_pdf(pdf_path.read_bytes())
     assert validate_xml_bytes(xml)[0]
     archived['invoice'].pop('design')
@@ -1108,7 +1159,7 @@ def test_business_footer_survives_single_page_and_repeats_on_every_page(language
     seller = SELLER | {"tax_number": "TAX-FOOTER-123", "phone": "+4930123456"}
     inv = {"number": "FOOTER-1", "issue_date": "2026-12-04", "currency": "EUR", "language": language,
            "tax_treatment": "de_19", "payment_terms": "PAYMENT-TERMS",
-           "closing_note": "CLOSING-NOTE", "design": {"footer_position": "page", "page_footer_style": style, "return_address": "shown"}}
+           "closing_note": "CLOSING-NOTE", "design": design.DEFAULT | {"footer_position": "page", "page_footer_style": style, "return_address": "shown"}}
     items = [{"description": f"FOOTER-ITEM-{i:02}", "quantity": "1", "unit": "C62", "unit_price": "100"} for i in range(count)]
     html, _ = render_invoice_preview(seller, BUYER, inv, items)
     document = HTML(string=html, base_url=str(Path(m.__file__).parent)).render()
@@ -1183,7 +1234,7 @@ def test_footer_uses_selected_payment_account_and_respects_hidden_tax_number(sty
                        "accounts": [{"kind": "intl", "account_number": "9876543210", "bank_name": "SECOND-BANK",
                                      "account_name": "Design Test GmbH", "routing": "123456", "swift": "TESTUS33"}]}
     inv = {"number": "BANK-1", "issue_date": "2026-12-04", "currency": "EUR", "language": "en",
-           "tax_treatment": "de_19", "bank_account": "9876543210", "design": {"footer_position": "page", "page_footer_style": style}}
+           "tax_treatment": "de_19", "bank_account": "9876543210", "design": design.DEFAULT | {"footer_position": "page", "page_footer_style": style}}
     html, _ = render_invoice_preview(seller, BUYER, inv, [])
     text = "\n".join(p.extract_text() for p in PdfReader(io.BytesIO(render_html_pdf(html))).pages)
     for value in ("SECOND-BANK", "9876543210", "123456", "TESTUS33"):

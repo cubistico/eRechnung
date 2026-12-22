@@ -33,8 +33,8 @@ def main():
         })
     if multi_issuer:
         examples = [
-            ("default", "1" * 32, "Designstudio · Klar", design.BUNDLED["clear-v1"]),
-            ("b" * 32, "2" * 32, "Digital · Kompakt", design.BUNDLED["compact-v1"]),
+            ("default", "1" * 32, "Designstudio · Klar", design.BUNDLED["clear-v2"]),
+            ("b" * 32, "2" * 32, "Digital · Kompakt", design.BUNDLED["compact-v2"]),
         ]
         m._write_json(m.BASE / design.FILE_NAME, {
             "version": 1,

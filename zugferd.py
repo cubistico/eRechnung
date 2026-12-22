@@ -632,7 +632,7 @@ def _render_pdf_document(html: str, *, pdf_a: bool = False):
 
     rows = [item_rows(page) for page in document.pages]
     short_overflow = len(rows) == 2 and 0 < len(set.union(*rows)) <= 3
-    if short_overflow and has_footer:
+    if short_overflow and has_footer and 'data-footer-version="1"' not in html:
         # A single page has no counter. Try reclaiming its actual line and
         # margin before tightening any of the designer's spacing settings.
         counter = next((box for box in document.pages[0]._page_box.descendants()

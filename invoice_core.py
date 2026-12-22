@@ -284,7 +284,8 @@ def _company_layout(seller: dict, language: str, design: dict) -> dict:
         return {}
     after_signoff = design["footer_position"] == "flow"
     style = design["page_footer_style"]
-    if (after_signoff or style in ("compact", "two_columns")) and "managing_directors" in fields:
+    legacy = design["footer_version"] == "1"
+    if (legacy or after_signoff or style in ("compact", "two_columns")) and "managing_directors" in fields:
         names = fields["managing_directors"].splitlines()
         fields["managing_directors"] = ", ".join(name.strip() for name in names if name.strip())
 
@@ -311,6 +312,9 @@ def _company_layout(seller: dict, language: str, design: dict) -> dict:
         continuation = inline(rest)
     if after_signoff:
         return {"after_signoff": inline(fields), "continuation": continuation}
+    if legacy:
+        # Preserve the old columns, adding only explicitly entered company data.
+        return {"inline": inline(fields), "continuation": continuation}
     if style == "compact":
         # The compact page footer groups the fields into full-width lines.
         return {"rows": fields, "continuation": continuation}
@@ -327,6 +331,14 @@ def _company_layout(seller: dict, language: str, design: dict) -> dict:
     else:
         # Management and registration share a column, wider in the two-column layout.
         width = 104 if style == "two_columns" else 51
+        if (style == "two_columns" and design["page_footer_bank_align"] == "left"
+                and design["page_footer_bank_labels"] == "on" and seller_accounts(seller)):
+            # Labels take space from the issuer column. At the widest spacing
+            # the date grid leaves 61 mm, the inset sender grid leaves 84 mm.
+            date_grid = (design["header"] in ("center", "line") and design["details_align"] == "left"
+                         and (design["details"] == "row" or
+                              (design["details"] == "right" and design["details_position"] == "right")))
+            width = 61 if date_grid else 84
         height = sum(lines(value, width) for value in fields.values())
     if height > 10:
         return {"inline": inline(fields), "continuation": continuation}

@@ -321,7 +321,7 @@ def test_tall_sender_and_narrow_details_keep_first_position_on_cover(alignment):
 
 
 def test_oversized_position_can_still_continue_across_pages_without_losing_text():
-    seller, buyer, inv, items = curated_invoice('compact-v1', 'short', 'en')
+    seller, buyer, inv, items = curated_invoice('compact-v2', 'short', 'en')
     description = 'POSITION-00 ' + ' '.join(f'DETAIL{i:04}' for i in range(400))
     items = [items[0] | {'description': description}]
     html, _ = render_invoice_preview(seller, buyer, inv, items)
@@ -546,7 +546,7 @@ def test_rule_distance_scales_with_global_spacing_and_reserves_footer_space(dens
     ('line', 'row', 'compact'), ('center', 'right', 'airy'),
 ])
 def test_left_aligned_bank_shares_header_grid_on_every_page(style, registered, header, details, density):
-    seller, buyer, inv, items = curated_invoice('clear-v1', 'long', 'de')
+    seller, buyer, inv, items = curated_invoice('clear-v2', 'long', 'de')
     if header != 'split':
         seller['logo'] = ''
     if registered:
@@ -782,7 +782,7 @@ def test_long_custom_signoff_wraps_without_collisions(footer, font, count):
 def test_two_column_signoff_keeps_right_edge_without_bank_details(payment_terms):
     edges = []
     for with_bank in (True, False):
-        seller, buyer, inv, items = curated_invoice('clear-v1', 'short', 'de')
+        seller, buyer, inv, items = curated_invoice('clear-v2', 'short', 'de')
         inv = inv | {'payment_terms': payment_terms,
                      'design': inv['design'] | {'footer_position': 'flow'}}
         if not with_bank:

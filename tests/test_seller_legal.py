@@ -30,7 +30,7 @@ def test_optional_company_fields_do_not_change_legacy_issuer_or_invoice():
     empty = dict.fromkeys(DETAILS, "  ")
     legacy = app.apply_seller_form(SELLER.copy(), {})
     assert app.apply_seller_form(legacy.copy(), empty) == legacy
-    _, buyer, inv, items = curated_invoice("clear-v1", "short", "de")
+    _, buyer, inv, items = curated_invoice("clear-v2", "short", "de")
     original = render_invoice_preview(legacy, buyer, inv, items)[0]
     assert render_invoice_preview(legacy | empty, buyer, inv, items)[0] == original
     assert "seller-legal" not in original
@@ -74,7 +74,7 @@ def test_company_details_persist_per_issuer_and_in_archived_invoice(client):
 
 @pytest.mark.parametrize("style", ["columns", "four_columns", "two_columns", "compact"])
 def test_company_details_follow_footer_layout_on_every_page(style):
-    seller, buyer, inv, items = curated_invoice("clear-v1", "long", "de")
+    seller, buyer, inv, items = curated_invoice("clear-v2", "long", "de")
     seller.update(tax_number="123/456/78910", show_tax_number=False)
     inv["design"] = inv["design"] | {"page_footer_style": style}
     markup = render_invoice_preview(seller | DETAILS, buyer, inv, items)[0]
@@ -104,7 +104,7 @@ def test_company_details_follow_footer_layout_on_every_page(style):
 @pytest.mark.parametrize("style", ["columns", "four_columns"])
 @pytest.mark.parametrize("language", ["de", "en"])
 def test_company_footer_aligns_directors_and_keeps_bank_details_together(style, language):
-    seller, buyer, inv, items = curated_invoice("clear-v1", "short", language)
+    seller, buyer, inv, items = curated_invoice("clear-v2", "short", language)
     seller.update(register_court="Amtsgericht Düren", register_number="HRB 442213",
                   managing_directors="Daniel Crostini\nLaura Schmagenfeld", account_name="Musteratelier GmbH")
     inv["design"] = inv["design"] | {"page_footer_style": style}
@@ -142,7 +142,7 @@ def test_company_footer_aligns_directors_and_keeps_bank_details_together(style, 
 @pytest.mark.parametrize("with_bank", [False, True])
 @pytest.mark.parametrize("with_directors", [False, True])
 def test_three_columns_without_contact_or_court_omit_empty_groups(with_bank, with_directors):
-    seller, buyer, inv, items = curated_invoice("clear-v1", "short", "de")
+    seller, buyer, inv, items = curated_invoice("clear-v2", "short", "de")
     seller.update(phone="", email="", web="")
     if not with_bank:
         seller["iban"] = ""
@@ -162,7 +162,7 @@ def test_three_columns_without_contact_or_court_omit_empty_groups(with_bank, wit
 
 
 def example_invoice(registered):
-    seller, buyer, inv, items = curated_invoice("clear-v1", "short", "de")
+    seller, buyer, inv, items = curated_invoice("clear-v2", "short", "de")
     seller.update(name="Musteratelier GmbH" if registered else "Jonas Beispiel",
                   address_line="Musterstraße 1", phone="+493012345", email="hallo@example.org",
                   web="www.example.org", bank_name="Beispielbank", bic="BYLADEM1001")
@@ -321,7 +321,7 @@ def test_company_details_without_page_footer_follow_closing_layout(closing, with
 @pytest.mark.parametrize("position, style", [("page", "compact"), ("page", "two_columns"), ("page", "columns"),
                                              ("flow", "stacked"), ("flow", "columns")])
 def test_long_company_information_can_continue_on_another_page(position, style):
-    seller, buyer, inv, items = curated_invoice("editorial-v1", "short", "en")
+    seller, buyer, inv, items = curated_invoice("editorial-v2", "short", "en")
     field = "page_footer_style" if position == "page" else "footer"
     inv["design"] = inv["design"] | {"footer_position": position, field: style}
     names = [f"Alex Example-{i:03}" for i in range(120)]

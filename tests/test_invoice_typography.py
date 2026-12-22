@@ -62,7 +62,7 @@ def test_invoice_does_not_shrink_long_references_or_large_amounts(font, header):
 def test_standard_typography_matches_preview_pdf_and_export_without_rewriting_templates(client):
     from helpers import export_invoice
 
-    settings = design.BUNDLED['compact-v1'] | {'font': 'serif'}
+    settings = design.BUNDLED['compact-v2'] | {'font': 'serif'}
     assert save(client, settings=settings).status_code == 200
     path = m.SELLER_FILE.parent / design.FILE_NAME
     stored = path.read_bytes()

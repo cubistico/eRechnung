@@ -238,6 +238,7 @@
           <h3>{{ t.design_footer }}</h3>
           {% call group(t.design_layout, 'design-closing-layout') %}
           {{ variants('footer', [('stacked', 'stacked'), ('columns', 'columns'), ('compact', 'compact')]) }}
+          <label class="design-checkbox" hidden><input type="checkbox" id="design-try-closing">{{ t.design_try_closing }}</label>
           {% endcall %}
           <p id="design-closing-layout-hint" class="design-hint" hidden>{{ t.design_footer_page_hint }}</p>
           <div class="design-control-group">
@@ -252,6 +253,10 @@
         </div>
         <div class="design-options" data-options="page_footer" hidden>
           <h3>{{ t.design_page_footer }}</h3>
+          <div class="design-control-group" id="design-legacy-footer" hidden>
+            <label class="design-checkbox"><input type="checkbox" id="design-try-footer" aria-describedby="design-legacy-footer-hint">{{ t.design_try_footer }}</label>
+            <p class="design-hint" id="design-legacy-footer-hint">{{ t.design_legacy_footer_hint }}</p>
+          </div>
           {% call group(t.design_page_footer_style) %}
           {{ variants('page_footer_style', [('off', 'off'), ('four_columns', 'four_columns'), ('columns', 'three_columns'), ('two_columns', 'columns'), ('compact', 'compact')]) }}
           <p class="design-hint">{{ t.design_page_footer_hint }}</p>
@@ -262,6 +267,7 @@
           <div id="design-page-footer-bank-alignment" hidden>
             <h5>{{ t.design_page_footer_bank_align }}</h5>
             {{ variants('page_footer_bank_align', [('left', 'text_left'), ('right', 'text_right')]) }}
+            <label class="design-checkbox" hidden><input type="checkbox" id="design-page-footer-bank-labels">{{ t.design_page_footer_bank_labels }}</label>
           </div>
           <div id="design-page-footer-vertical-alignment" hidden>
             <h5>{{ t.design_page_footer_vertical_align }}</h5>

@@ -24,7 +24,7 @@ test('save as new always creates an independent copy', () => {
   assert.equal(saveAction(saved, {...settings}, 'Editorial', true), 'create');
 });
 test('included presets are assignable but edits always create a custom template', () => {
-  const bundled = {id:'clear-v1', name:'Clear', settings, bundled:true};
+  const bundled = {id:'clear-v2', name:'Clear', settings, bundled:true};
   assert.equal(saveAction(bundled, {...settings}, 'Clear', false), 'assign');
   assert.equal(saveAction(bundled, {...settings, accent:'#365c50'}, 'Clear', false), 'create');
   assert.equal(saveAction(bundled, {...settings}, 'My copy', true), 'create');

@@ -26,6 +26,21 @@
   {% endif %}
 {% endmacro %}
 
+{% macro labelled_bank(acct, akind, seller, ti) %}
+  {% set bank = (ti.bank_name.split(' ')[0], acct.bank_name) %}
+  {% if akind == 'intl' %}
+    {% set details = [(ti.pdf_account_number, acct.account_number), bank,
+                      (ti.pdf_routing, acct.routing), (ti.pdf_swift, acct.swift)] %}
+  {% else %}
+    {% set details = [(ti.iban, acct.iban), bank, (ti.bic, acct.bic)] %}
+  {% endif %}
+  <table class="footer-bank-details">
+    {% for label, value in [(ti.account_holder, acct.account_name or seller.name)] + details if value %}
+      <tr><th scope="row">{{ label }}</th><td>{{ value }}</td></tr>
+    {% endfor %}
+  </table>
+{% endmacro %}
+
 {% macro bank_table(acct, akind, seller, ti, cancelled) %}
   {% macro entry(label, value) %}
     <tr><td class="k">{{ label }}</td><td class="v">{{ value }}</td></tr>

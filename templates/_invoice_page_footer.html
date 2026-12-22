@@ -1,4 +1,4 @@
-{% from "_invoice_bank.html" import separated_values %}
+{% from "_invoice_bank.html" import labelled_bank, separated_values %}
 {% set fields = company.rows or {} %}
 {% set style = design.page_footer_style %}
 {% set tax_number = seller.tax_number if seller.get('show_tax_number', True) else '' %}
@@ -94,7 +94,11 @@
       </td>
       {% if has_payment_account %}
         <td class="footer-bank">
-          {{ bank_details(acct, akind, seller, ti, combine_bank=not fields.managing_directors) }}
+          {% if design.page_footer_bank_align == 'left' and design.page_footer_bank_labels == 'on' %}
+            {{ labelled_bank(acct, akind, seller, ti) }}
+          {% else %}
+            {{ bank_details(acct, akind, seller, ti, combine_bank=not fields.managing_directors) }}
+          {% endif %}
         </td>
       {% endif %}
     {% elif style == 'four_columns' %}

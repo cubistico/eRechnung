@@ -62,7 +62,7 @@ url("data:image/svg+xml,{{ line_samples.hatch_tile(weight, design.accent)|urlenc
 {% set shared_logo = design.header == 'right' and seller.logo and design.logo_align == 'right' %}
 {% set shared_details = design.details_align == 'left' and
     (design.details == 'row' or (design.details == 'right' and design.details_position == 'right')) %}
-{% set shared_bank = design.footer_position == 'page' and has_payment_account and
+{% set shared_bank = not legacy_footer and design.footer_position == 'page' and has_payment_account and
     (design.page_footer_style == 'columns' or
      (design.page_footer_style == 'two_columns' and design.page_footer_bank_align == 'left')) %}
 .sender .contact {
@@ -201,10 +201,18 @@ table.items { margin-top: {{ space(5) }}; }
 [data-design-footer="columns"][data-design-footer-position="flow"] .pay { width: 65%; }
 [data-design-footer="columns"][data-design-footer-position="flow"] .signoff { width: 30%; margin-left: auto; text-align: right; }
 [data-design-footer="compact"] .pay { margin-top: {{ space(2) }}; }
+{% if legacy_footer %}
+[data-design-footer="compact"] .pay table, [data-design-footer="compact"] .pay tbody { display: block; }
+[data-design-footer="compact"] .pay tr { display: inline-block; margin-right: {{ space(4) }}; }
+[data-design-footer="compact"] .pay td { display: inline; }
+[data-design-footer="compact"] .pay .k { padding-right: {{ space(1) }}; }
+[data-design-footer="compact"] .signoff { margin-top: {{ space(3) }}; }
+{% else %}
 [data-design-footer="compact"] .pay .footer-heading { font-weight: 700; }
 .bank-separator { font-size: 8pt; vertical-align: 0.6pt; color: #909090; padding: 0 {{ space(0.8) }}; }
 [data-design-footer="compact"] .closing + .signoff,
 [data-design-footer="compact"] .signoff:first-child { margin-top: {{ space(3) }}; }
+{% endif %}
 .pay { overflow-wrap: anywhere; min-width: 0; margin-top: {{ space(4) }}; line-height: {{ 1.3 + design.leading_adjustment }}; }
 .pay table td { padding-top: {{ space(0.2) }}; padding-bottom: {{ space(0.2) }}; }
 .signoff { margin-top: {{ space(6) }}; }
@@ -230,20 +238,21 @@ table.items { margin-top: {{ space(5) }}; }
   margin-bottom: 55mm;
   @bottom-center { content: element(invoice-footer); width: 100%; vertical-align: bottom; padding-bottom: 12mm; }
 }
+{% set footer_pt = 7 %}
+{% if legacy_footer %}
+{% set footer_leading = {'compact': 1.15, 'standard': 1.35, 'airy': 1.7}[design.density] %}
+{% else %}
 {# Match the sender's baseline spacing relative to type size. A contact row
    also includes padding on both sides and one gap between table cells. #}
-{% set footer_pt = 7 %}
 {% set row_gap_pt = 2 * cell_padding_mm * 72 / 25.4 + cell_gap_px * 72 / 96 %}
 {% set footer_leading = sender_leading + row_gap_pt / sender_pt %}
-.page-footer { position: running(invoice-footer); width: 100%; font-family: "{{ design.family }}"; font-size: {{ footer_pt }}pt; line-height: {{ footer_leading }}; color: #1a1a1a; text-align: left; }
+{% endif %}
+.page-footer { position: running(invoice-footer); width: 100%; font-family: "{{ design.family }}"; font-size: {{ footer_pt }}pt; line-height: {{ footer_leading }}; color: {{ '#444' if legacy_footer else '#1a1a1a' }}; text-align: left; }
 {{ block_rules('.page-footer', 'page_footer') }}
 .page-footer::after { content: "{{ ti.pdf_page }} " counter(page) " {{ ti.pdf_of }} " counter(pages); display: block; margin-top: {{ space(3) }}; color: #666; text-align: right; white-space: nowrap; }
 .footer-columns { width: 100%; table-layout: fixed; border-collapse: collapse; }
 .footer-columns > tbody > tr > td { vertical-align: {{ design.page_footer_vertical_align|default('top') }}; overflow-wrap: anywhere; padding: 0 {{ space(4) }} 0 0; }
 .footer-columns > tbody > tr > td:last-child { padding-right: 0; }
-.footer-heading { color: #666; }
-.footer-multiline { white-space: pre-line; }
-.footer-register span { display: inline-block; max-width: 100%; }
 {% if design.page_footer_style == 'compact' %}
 {# Keep the aligned outer edge flush, including when inline entries wrap. #}
 {% set compact_margins = {'left': (0, 3), 'center': (1.5, 1.5), 'right': (3, 0)}[design.page_footer_align] %}
@@ -251,12 +260,21 @@ table.items { margin-top: {{ space(5) }}; }
 .page-footer::after { text-align: inherit; }
 .footer-columns, .footer-columns > tbody, .footer-columns > tbody > tr,
 .footer-columns > tbody > tr > td { display: block; width: auto; padding: 0; }
+{% endif %}
+{% if legacy_footer %}
+{% include '_invoice_page_footer_css_v1.html' %}
+{% else %}
+.footer-heading { color: #666; }
+.footer-multiline { white-space: pre-line; }
+.footer-register span { display: inline-block; max-width: 100%; }
+{% if design.page_footer_style == 'compact' %}
 .footer-columns td > * { display: inline-block; max-width: calc(100% - {{ space(3) }}); margin: 0 {{ space(compact_margins[1]) }} 0 {{ space(compact_margins[0]) }}; }
 {% else %}
 .footer-company > strong, .footer-heading { display: block; margin-bottom: {{ space(address_gap_mm * footer_pt / sender_pt) }}; }
 {% if shared_bank %}
 {# A date column without a sender above it has no contact-label inset. #}
-.footer-bank { width: {{ column_mm if shared_details and not sender_column else value_mm - 2 * cell_gap_px * 25.4 / 96 }}mm; text-align: left; }
+{% set bank_value_mm = column_mm if shared_details and not sender_column else value_mm - 2 * cell_gap_px * 25.4 / 96 %}
+.footer-bank { width: {{ bank_value_mm }}mm; text-align: left; }
 {% elif design.page_footer_style == 'two_columns' %}
 .footer-company:not(:only-child) { width: 64%; }
 .footer-bank { text-align: right; }
@@ -264,8 +282,12 @@ table.items { margin-top: {{ space(5) }}; }
 {% if design.page_footer_style == 'two_columns' %}
 .footer-company > strong, .footer-heading { font-weight: 600; color: inherit; }
 .footer-separator { display: inline-block; color: #909090; margin: 0 {{ space(0.55) }}; line-height: 1; transform: scale(0.79); }
+{% if shared_bank and design.page_footer_bank_labels == 'on' %}
+{% include '_invoice_bank_labels_css.html' %}
+{% endif %}
 {% else %}
 .footer-multiline + .footer-multiline { margin-top: {{ space(1) }}; }
+{% endif %}
 {% endif %}
 {% endif %}
 [data-design-footer-position="page"] .payment-end { display: block; }
