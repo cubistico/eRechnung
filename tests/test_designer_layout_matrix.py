@@ -532,6 +532,51 @@ def test_rule_distance_scales_with_global_spacing_and_reserves_footer_space(dens
         assert near < balanced < far
 
 
+@pytest.mark.parametrize('header,details,density', [
+    ('right', 'row', 'standard'), ('split', 'right', 'compact'),
+    ('right', 'left', 'airy'), ('split', 'left', 'standard'),
+    ('line', 'row', 'compact'), ('center', 'right', 'airy'),
+])
+def test_two_columns_left_bank_shares_header_grid_on_every_page(header, details, density):
+    seller, buyer, inv, items = curated_invoice('clear-v1', 'long', 'de')
+    if header != 'split':
+        seller['logo'] = ''
+    seller['bank_name'] = 'Beispielbank für Gestaltung und internationale Kommunikation'
+    inv['design'] = inv['design'] | {
+        'header': header, 'details': details, 'density': density,
+        'page_footer_style': 'two_columns', 'page_footer_bank_align': 'left',
+    }
+    doc = _render_pdf_document(render_invoice_preview(seller, buyer, inv, items)[0])
+    assert len(doc.pages) > 1
+    header_text = [b for b in doc.pages[0]._page_box.descendants() if getattr(b, 'text', '').strip()]
+    edges = []
+    if header in ('right', 'split'):
+        edges.append(next(b.position_x for b in header_text if b.text == seller['phone']))
+    if details in ('row', 'right'):
+        edges.append(next(b.position_x for b in header_text if b.text.startswith('Datum:')))
+    for page in doc.pages:
+        bank = next(b for b in page._page_box.descendants()
+                    if b.element is not None and b.element.get('class') == 'footer-bank')
+        lines = [line for block in bank.children for line in block.children if type(line).__name__ == 'LineBox']
+        assert len(lines) >= 4
+        assert all(line.position_x == pytest.approx(edge, abs=.1) for line in lines for edge in edges)
+
+
+@pytest.mark.parametrize('position,style,account', [
+    ('page', 'two_columns', False), ('flow', 'two_columns', True),
+    ('page', 'compact', True), ('page', 'columns', True), ('page', 'four_columns', True),
+])
+def test_inactive_bank_alignment_keeps_sender_and_footer_unchanged(position, style, account):
+    seller, buyer, inv, items = curated_invoice('standard', 'short', 'de')
+    seller['logo'] = ''
+    if not account:
+        seller['iban'] = ''
+    settings = inv['design'] | {'footer_position': position, 'page_footer_style': style}
+    markup = [render_invoice_preview(seller, buyer, inv | {'design': settings | {'page_footer_bank_align': align}}, items)[0]
+              for align in ('left', 'right')]
+    assert markup[0] == markup[1]
+
+
 @pytest.mark.parametrize('style', design.CHOICES['page_footer_style'])
 @pytest.mark.parametrize('font', design.CHOICES['font'])
 def test_page_footer_spacing_has_visible_effect_in_every_style(style, font):

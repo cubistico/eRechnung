@@ -132,7 +132,10 @@ and BIC in that order under **Bank details**. Empty fields and columns are omitt
   allows. Bank details and company information each follow on a separate line.
 - **Two columns** shows the issuer’s name, address and contact details on the left,
   followed by the directors, other company information, registration and tax details.
-  Bank details are right-aligned. Bullets (•) separate related details on the same line.
+  Bank details in the second column are right-aligned by default. Choose **Left aligned**
+  under **Bank details · text alignment** to line them up with the left edge of the
+  contact values or dates on the right of the invoice header. Bullets (•) separate
+  related details on the same line.
 - **Three columns** places company information between contact and bank details.
 - **Four columns** gives directors and registration details their own columns.
   If you leave both the directors and additional legal information blank, the

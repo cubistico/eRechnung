@@ -254,6 +254,12 @@ def test_original_and_legacy_default_settings_keep_the_line_hidden():
     # New decoration alone must not trigger the legacy separator migration.
     assert design.validate_settings({'header_line_style': 'dashed', 'page_footer_line_weight': '2'})['details_line'] == 'none'
     assert design.validate_settings({'page_footer_align': 'right'})['details_line'] == 'none'
+    assert design.validate_settings({'page_footer_bank_align': 'left'})['details_line'] == 'none'
+    previous_bank = {key: value for key, value in design.BUNDLED['clear-v1'].items() if key != 'page_footer_bank_align'}
+    previous_bank['page_footer_style'] = 'two_columns'
+    assert design.validate_settings(previous_bank) == previous_bank | {'page_footer_bank_align': 'right'}
+    with pytest.raises(design.DesignError):
+        design.validate_settings({'page_footer_bank_align': 'center'})
     assert design.validate_settings({'page_footer_vertical_align': 'bottom'})['details_line'] == 'none'
     previous_columns = {key: value for key, value in design.DEFAULT.items() if key != 'page_footer_vertical_align'}
     previous_columns.update(footer_position='page', page_footer_style='two_columns')

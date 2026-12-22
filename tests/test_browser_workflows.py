@@ -1905,6 +1905,56 @@ def test_designer_compact_footer_alignment_persists_and_can_be_undone(live_page,
 
 
 @pytest.mark.parametrize('language', ('de', 'en'))
+def test_designer_two_columns_bank_alignment_is_independent_and_persists(live_page, language):
+    from playwright.sync_api import expect
+
+    page, base = live_page
+    page.context.add_cookies([{'name': 'lang', 'value': language, 'url': base}])
+    page = open_editor(live_page)
+    page.locator('#design-open').click()
+    page.locator('[data-module="page_footer"]').click()
+    preview = page.frame_locator('#design-frame').locator('body')
+    group = page.locator('#design-page-footer-bank-alignment')
+    compact = page.locator('#design-page-footer-alignment')
+    two_columns = page.locator('[data-property="page_footer_style"][data-value="two_columns"]')
+    left = group.locator('[data-value="left"]')
+    right = group.locator('[data-value="right"]')
+    expect(group).to_be_hidden()
+    two_columns.press('Enter')
+    expect(group).to_be_visible()
+    expect(group.locator('[role="group"]')).to_have_accessible_name(
+        'Bankverbindung · Textausrichtung' if language == 'de' else 'Bank details · text alignment')
+    expect(right).to_have_attribute('aria-pressed', 'true')
+    left.press('Space')
+    expect(preview).to_have_attribute('data-design-page-footer-bank-align', 'left')
+    page.locator('#design-undo').click()
+    expect(right).to_have_attribute('aria-pressed', 'true')
+    page.locator('#design-redo').click()
+    expect(left).to_have_attribute('aria-pressed', 'true')
+    for style in ('off', 'columns', 'four_columns', 'compact'):
+        page.locator(f'[data-property="page_footer_style"][data-value="{style}"]').click()
+        expect(group).to_be_hidden()
+        expect(group.locator('button:disabled')).to_have_count(2)
+    expect(compact.locator('[data-value="center"]')).to_have_attribute('aria-pressed', 'true')
+    compact.locator('[data-value="right"]').press('Enter')
+    two_columns.press('Enter')
+    expect(left).to_have_attribute('aria-pressed', 'true')
+    with page.expect_response(lambda response: '/designs/save' in response.url) as saved:
+        page.locator('#design-save').click()
+    assert saved.value.status == 200
+    settings = saved.value.request.post_data_json['settings']
+    assert settings['page_footer_bank_align'] == 'left'
+    assert settings['page_footer_align'] == 'right'
+    page.locator('#design-open').click()
+    page.locator('[data-module="page_footer"]').click()
+    expect(group).to_be_visible()
+    expect(left).to_have_attribute('aria-pressed', 'true')
+    expect(preview).to_have_attribute('data-design-page-footer-bank-align', 'left')
+    page.locator('[data-property="page_footer_style"][data-value="compact"]').click()
+    expect(compact.locator('[data-value="right"]')).to_have_attribute('aria-pressed', 'true')
+
+
+@pytest.mark.parametrize('language', ('de', 'en'))
 def test_designer_footer_vertical_alignment_persists_and_can_be_undone(live_page, language):
     from playwright.sync_api import expect
 

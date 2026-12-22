@@ -41,33 +41,39 @@ url("data:image/svg+xml,{{ line_samples.hatch_tile(weight, design.accent)|urlenc
 {% if logo_dimensions %}
 .brand-mark img { width: {{ logo_dimensions[0] }}mm; height: {{ logo_dimensions[1] }}mm; }
 {% endif %}
-/* A logo placed over the right sender block shares its value column, not
-   the contact-label column. Include the same 2px table-cell spacing. */
-[data-design-header="right"] .brand-mark[data-align="right"] { width: 83mm; box-sizing: border-box; margin-left: auto; padding-left: {{ 22 + 4 * 25.4 / 96 }}mm; padding-right: 2px; }
+{# The contact values start after the label and two table-cell gaps.
+   Keep logo, dates and left-aligned bank details on that same grid. #}
+{% set column_mm = 83 %}
+{% set label_mm = 22 %}
+{% set cell_gap_px = 2 %}
+{% set value_mm = column_mm - label_mm %}
+{% set sender_column = design.header in ['right', 'split'] %}
+[data-design-header="right"] .brand-mark[data-align="right"] { width: {{ column_mm }}mm; box-sizing: border-box; margin-left: auto; padding-left: {{ label_mm + 2 * cell_gap_px * 25.4 / 96 }}mm; padding-right: {{ cell_gap_px }}px; }
 [data-design-header="right"][data-design-sender-align="left"] .brand-mark[data-align="right"] img { margin-left: 0; margin-right: auto; }
-[data-design-header="right"][data-design-logo-size="large"] .brand-mark[data-align="right"] img { max-width: {{ 61 - 6 * 25.4 / 96 }}mm; }
+[data-design-header="right"][data-design-logo-size="large"] .brand-mark[data-align="right"] img { max-width: {{ value_mm - 3 * cell_gap_px * 25.4 / 96 }}mm; }
 .sender .contact .v { white-space: normal; overflow-wrap: anywhere; }
 .head { gap: 8mm; }
-.sender { max-width: 83mm; min-width: 0; flex: 1; line-height: {{ 1.4 + design.leading_adjustment }}; }
-{# Only reserve the full column when a logo above or the details below
-   share the left edge of the sender values. #}
+.sender { max-width: {{ column_mm }}mm; min-width: 0; flex: 1; line-height: {{ 1.4 + design.leading_adjustment }}; }
+{# Only reserve the full column when another block shares its value edge. #}
 {% set shared_logo = design.header == 'right' and seller.logo and design.logo_align == 'right' %}
 {% set shared_details = design.details_align == 'left' and
     (design.details == 'row' or (design.details == 'right' and design.details_position == 'right')) %}
+{% set shared_bank = design.footer_position == 'page' and design.page_footer_style == 'two_columns'
+    and design.page_footer_bank_align == 'left' and has_payment_account %}
 .sender .contact {
-  border-spacing: 2px;
-  {% if design.header in ['right', 'split'] and design.sender_align == 'left' and not (shared_logo or shared_details) %}
+  border-spacing: {{ cell_gap_px }}px;
+  {% if sender_column and design.sender_align == 'left' and not (shared_logo or shared_details or shared_bank) %}
   width: auto; max-width: 100%; margin-left: auto;
   {% else %}
   width: 100%; table-layout: fixed;
   {% endif %}
 }
-{% if design.header in ['right', 'split'] %}
+{% if sender_column %}
 [data-design-sender-align="right"] .sender .contact .v { text-align: right; }
 {% endif %}
 .sender-fact { text-align: right; overflow-wrap: anywhere; }
 .sender-fact-label { white-space: nowrap; margin-right: 2mm; color: #666; }
-.sender .contact .k { width: 22mm; white-space: normal; }
+.sender .contact .k { width: {{ label_mm }}mm; white-space: normal; }
 .recipient { overflow-wrap: anywhere; min-width: 0; flex: 1; }
 .invoice-line, .intro, .closing, .signoff { overflow-wrap: anywhere; }
 .invoice-line { break-inside: avoid; }
@@ -158,15 +164,11 @@ table.items { margin-top: {{ space(5) }}; }
 {% endif %}
 [data-design-details="right"] .invoice-line { text-align: right; }
 [data-design-details="right"] .invoice-details-block { display: table; width: auto; max-width: 100%; {{ position(design.details_position) }} }
-[data-design-details="right"][data-design-details-align="left"] .invoice-details-block { display: block; width: 83mm; text-align: left; }
-/* Match the sender value column, including the contact table's outer/inner
-   2px cell spacing. The invoice title and references share this same edge. */
-{% if design.header in ['right', 'split'] %}
-[data-design-details="right"][data-design-details-align="left"] .invoice-details-block { width: 61mm; padding-left: 4px; padding-right: 2px; }
-{% endif %}
+[data-design-details="right"][data-design-details-align="left"] .invoice-details-block { display: block; width: {{ column_mm }}mm; text-align: left; }
 [data-design-details-align="left"] .invoice-dates { text-align: left; }
-{% if design.header in ['right', 'split'] %}
-[data-design-details-align="left"] .invoice-dates-content { margin-left: 22mm; padding-left: 4px; padding-right: 2px; }
+{% if sender_column %}
+[data-design-details="right"][data-design-details-align="left"] .invoice-details-block { width: {{ value_mm }}mm; padding-left: {{ 2 * cell_gap_px }}px; padding-right: {{ cell_gap_px }}px; }
+[data-design-details-align="left"] .invoice-dates-content { margin-left: {{ label_mm }}mm; padding-left: {{ 2 * cell_gap_px }}px; padding-right: {{ cell_gap_px }}px; }
 {% endif %}
 .invoice-line .date > span { display: block; }
 .invoice-line .due-date { margin-top: {{ space(0.5) }}; }
@@ -242,8 +244,13 @@ table.items { margin-top: {{ space(5) }}; }
 .footer-columns td + td { margin-top: {{ space(1) }}; }
 .footer-columns td > * { display: inline-block; max-width: calc(100% - {{ space(3) }}); margin: 0 {{ space(compact_margins[1]) }} 0 {{ space(compact_margins[0]) }}; }
 {% elif design.page_footer_style == 'two_columns' %}
+{% if shared_bank %}
+{# A date column without a sender above it has no contact-label inset. #}
+.footer-bank { width: {{ column_mm if shared_details and not sender_column else value_mm - 2 * cell_gap_px * 25.4 / 96 }}mm; text-align: left; }
+{% else %}
 .footer-company:not(:only-child) { width: 64%; }
 .footer-bank { text-align: right; }
+{% endif %}
 .footer-company > strong, .footer-heading { display: block; font-weight: 600; color: inherit; margin-bottom: {{ space(0.75) }}; }
 .footer-separator { display: inline-block; color: #909090; margin: 0 {{ space(0.55) }}; line-height: 1; transform: scale(0.79); }
 {% else %}

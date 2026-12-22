@@ -1,5 +1,8 @@
 <!doctype html>
 {% set cancelled = inv.doc_type == '381' %}
+{% set acct = bank if bank else {'iban': seller.iban, 'bic': seller.bic, 'bank_name': seller.bank_name, 'account_name': seller.account_name, 'account_number': seller.account_number, 'routing': seller.routing, 'swift': seller.swift, 'kind': seller.bank_kind} %}
+{% set akind = acct.kind or ('intl' if acct.account_number else 'iban') %}
+{% set has_payment_account = (akind == 'intl' and acct.account_number) or (akind != 'intl' and acct.iban) %}
 <html lang="{{ inv.language }}" class="{{ body_class }}">
 <head>
 <meta charset="utf-8">
@@ -103,9 +106,6 @@
 </style>
 </head>
 {% from "_invoice_bank.html" import bank_details, bank_table %}
-  {% set acct = bank if bank else {'iban': seller.iban, 'bic': seller.bic, 'bank_name': seller.bank_name, 'account_name': seller.account_name, 'account_number': seller.account_number, 'routing': seller.routing, 'swift': seller.swift, 'kind': seller.bank_kind} %}
-  {% set akind = acct.kind or ('intl' if acct.account_number else 'iban') %}
-  {% set has_payment_account = (akind == 'intl' and acct.account_number) or (akind != 'intl' and acct.iban) %}
 <body class="{{ body_class }}" data-design-font="{{ design.font }}" data-design-header="{{ design.header }}" data-design-sender-align="{{ design.sender_align }}" data-design-recipient-align="{{ design.recipient_align }}" data-design-logo-size="{{ design.logo_size }}" data-design-details="{{ design.details }}" data-design-details-align="{{ design.details_align }}" data-design-table="{{ design.table }}" data-design-table-stripes="{{ design.table_stripes }}" data-design-total="{{ design.total }}" data-design-footer="{{ design.footer }}" data-design-density="{{ design.density }}" data-design-footer-position="{{ design.footer_position }}">
   {% if design.footer_position == 'page' %}{% include "_invoice_page_footer.html" %}{% endif %}
   {% macro brand_mark() %}

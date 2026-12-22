@@ -146,6 +146,9 @@
     $('page-footer-alignment').hidden = !compactFooter;
     dialog.querySelectorAll('[data-property="page_footer_align"]').forEach(button => { button.disabled = !compactFooter; });
     const columnFooter = draft.footer_position === 'page' && !compactFooter;
+    const twoColumns = columnFooter && draft.page_footer_style === 'two_columns';
+    $('page-footer-bank-alignment').hidden = !twoColumns;
+    dialog.querySelectorAll('[data-property="page_footer_bank_align"]').forEach(button => { button.disabled = !twoColumns; });
     $('page-footer-vertical-alignment').hidden = !columnFooter;
     dialog.querySelectorAll('[data-property="page_footer_vertical_align"]').forEach(button => { button.disabled = !columnFooter; });
     $('closing-layout').hidden = draft.footer_position === 'page';

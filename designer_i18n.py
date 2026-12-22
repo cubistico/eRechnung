@@ -58,6 +58,7 @@ STRINGS = {
     "design_off": ("Aus", "Off"),
     "design_page_footer_style": ("Stil der Seitenfußzeile", "Page footer style"),
     "design_page_footer_align": ("Textausrichtung", "Text alignment"),
+    "design_page_footer_bank_align": ("Bankverbindung · Textausrichtung", "Bank details · text alignment"),
     "design_page_footer_vertical_align": ("Spalten · vertikale Ausrichtung", "Columns · vertical alignment"),
     "design_four_columns": ("Vier Spalten", "Four columns"),
     "design_three_columns": ("Drei Spalten", "Three columns"),
