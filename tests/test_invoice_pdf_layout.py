@@ -29,7 +29,7 @@ def test_one_page_footer_loads_only_the_selected_fonts_and_combines_passes(font,
 
     monkeypatch.setattr(URLFetcher, "fetch", track_fetch)
     monkeypatch.setattr(weasyprint.HTML, "render", track_render)
-    settings = design.BUNDLED["clear-v2"] | {"font": font}
+    settings = design.BUNDLED["clear-v3"] | {"font": font}
     seller, buyer, invoice, items = spacing_invoice(settings)
     markup, _ = render_invoice_preview(seller, buyer, invoice, items)
     doc = _render_pdf_document(markup, pdf_a=True)

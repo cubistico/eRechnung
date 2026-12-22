@@ -138,7 +138,12 @@
     $('details-vertical-alignment').hidden = draft.details !== 'row';
     dialog.querySelectorAll('[data-property="details_vertical_align"]').forEach(button => { button.disabled = draft.details !== 'row'; });
     $('details-alignment-title').textContent = text(draft.details === 'row' ? 'dates_align' : 'details_align');
-    $('details-alignment-hint').hidden = !senderBlock || draft.sender_align !== 'left' || draft.details_align !== 'left' || (draft.details === 'right' && draft.details_position !== 'right');
+    const dateLabels = $('date-labels');
+    dateLabels.disabled = dateLabels.parentElement.hidden = draft.details === 'left' || draft.details_align !== 'left';
+    dateLabels.checked = draft.date_labels === 'on';
+    const sharesSenderEdge = draft.details === 'row' ||
+      (draft.details === 'right' && draft.details_position === 'right' && draft.date_labels !== 'on');
+    $('details-alignment-hint').hidden = !senderBlock || draft.sender_align !== 'left' || draft.details_align !== 'left' || !sharesSenderEdge;
     dialog.querySelectorAll('[data-line-property]').forEach(control => { control.value = draft[control.dataset.lineProperty]; });
     $('legacy-font').hidden = ['sans', 'serif'].includes(draft.font);
     $('page-footer-line').disabled = draft.footer_position !== 'page';
@@ -385,6 +390,7 @@
   dialog.querySelectorAll('[data-line-property]').forEach(control => control.addEventListener('change', e => edit(control.dataset.lineProperty, e.target.value)));
   $('signoff').addEventListener('input', e => edit('signoff', e.target.value, 'signoff'));
   $('table-stripes').addEventListener('change', e => edit('table_stripes', e.target.checked ? 'on' : 'off'));
+  $('date-labels').addEventListener('change', e => edit('date_labels', e.target.checked ? 'on' : 'off'));
   $('page-footer-bank-labels').addEventListener('change', e => edit('page_footer_bank_labels', e.target.checked ? 'on' : 'off'));
   for (const id of ['try-footer', 'try-closing']) {
     $(id).addEventListener('change', e => edit('footer_version', e.target.checked ? '2' : '1'));
@@ -423,6 +429,7 @@
     const properties = new Set([...panel.querySelectorAll('[data-property], [data-line-property]')]
       .map(control => control.dataset.property || control.dataset.lineProperty));
     if (section === 'global') properties.add('accent');
+    if (section === 'details') properties.add('date_labels');
     if (section === 'footer') properties.add('signoff');
     if (section === 'table') properties.add('table_stripes');
     if (section === 'page_footer') {

@@ -719,11 +719,14 @@ def _render_pdf_document(html: str, *, pdf_a: bool = False):
                 document = source.render(stylesheets=stylesheets, **kwargs)
             if not item_rows(document.pages[0]) and any(item_rows(page) for page in document.pages[1:]):
                 # Dense addresses and narrow references may still occupy the
-                # cover. Reduce leading within these blocks before fragmenting
-                # a position, preserving font sizes, logo size and footer space.
+                # cover. Give a standalone number the full column width in
+                # addition to any labels before fragmenting the first item.
                 leading_style = weasyprint.CSS(string="""
+                    [data-design-details="right"][data-design-details-align="left"] .invoice-details-block {
+                        min-width: var(--dense-details-width, 83mm);
+                    }
                     .sender, .recipient, .invoice-line .no,
-                    .invoice-line .date, .invoice-line .ref { line-height: 1.2 !important; }
+                    .invoice-line .date, .invoice-line .date-row, .invoice-line .ref { line-height: 1.2 !important; }
                 """)
                 stylesheets.append(leading_style)
                 regular_stylesheets.append(leading_style)

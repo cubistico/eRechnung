@@ -231,7 +231,7 @@ def spacing_invoice(settings):
 
 
 def curated_invoice(identity, scenario, language):
-    settings = design.BUNDLED[identity]
+    settings = design.ALL_PRESETS[identity]
     if scenario == 'long_details':
         return invoice_data(settings | {'language': language, 'logo': 'tall', 'account': 'intl'}, count=12)
     seller, buyer, inv, _ = spacing_invoice(settings)
@@ -289,13 +289,25 @@ def test_curated_templates_keep_complete_readable_pages(identity, scenario, lang
     assert summary_pages == [len(document.pages) - 1]
     texts = [''.join(p.extract_text().split()) for p in PdfReader(io.BytesIO(document.write_pdf())).pages]
     assert all('POSITION-' in text or i == len(texts) - 1 for i, text in enumerate(texts))
+    amount_edges = [b.position_x + b.width for b in document.pages[-1]._page_box.descendants()
+                    if b.element is not None and b.element.get('class') == 'amt' and getattr(b, 'text', '')]
+    assert amount_edges
+    amount_edge = pytest.approx(amount_edges[-1], abs=.1)
+    assert all(edge == amount_edge for edge in amount_edges)
     row_pages = {}
     for i, page in enumerate(document.pages):
         for box in page._page_box.descendants():
-            if box.element is not None and box.element.get('class') == 'items':
-                for row in box.descendants():
-                    if row.element_tag == 'tr' and row.children and row.children[0].element_tag == 'td':
-                        row_pages.setdefault(row.element, set()).add(i)
+            if box.element is None or box.element.get('class') != 'items' or type(box).__name__ != 'TableBox':
+                continue
+            for row in box.descendants():
+                if row.element_tag != 'tr':
+                    continue
+                # The repeated heading and every line amount share the grand total's right edge.
+                value, = [b for b in row.children[-1].descendants() if getattr(b, 'text', '')]
+                assert value.position_x + value.width == amount_edge
+                if row.children[0].element_tag == 'td':
+                    row_pages.setdefault(row.element, set()).add(i)
+    assert len(row_pages) == len(data[3])
     assert all(len(pages) == 1 for pages in row_pages.values()), 'Ordinary positions remain intact'
     if scenario == 'long':
         assert 'POSITION-30' in texts[-1] and 'POSITION-31' in texts[-1]
@@ -318,6 +330,24 @@ def test_tall_sender_and_narrow_details_keep_first_position_on_cover(alignment):
     assert not (errors := inspect_document(document, 36)), errors[:20]
     first_page = ''.join(getattr(box, 'text', '') for box in document.pages[0]._page_box.descendants())
     assert 'POSITION-00' in first_page
+
+
+@pytest.mark.parametrize("date_labels", ["off", "on"])
+def test_split_header_keeps_long_references_and_first_item_on_cover(date_labels):
+    settings = design.DEFAULT | {
+        'font': 'serif', 'density': 'airy', 'header': 'split', 'header_line': 'bottom',
+        'recipient_align': 'bottom', 'logo_vertical_align': 'bottom',
+        'details': 'right', 'details_align': 'left', 'details_position': 'center', 'date_labels': date_labels,
+        'details_line': 'both', 'details_line_gap': 'far',
+        'footer_position': 'page', 'page_footer_line': 'none',
+        'language': 'de', 'logo': 'wide', 'account': 'iban',
+    }
+    seller, buyer, inv, items = invoice_data(settings, count=4)
+    document = _render_pdf_document(render_invoice_preview(seller, buyer, inv, items)[0])
+    assert not (errors := inspect_document(document, len(items))), errors
+    cover = ''.join(getattr(box, 'text', '') for box in document.pages[0]._page_box.descendants())
+    assert buyer['reference'] in cover and inv['order_reference'] in cover
+    assert 'POSITION-00' in cover
 
 
 def test_oversized_position_can_still_continue_across_pages_without_losing_text():
@@ -539,14 +569,38 @@ def test_rule_distance_scales_with_global_spacing_and_reserves_footer_space(dens
         assert near < balanced < far
 
 
-@pytest.mark.parametrize('style,registered', [('two_columns', False), ('columns', False), ('columns', True)])
+@pytest.mark.parametrize('language,heading', [('de', 'Menge'), ('en', 'Qty')])
+@pytest.mark.parametrize('font', design.CHOICES['font'])
+@pytest.mark.parametrize('table', design.CHOICES['table'])
+def test_three_column_bank_follows_quantity_heading(language, heading, font, table):
+    seller, buyer, inv, items = curated_invoice('clear-v2', 'long', language)
+    seller['logo'] = ''
+    inv['design'] = inv['design'] | {'font': font, 'table': table, 'details': 'left'}
+    doc = _render_pdf_document(render_invoice_preview(seller, buyer, inv, items)[0])
+    assert len(doc.pages) > 1
+    quantity_x = next(b.position_x for b in doc.pages[0]._page_box.descendants()
+                      if b.element_tag == 'th' and getattr(b, 'text', '') == heading)
+    for page in doc.pages:
+        bank = next(b for b in page._page_box.descendants()
+                    if b.element is not None and b.element.get('class') == 'footer-bank')
+        lines = [b for b in bank.descendants() if getattr(b, 'text', '').strip()]
+        assert len(lines) >= 4
+        assert all(b.position_x == pytest.approx(quantity_x, abs=.2) for b in lines)
+
+
+@pytest.mark.parametrize('style,registered,language', [
+    ('two_columns', False, 'de'), ('columns', False, 'de'), ('columns', True, 'en'),
+])
 @pytest.mark.parametrize('header,details,density', [
     ('right', 'row', 'standard'), ('split', 'right', 'compact'),
     ('right', 'left', 'airy'), ('split', 'left', 'standard'),
     ('line', 'row', 'compact'), ('center', 'right', 'airy'),
 ])
-def test_left_aligned_bank_shares_header_grid_on_every_page(style, registered, header, details, density):
-    seller, buyer, inv, items = curated_invoice('clear-v2', 'long', 'de')
+def test_left_aligned_bank_keeps_its_grid_on_every_page(style, registered, language, header, details, density):
+    seller, buyer, inv, items = curated_invoice('clear-v2', 'long', language)
+    if style == 'columns':
+        # A wide amount on a later page must restore the original grid everywhere.
+        items[-1]['unit_price'] = '123456.78'
     if header != 'split':
         seller['logo'] = ''
     if registered:
@@ -561,11 +615,15 @@ def test_left_aligned_bank_shares_header_grid_on_every_page(style, registered, h
     assert len(doc.pages) > 1
     assert not (errors := inspect_document(doc, len(items))), errors
     header_text = [b for b in doc.pages[0]._page_box.descendants() if getattr(b, 'text', '').strip()]
-    edges = []
-    if header in ('right', 'split'):
-        edges.append(next(b.position_x for b in header_text if b.text == seller['phone']))
-    if details in ('row', 'right'):
-        edges.append(next(b.position_x for b in header_text if b.text.startswith('Datum:')))
+    if details == 'left':
+        # With no dates on the right, the bank still uses the standard value
+        # column (61 mm with two 2 px cell gaps), independent of the sender.
+        edges = [doc.pages[0].width - (18 + 61) * MM + 4]
+    else:
+        date_label = 'Datum:' if language == 'de' else 'Date:'
+        edges = [next(b.position_x for b in header_text if b.text.startswith(date_label))]
+        if header in ('right', 'split'):
+            edges.append(next(b.position_x for b in header_text if b.text == seller['phone']))
     for page in doc.pages:
         bank = next(b for b in page._page_box.descendants()
                     if b.element is not None and b.element.get('class') == 'footer-bank')

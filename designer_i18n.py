@@ -77,6 +77,7 @@ STRINGS = {
     "design_text_justify": ("Verteilt", "Justified"),
     "design_details_align": ("Textausrichtung im Block", "Text alignment in the block"),
     "design_dates_align": ("Datumsspalte · Textausrichtung", "Date column · text alignment"),
+    "design_date_labels": ("Datumsangaben einzeln beschriften", "Label each date"),
     "design_details_vertical_align": ("Spalten · vertikale Ausrichtung", "Columns · vertical alignment"),
     "design_text_left": ("Linksbündig", "Left aligned"),
     "design_text_right": ("Rechtsbündig", "Right aligned"),

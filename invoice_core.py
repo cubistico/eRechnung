@@ -255,10 +255,15 @@ def safe_name(text: str) -> str:
     return re.sub(r"[^A-Za-z0-9_-]", "_", text)
 
 
+_TABLE_WIDTH_MM = 174  # A4 with 18 mm margins
+_NUMERIC_PADDING_MM = 2
+_STANDARD_ITEM_WIDTHS = (46, 22, 16, 16)
+
+
 def _item_column_widths(items, currency: str, lang: str, font: str) -> tuple[int, int, int, int]:
     """Reserve space for both formatted amounts while retaining the usual table layouts."""
-    table_pt = 174 * 72 / 25.4
-    padding_pt = 4 * 72 / 25.4 + 2  # 2 mm on either side plus a small shaping allowance
+    table_pt = _TABLE_WIDTH_MM * 72 / 25.4
+    padding_pt = 2 * _NUMERIC_PADDING_MM * 72 / 25.4 + 2  # Allow for text shaping.
 
     def percent(value: str) -> int:
         width = text_width(f"{currency} {value}", font, 10)
@@ -268,8 +273,8 @@ def _item_column_widths(items, currency: str, lang: str, font: str) -> tuple[int
     for item in items:
         price = max(price, percent(price_filter(item["unit_price"], lang)))
         total = max(total, percent(money_filter(item["net"], lang)))
-    if max(price, total) <= 16:
-        return 46, 22, 16, 16
+    if price <= _STANDARD_ITEM_WIDTHS[2] and total <= _STANDARD_ITEM_WIDTHS[3]:
+        return _STANDARD_ITEM_WIDTHS
     # Keep at least 26% for descriptions and 18% for quantity. Prefer fitting
     # the line total on one line. Very long prices can wrap inside their cell.
     total = min(34, max(22, total))
@@ -277,7 +282,18 @@ def _item_column_widths(items, currency: str, lang: str, font: str) -> tuple[int
     return 82 - price - total, 18, price, total
 
 
-def _company_layout(seller: dict, language: str, design: dict) -> dict:
+def _quantity_bank_width_mm(column_widths: tuple[int, ...], heading: str, design: dict) -> float | None:
+    """Measure from the right margin back to the start of the quantity heading."""
+    if (design["footer_position"] != "page" or design["footer_version"] != "2"
+            or design["page_footer_style"] != "columns" or column_widths != _STANDARD_ITEM_WIDTHS):
+        # Widened amount columns would crowd the other two footer columns.
+        return None
+    heading_pt = text_width(heading, design["font"], 8, bold=design["table"] == "band")
+    amounts_mm = _TABLE_WIDTH_MM * sum(column_widths[2:]) / 100
+    return amounts_mm + _NUMERIC_PADDING_MM + heading_pt * 25.4 / 72
+
+
+def _company_layout(seller: dict, language: str, design: dict, quantity_bank_mm: float | None) -> dict:
     """Keep company details together and move oversized lists out of the running footer."""
     fields = company_fields(seller)
     if not fields:
@@ -331,6 +347,9 @@ def _company_layout(seller: dict, language: str, design: dict) -> dict:
     else:
         # Management and registration share a column, wider in the two-column layout.
         width = 104 if style == "two_columns" else 51
+        if quantity_bank_mm is not None:
+            # The first two cells split the remaining width, each with a right gutter.
+            width = min(width, (_TABLE_WIDTH_MM - quantity_bank_mm) / 2 - 4 * design["spacing_scale"])
         if (style == "two_columns" and design["page_footer_bank_align"] == "left"
                 and design["page_footer_bank_labels"] == "on" and seller_accounts(seller)):
             # Labels take space from the issuer column. At the widest spacing
@@ -343,6 +362,37 @@ def _company_layout(seller: dict, language: str, design: dict) -> dict:
     if height > 10:
         return {"inline": inline(fields), "continuation": continuation}
     return {"rows": fields, "continuation": continuation}
+
+
+def _supply_detail(inv, items, ti, labelled: bool) -> tuple[str, str] | None:
+    """Keep the same supply-date precedence in both date layouts."""
+    start, end = inv.get("service_start"), inv.get("service_end")
+    if start and end:
+        if labelled and start == end:
+            return ti["pdf_service_date"], datefmt_filter(start)
+        return ti["pdf_service_period"], f"{datefmt_filter(start)} – {datefmt_filter(end)}"
+    if inv.get("doc_type") == "386":
+        return "", ti["pdf_prepayment_note"]
+    if any(item.get("item_start") and item.get("item_end") for item in items):
+        return None
+    if labelled:
+        return ti["pdf_service_date"], ti["pdf_same_date"]
+    return "", ti["pdf_service_eq_issue"]
+
+
+def _value_column_mm(rows, design, seller, sender_values, logo_size) -> float:
+    """Measure the common value column once for HTML and PDF, excluding labels."""
+    font = design["font"]
+    width = max(text_width(value, font, 10) for _, value in rows)
+    if design["header"] in ("right", "split") and design["sender_align"] == "left":
+        width = max(width, text_width(seller.get("name") or "", font, 10, bold=True))
+        for value in sender_values:
+            width = max(width, text_width(value, font, 8))
+    # Allow for differences in font shaping and subpixel rounding.
+    width_mm = width * 25.4 / 72 + .2
+    if design["header"] == "right" and design["logo_align"] == "right" and seller.get("logo"):
+        width_mm = max(width_mm, logo_size[0] if logo_size else 61)
+    return width_mm
 
 
 def render_invoice_preview(seller, buyer, inv, items, mode=""):
@@ -365,31 +415,70 @@ def render_invoice_preview(seller, buyer, inv, items, mode=""):
     bank = select_account(seller, inv.get("bank_account"))
     design = render_style(inv.get("design"))
     ti = translate(inv_lang)
+    column_widths = _item_column_widths(computed, inv.get("currency", "EUR"), inv_lang, design["font"])
+    quantity_bank_mm = _quantity_bank_width_mm(column_widths, ti["pdf_qty"], design) if bank else None
     seller_country = format_seller_country(seller, buyer, inv_lang)
-    compact_facts = [str(value) for value in (seller.get("subtitle"), seller.get("address_line"),
-                     " ".join(str(seller.get(k) or "") for k in ("postcode", "city")).strip(), seller_country) if value]
+    address = [str(value) for value in (seller.get("subtitle"), seller.get("address_line"),
+               " ".join(str(seller.get(k) or "") for k in ("postcode", "city")).strip(), seller_country) if value]
+    contacts = []
     for key, label in (("phone", ti["phone"]), ("email", ti["email"]), ("web", ti["web"].split(" ")[0])):
         if seller.get(key):
-            compact_facts.append(f"{label}: {seller[key]}")
+            contacts.append((label, str(seller[key])))
     if design["footer_position"] != "page":
         if seller.get("vat_id"):
-            compact_facts.append(f"{ti['vat_id']}: {seller['vat_id']}")
+            contacts.append((ti["vat_id"], str(seller["vat_id"])))
         if seller.get("tax_number") and seller.get("show_tax_number", True):
-            compact_facts.append(f"{ti['tax_number']}: {seller['tax_number']}")
+            contacts.append((ti["tax_number"], str(seller["tax_number"])))
+    compact_facts = address + [f"{label}: {value}" for label, value in contacts]
     compact_header = compact_header_layout(
         str(seller.get("name") or ""), compact_facts, design["font"], gap_mm=3 * design["spacing_scale"],
     ) if design["header"] == "line" else {}
+    logo_size = logo_dimensions(seller.get("logo") or "", design)
+    title_key = {"381": "pdf_cancel", "384": "pdf_correction", "386": "pdf_prepayment"}.get(
+        inv.get("doc_type"), "pdf_invoice",
+    )
+    number_label = f"{ti[title_key]} {ti['pdf_no']}"
+    date_rows = [(ti["pdf_date"], datefmt_filter(inv.get("issue_date")))]
+    if inv.get("due_date"):
+        date_rows.append((ti["pdf_due"], datefmt_filter(inv["due_date"])))
+    labelled_dates = (design["date_labels"] == "on" and design["details"] in ("row", "right")
+                      and design["details_align"] == "left")
+    block_label_mm = None
+    value_column_mm = None
+    if design["date_labels"] == "on":
+        # Keep the same sender axis when switching the arrangement of the
+        # invoice details. A standalone invoice number needs its full width.
+        supply = _supply_detail(inv, computed, ti, labelled=True)
+        labelled_rows = [*date_rows, supply] if supply else date_rows
+        value_column_mm = _value_column_mm(
+            labelled_rows, design, seller, address + [value for _, value in contacts], logo_size,
+        )
+        if labelled_dates:
+            date_rows = labelled_rows
+            if design["details"] == "right":
+                # The movable block must contain the full title even at the left page margin.
+                title_width = text_width(number_label, design["font"], 14, bold=True)
+                date_width = max(text_width(label, design["font"], 8) for label, _ in date_rows)
+                block_label_mm = max(title_width, date_width) * 25.4 / 72 + .2
     html = _templates.get_template("invoice_pdf.html").render(
         ti=ti,
         design=design,
-        logo_dimensions=logo_dimensions(seller.get("logo") or "", design),
+        logo_dimensions=logo_size,
+        number_label=number_label,
+        date_rows=date_rows,
+        labelled_dates=labelled_dates,
+        block_label_mm=block_label_mm,
+        value_column_mm=value_column_mm,
+        supply_detail=None if labelled_dates else _supply_detail(inv, computed, ti, labelled=False),
         compact_facts=compact_facts,
         compact_header=compact_header,
-        column_widths=_item_column_widths(computed, inv.get("currency", "EUR"), inv_lang, design["font"]),
+        column_widths=column_widths,
+        numeric_padding_mm=_NUMERIC_PADDING_MM,
+        quantity_bank_mm=quantity_bank_mm,
         body_class=body_class,
         seller=seller,
         seller_country=seller_country,
-        company=_company_layout(seller, inv_lang, design),
+        company=_company_layout(seller, inv_lang, design, quantity_bank_mm),
         bank=bank,
         buyer=buyer,
         buyer_address_lines=format_buyer_address(buyer, inv_lang),

@@ -95,6 +95,13 @@ Layout für den oben ausgewählten Rechnungsaussteller.
    lassen sich unabhängig vom Tabellenkopf einschalten. **Zurück zu allgemeinen
    Einstellungen** führt zur Gesamtansicht. Rückgängig und Wiederholen beziehen sich
    auf die noch nicht gespeicherten Designänderungen.
+   Unter **Rechnungsdetails** kannst du **Datumsangaben einzeln beschriften**
+   aktivieren, wenn du **Nebeneinander** oder **Rechtsbündig** wählst und den
+   Text in der Datumsspalte oder im Block linksbündig ausrichtest. Die Einstellung
+   bleibt beim Wechsel erhalten. **Klar** verwendet Beschriftungen in 8 pt und
+   Werte in 10 pt. Bei **Rechtsbündig** beginnt die Rechnungsnummer bündig mit
+   den Datumswerten darunter. Bei **Nebeneinander** richtet **Unten** die letzten
+   Zeilen beider Spalten auf derselben Grundlinie aus.
 4. Unter **Allgemeine Einstellungen → Live-Vorschau** prüfst du den aktuellen Entwurf
    oder Beispiele mit drei bzw. 32 Positionen. **Mit Zusatzangaben** ergänzt lange
    Adressen und Referenzen. Vorschau-Logos dienen nur zum Ausprobieren; sie werden
@@ -160,8 +167,10 @@ Kontoinhaber, IBAN, Bank und BIC. Leere Felder und Spalten entfallen.
   Nur bei dieser linksbündigen Anordnung kannst du **Bankdaten einzeln beschriften**
   aktivieren. Dann stehen die Beschriftungen links vor den Werten und die gemeinsame
   Überschrift entfällt. Standardmäßig ist diese Option aus.
-- Bei **Drei Spalten** steht die Bankverbindung rechts und beginnt auf derselben
-  Linie wie die linksbündigen Kontaktwerte oder Datumsangaben im Briefkopf.
+- Bei **Drei Spalten** steht die Bankverbindung in der rechten Spalte. Ihre
+  linke Kante ist bündig mit der Tabellenüberschrift **Menge** (auf Englisch
+  **Qty**). Brauchen Einzelpreise oder Beträge breitere Spalten, folgt die
+  Bankverbindung auf allen Seiten dem bisherigen Raster des Briefkopfs.
   Sind Gesellschaftsangaben vorhanden, stehen sie in der Mitte. Die Namen der
   Geschäftsführer folgen dort durch Kommas getrennt unter den Register- und
   Steuerangaben. Die Kontaktdaten stehen dann links unter der Anschrift,

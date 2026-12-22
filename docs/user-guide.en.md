@@ -93,6 +93,12 @@ the invoice issuer selected at the top.
    alignment, lines or table header. **Row stripes** can be enabled independently
    of the table header. **Back to general settings** returns to the overall view.
    Undo and redo apply to unsaved design edits.
+   Under **Invoice details**, choose **Side by side** or **Right aligned** and
+   left-align the text in the date column or block to enable **Label each date**.
+   This setting carries over when you switch arrangements. **Clear** uses 8 pt
+   labels and 10 pt values. With **Right aligned**, the invoice number lines up
+   with the dates below it. With **Side by side**, choose **Bottom** to align the
+   last lines of both columns on the same baseline.
 4. Under **General settings → Live preview**, check the current draft or examples
    with three or 32 items. **With extra details** adds long addresses and references.
    Preview logos are only for testing; they are neither saved as issuer logos nor
@@ -152,8 +158,10 @@ and BIC in that order under **Bank details**. Empty fields and columns are omitt
   Only this left-aligned layout offers **Label each bank detail**. It replaces
   the shared heading with individual labels to the left of the values. The option
   is off by default.
-- **Three columns** puts bank details on the right, aligned with the left edge
-  of the contact values or dates in the header. If you enter company information,
+- **Three columns** aligns the bank details on the right with the left edge of
+  the **Qty** heading (**Menge** in German). If unit prices or amounts need wider
+  columns, the bank details use the original invoice header grid on every page.
+  If you enter company information,
   it appears in the middle, with directors’ names separated by commas below the
   registration and tax details. Contact details then move from the middle column
   to the left, below the address.
