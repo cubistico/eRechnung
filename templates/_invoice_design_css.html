@@ -42,7 +42,7 @@ url("data:image/svg+xml,{{ line_samples.hatch_tile(weight, design.accent)|urlenc
 .brand-mark img { width: {{ logo_dimensions[0] }}mm; height: {{ logo_dimensions[1] }}mm; }
 {% endif %}
 {# The contact values start after the label and two table-cell gaps.
-   Keep logo, dates and left-aligned bank details on that same grid. #}
+   The same grid anchors the logo, dates and two-column bank details. #}
 {% set column_mm = 83 %}
 {% set label_mm = 22 %}
 {% set cell_gap_px = 2 %}
@@ -101,7 +101,7 @@ table.items { table-layout: fixed; }
 {% for width in column_widths %}
 table.items th:nth-child({{ loop.index }}) { width: {{ width }}%; }
 {% endfor %}
-table.items td.r, table.items th.r { padding-left: 2mm; padding-right: 2mm; white-space: normal; }
+table.items td.r, table.items th.r { padding-left: {{ numeric_padding_mm }}mm; padding-right: {{ numeric_padding_mm }}mm; white-space: normal; }
 table.items td { overflow-wrap: anywhere; }
 /* Keep ordinary positions intact; oversized rows may still fragment when they
    cannot fit on a whole page. Keep the table's tail beside its closing block. */
@@ -286,8 +286,12 @@ table.items { margin-top: {{ space(5) }}; }
     (design.page_footer_style == 'columns' or
      (design.page_footer_style == 'two_columns' and design.page_footer_bank_align == 'left')) %}
 {% if bank_on_grid %}
+{% if quantity_bank_mm is not none %}
+{% set bank_value_mm = quantity_bank_mm %}
+{% else %}
 {# A date column without a sender above it has no contact-label inset. #}
 {% set bank_value_mm = column_mm if shared_details and not sender_column else value_mm - 2 * cell_gap_px * 25.4 / 96 %}
+{% endif %}
 .footer-bank { width: {{ bank_value_mm }}mm; text-align: left; }
 {% elif design.page_footer_style == 'two_columns' %}
 .footer-company:not(:only-child) { width: 64%; }

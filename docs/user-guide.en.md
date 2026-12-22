@@ -152,8 +152,10 @@ and BIC in that order under **Bank details**. Empty fields and columns are omitt
   Only this left-aligned layout offers **Label each bank detail**. It replaces
   the shared heading with individual labels to the left of the values. The option
   is off by default.
-- **Three columns** puts bank details on the right, aligned with the left edge
-  of the contact values or dates in the header. If you enter company information,
+- **Three columns** aligns the bank details on the right with the left edge of
+  the **Qty** heading (**Menge** in German). If unit prices or amounts need wider
+  columns, the bank details use the original invoice header grid on every page.
+  If you enter company information,
   it appears in the middle, with directors’ names separated by commas below the
   registration and tax details. Contact details then move from the middle column
   to the left, below the address.

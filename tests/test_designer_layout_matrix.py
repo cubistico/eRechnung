@@ -539,14 +539,38 @@ def test_rule_distance_scales_with_global_spacing_and_reserves_footer_space(dens
         assert near < balanced < far
 
 
-@pytest.mark.parametrize('style,registered', [('two_columns', False), ('columns', False), ('columns', True)])
+@pytest.mark.parametrize('language,heading', [('de', 'Menge'), ('en', 'Qty')])
+@pytest.mark.parametrize('font', design.CHOICES['font'])
+@pytest.mark.parametrize('table', design.CHOICES['table'])
+def test_three_column_bank_follows_quantity_heading(language, heading, font, table):
+    seller, buyer, inv, items = curated_invoice('clear-v2', 'long', language)
+    seller['logo'] = ''
+    inv['design'] = inv['design'] | {'font': font, 'table': table, 'details': 'left'}
+    doc = _render_pdf_document(render_invoice_preview(seller, buyer, inv, items)[0])
+    assert len(doc.pages) > 1
+    quantity_x = next(b.position_x for b in doc.pages[0]._page_box.descendants()
+                      if b.element_tag == 'th' and getattr(b, 'text', '') == heading)
+    for page in doc.pages:
+        bank = next(b for b in page._page_box.descendants()
+                    if b.element is not None and b.element.get('class') == 'footer-bank')
+        lines = [b for b in bank.descendants() if getattr(b, 'text', '').strip()]
+        assert len(lines) >= 4
+        assert all(b.position_x == pytest.approx(quantity_x, abs=.2) for b in lines)
+
+
+@pytest.mark.parametrize('style,registered,language', [
+    ('two_columns', False, 'de'), ('columns', False, 'de'), ('columns', True, 'en'),
+])
 @pytest.mark.parametrize('header,details,density', [
     ('right', 'row', 'standard'), ('split', 'right', 'compact'),
     ('right', 'left', 'airy'), ('split', 'left', 'standard'),
     ('line', 'row', 'compact'), ('center', 'right', 'airy'),
 ])
-def test_left_aligned_bank_keeps_its_grid_on_every_page(style, registered, header, details, density):
-    seller, buyer, inv, items = curated_invoice('clear-v2', 'long', 'de')
+def test_left_aligned_bank_keeps_its_grid_on_every_page(style, registered, language, header, details, density):
+    seller, buyer, inv, items = curated_invoice('clear-v2', 'long', language)
+    if style == 'columns':
+        # A wide amount on a later page must restore the original grid everywhere.
+        items[-1]['unit_price'] = '123456.78'
     if header != 'split':
         seller['logo'] = ''
     if registered:
@@ -566,7 +590,8 @@ def test_left_aligned_bank_keeps_its_grid_on_every_page(style, registered, heade
         # column (61 mm with two 2 px cell gaps), independent of the sender.
         edges = [doc.pages[0].width - (18 + 61) * MM + 4]
     else:
-        edges = [next(b.position_x for b in header_text if b.text.startswith('Datum:'))]
+        date_label = 'Datum:' if language == 'de' else 'Date:'
+        edges = [next(b.position_x for b in header_text if b.text.startswith(date_label))]
         if header in ('right', 'split'):
             edges.append(next(b.position_x for b in header_text if b.text == seller['phone']))
     for page in doc.pages:

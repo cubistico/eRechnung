@@ -160,8 +160,10 @@ Kontoinhaber, IBAN, Bank und BIC. Leere Felder und Spalten entfallen.
   Nur bei dieser linksbündigen Anordnung kannst du **Bankdaten einzeln beschriften**
   aktivieren. Dann stehen die Beschriftungen links vor den Werten und die gemeinsame
   Überschrift entfällt. Standardmäßig ist diese Option aus.
-- Bei **Drei Spalten** steht die Bankverbindung rechts und beginnt auf derselben
-  Linie wie die linksbündigen Kontaktwerte oder Datumsangaben im Briefkopf.
+- Bei **Drei Spalten** steht die Bankverbindung in der rechten Spalte. Ihre
+  linke Kante ist bündig mit der Tabellenüberschrift **Menge** (auf Englisch
+  **Qty**). Brauchen Einzelpreise oder Beträge breitere Spalten, folgt die
+  Bankverbindung auf allen Seiten dem bisherigen Raster des Briefkopfs.
   Sind Gesellschaftsangaben vorhanden, stehen sie in der Mitte. Die Namen der
   Geschäftsführer folgen dort durch Kommas getrennt unter den Register- und
   Steuerangaben. Die Kontaktdaten stehen dann links unter der Anschrift,
