@@ -65,13 +65,41 @@ def test_previous_preset_is_only_offered_to_its_issuer(client, previous, success
     state = client.get('/designs').json
     templates = {t['id']: t for t in state['templates']}
     assert state['assigned'] == previous
-    assert set(templates) == set(design.BUNDLED) | {previous}
+    assert set(templates) == set(design.BUNDLED) | {previous, successor}
     assert templates[previous]['successor'] == successor
     assert templates[previous]['settings']['footer_version'] == '1'
     assert templates[successor]['settings'] == templates[previous]['settings'] | {'footer_version': '2'}
+    assert 'successor' not in templates[successor]
     other = client.get('/designs', query_string={'issuer': OTHER}).json
     assert {t['id'] for t in other['templates']} == set(design.BUNDLED)
     assert path.read_bytes() == before
+
+
+def test_klar_date_labels_require_explicit_selection_for_existing_issuers(client):
+    identity = 'c' * 32
+    settings = dict(design.LEGACY_BUNDLED['clear-v2'])
+    del settings['date_labels']
+    path = m.SELLER_FILE.parent / design.FILE_NAME
+    m._write_json(path, {'version': 1, 'assignments': {'default': 'clear-v2', OTHER: identity},
+                         'templates': {identity: {'name': 'Studio', 'settings': settings}}})
+    before = path.read_bytes()
+    state = client.get('/designs').json
+    templates = {t['id']: t for t in state['templates']}
+    assert state['assigned'] == 'clear-v2'
+    assert set(templates) == set(design.BUNDLED) | {'clear-v2', identity}
+    assert templates['clear-v2']['name'].endswith(' · 1.6.0')
+    assert 'successor' not in templates['clear-v2']
+    assert templates['clear-v2']['settings'] == templates[identity]['settings'] == settings | {'date_labels': 'off'}
+    assert templates['clear-v3']['settings'] == settings | {'date_labels': 'on'}
+    assert [t['id'] for t in templates.values() if t['settings']['date_labels'] == 'on'] == ['clear-v3']
+    assert path.read_bytes() == before
+    updated = save(client, action='assign', id='clear-v3').json
+    assert updated['assigned'] == 'clear-v3'
+    assert {t['id'] for t in updated['templates']} == set(design.BUNDLED) | {identity}
+    saved = design.read(path.parent)
+    assert saved['templates'][identity]['settings'] == settings
+    assert design.assigned_settings(saved, OTHER)['date_labels'] == 'off'
+    assert design.assigned_settings(saved, 'default')['date_labels'] == 'on'
 
 
 def test_old_shared_footer_is_preserved_when_upgrading_a_copy(client):
@@ -306,7 +334,10 @@ def test_original_and_legacy_default_settings_keep_the_line_hidden():
     assert design.validate_settings({'page_footer_align': 'right'})['details_line'] == 'none'
     assert design.validate_settings({'page_footer_bank_align': 'left'})['details_line'] == 'none'
     assert design.validate_settings({'footer_version': '1', 'page_footer_bank_labels': 'off'})['details_line'] == 'none'
-    previous_bank = {key: value for key, value in design.BUNDLED['clear-v2'].items() if key != 'page_footer_bank_align'}
+    assert design.validate_settings({'date_labels': 'on'})['details_line'] == 'none'
+    with pytest.raises(design.DesignError):
+        design.validate_settings({'date_labels': True})
+    previous_bank = {key: value for key, value in design.ALL_PRESETS['clear-v2'].items() if key != 'page_footer_bank_align'}
     previous_bank['page_footer_style'] = 'two_columns'
     assert design.validate_settings(previous_bank) == previous_bank | {'page_footer_bank_align': 'right'}
     with pytest.raises(design.DesignError):

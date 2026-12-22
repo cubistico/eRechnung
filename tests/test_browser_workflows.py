@@ -1989,6 +1989,8 @@ def test_designer_existing_preset_only_upgrades_on_explicit_save(live_page):
     page.locator('#design-manage').click()
     expect(page.locator('[data-template-id="clear-v1"]')).to_have_attribute('aria-pressed', 'true')
     expect(page.locator('[data-template-id="clear-v2"]')).to_be_visible()
+    expect(page.locator('[data-template-id="clear-v2"]')).to_contain_text('1.6.0')
+    expect(page.locator('[data-template-id="clear-v3"]')).to_be_visible()
     expect(page.locator('[data-template-id="compact-v1"]')).to_have_count(0)
     page.locator('[data-template-id="clear-v1"]').click()
     page.locator('#design-editor-tab').click()
@@ -2019,6 +2021,9 @@ def test_designer_existing_preset_only_upgrades_on_explicit_save(live_page):
     state['assignments']['default'] = 'clear-v2'
     assert json.loads(path.read_text()) == state
     page.locator('#design-open').click()
+    page.locator('[data-module="details"]').click()
+    expect(page.locator('#design-date-labels')).not_to_be_checked()
+    page.locator('#design-back').click()
     page.locator('[data-module="page_footer"]').click()
     expect(upgrade).to_be_hidden()
     expect(four).to_be_visible()
@@ -2508,18 +2513,33 @@ def test_designer_curated_template_and_section_reset_preserve_other_edits(live_p
     page.locator('#design-open').click()
     expect(page.locator('#design-reset-section')).to_have_text('Allgemeine Einstellungen zurücksetzen' if language == 'de' else 'Reset general settings')
     page.locator('#design-manage').click()
-    page.locator('[data-template-id="clear-v2"]').click()
+    page.locator('[data-template-id="clear-v3"]').click()
     expect(page.locator('#design-template-description')).to_be_visible()
     page.locator('#design-save').click()
     expect(page.locator('#invoice-designer')).not_to_be_visible()
     path = m.SELLER_FILE.parent / design.FILE_NAME
-    assert json.loads(path.read_text())['assignments']['default'] == 'clear-v2'
+    assert json.loads(path.read_text())['assignments']['default'] == 'clear-v3'
     page.locator('#design-open').click()
     page.locator('[data-module="footer"]').click()
     page.locator('#design-signoff').fill('Warm regards')
     page.locator('#design-back').click()
     page.locator('[data-module="details"]').click()
+    labels = page.locator('#design-date-labels')
+    expect(labels).to_be_checked()
+    labels.press('Space')
+    expect(labels).not_to_be_checked()
+    page.locator('#design-reset-section').click()
+    expect(labels).to_be_checked()
+    hint = page.locator('#design-details-alignment-hint')
+    expect(hint).to_be_visible()
+    page.locator('[data-property="details"][data-value="right"]').click()
+    expect(labels).to_be_hidden()
+    expect(hint).to_be_hidden()
+    page.locator('[data-property="details"][data-value="row"]').click()
+    expect(labels).to_be_checked()
+    expect(hint).to_be_visible()
     page.locator('[data-property="details_align"][data-value="right"]').click()
+    expect(labels).to_be_hidden()
     page.locator('#design-back').click()
     page.locator('[data-module="total"]').click()
     expect(page.locator('#design-reset-section')).to_have_text('Bereich zurücksetzen' if language == 'de' else 'Reset section')
@@ -2546,7 +2566,7 @@ def test_designer_curated_template_and_section_reset_preserve_other_edits(live_p
     state = json.loads(path.read_text())
     assert state['assignments']['default'] not in design.BUNDLED
     saved = state['templates'][state['assignments']['default']]['settings']
-    assert saved == design.BUNDLED['clear-v2'] | {'signoff': 'Warm regards', 'details_align': 'right'}
+    assert saved == design.BUNDLED['clear-v3'] | {'signoff': 'Warm regards', 'details_align': 'right'}
 
 
 @pytest.mark.parametrize('font', ('sans', 'serif'))
@@ -2557,7 +2577,7 @@ def test_invoice_details_bottom_alignment_shares_last_text_baseline(live_page, f
     import invoice_design as design
 
     page, base = live_page
-    for content in ('number', 'wrapped_number', 'references'):
+    for content in ('number', 'wrapped_number', 'references', 'labelled_dates'):
         data = spacing_invoice(design.DEFAULT | {
             'details': 'row', 'details_vertical_align': 'bottom', 'font': font, 'density': density,
         })
@@ -2565,9 +2585,19 @@ def test_invoice_details_bottom_alignment_shares_last_text_baseline(live_page, f
             data[2]['number'] = '2026-PROJECT-' + '1234567890' * 5
         elif content == 'references':
             data[2].update(order_reference='ORDER-2026-0187', ref_number='2026-042', ref_date='2026-11-02')
+        elif content == 'labelled_dates':
+            data[0].pop('logo')
+            data[2]['design'] = design.BUNDLED['clear-v3'] | {'font': font, 'density': density}
         html, _ = m.render_invoice_preview(*data, mode='mini')
         page.set_content(html.replace('<head>', f'<head><base href="{base}/">'))
         page.evaluate('document.fonts.ready')
+        if content == 'labelled_dates':
+            sender = page.locator('.sender .v.name').bounding_box()
+            values = page.locator('.date-value').all()
+            assert len(values) == 3
+            for value in values:
+                assert value.bounding_box()['x'] == pytest.approx(sender['x'], abs=.2)
+                assert value.evaluate('el => el.getClientRects().length') == 1
         baselines = page.evaluate('''() => [
             '.invoice-identifiers > :last-child', '.invoice-dates-content > :last-child'
         ].map(selector => {

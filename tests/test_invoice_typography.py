@@ -22,6 +22,98 @@ def sizes(document):
             if getattr(box, 'text', '').strip()}
 
 
+@pytest.mark.parametrize("language,labels,supply", [
+    ("de", ["Datum", "Fällig", "Leistungsdatum"], "wie Rechnungsdatum"),
+    ("en", ["Date", "Due", "Date of supply"], "same as invoice date"),
+])
+@pytest.mark.parametrize("contact", ["short", "long", "logo"])
+def test_clear_dates_share_sender_axis_and_invoice_baseline(language, labels, supply, contact):
+    seller, buyer, inv, items = spacing_invoice(design.BUNDLED["clear-v3"])
+    inv["language"] = language
+    seller.update(name="Jonas Beispiel", email="hallo@example.org", web="www.example.org")
+    if contact != "logo":
+        seller.pop("logo")
+    if contact == "long":
+        seller["email"] = "studio@beispiel-gestaltung.example.org"
+    doc = _render_pdf_document(render_invoice_preview(seller, buyer, inv, items)[0])
+    boxes = list(doc.pages[0]._page_box.descendants())
+    text = [b for b in boxes if getattr(b, "text", "").strip()]
+
+    def fields(name):
+        return [b for b in text if b.element.get("class") == name]
+
+    keys, values = fields("date-label"), fields("date-value")
+    assert [b.text for b in keys] == labels
+    assert [b.text for b in values] == ["04.12.2026", "18.12.2026", supply]
+    phone = next(b for b in text if b.text == seller["phone"])
+    email = next(b for b in text if b.text == seller["email"])
+    phone_label = next(b for b in text if b.text in ("Telefon", "Phone"))
+    for key, value in zip(keys, values, strict=True):
+        assert key.style["font_size"] == pytest.approx(8 * 96 / 72)
+        assert value.style["font_size"] == pytest.approx(10 * 96 / 72)
+        assert key.position_x + key.width == pytest.approx(phone_label.position_x + phone_label.width, abs=.1)
+        assert value.position_x == pytest.approx(phone.position_x, abs=.1)
+        assert key.position_y + key.baseline == pytest.approx(value.position_y + value.baseline, abs=.1)
+    title, = fields("no")
+    assert title.position_y + title.baseline == pytest.approx(values[-1].position_y + values[-1].baseline, abs=.1)
+    longest = email if contact == "long" else values[-1]
+    if contact == "logo":
+        logo = next(b for b in boxes if b.element_tag == "img")
+        assert logo.border_box_x() == pytest.approx(phone.position_x, abs=.1)
+        longest = logo
+    assert 191 * 96 / 25.4 - 1 < longest.position_x + longest.width <= 192 * 96 / 25.4
+
+
+@pytest.mark.parametrize("logo", [False, True])
+@pytest.mark.parametrize("language", ["de", "en"])
+def test_clear_sender_does_not_move_when_switching_invoice_details(logo, language):
+    settings = design.BUNDLED["clear-v3"]
+    seller, buyer, inv, items = spacing_invoice(settings)
+    if not logo:
+        seller.pop("logo")
+    seller.update(name="Jonas Beispiel", email="hallo@example.org", web="www.example.org")
+    inv.update(language=language, number="2026-001")
+    positions = []
+    for layout, align in [("row", "left"), ("right", "left"), ("left", "left"),
+                          ("row", "right"), ("right", "right")]:
+        inv["design"] = settings | {"details": layout, "details_align": align}
+        doc = _render_pdf_document(render_invoice_preview(seller, buyer, inv, items)[0])
+        boxes = list(doc.pages[0]._page_box.descendants())
+        text = [b for b in boxes if getattr(b, "text", "").strip()]
+        positions.append(next(b.position_x for b in text if b.text == seller["name"]))
+        if logo:
+            assert next(b.border_box_x() for b in boxes if b.element_tag == "img") == pytest.approx(positions[0], abs=.1)
+        assert any(b.element.get("class") == "date-label" for b in text) == (layout == "row" and align == "left")
+        title, = [b for b in text if b.element.get("class") == "no"]
+        assert title.text.endswith(inv["number"])
+    assert positions == pytest.approx([positions[0]] * len(positions), abs=.1)
+
+
+@pytest.mark.parametrize("start,end,expected", [
+    ("2026-11-01", "2026-11-30", ("Leistungszeitraum", "01.11.2026 – 30.11.2026")),
+    ("2026-11-01", "2026-11-01", ("Leistungsdatum", "01.11.2026")),
+    (None, None, None),
+])
+def test_clear_supply_dates_respect_line_periods_and_missing_due_date(start, end, expected):
+    seller, buyer, inv, items = spacing_invoice(design.BUNDLED["clear-v3"])
+    inv.update(service_start=start, service_end=end, due_date=None)
+    items[0].update(item_start="2026-11-01", item_end="2026-11-01")
+    markup = render_invoice_preview(seller, buyer, inv, items)[0]
+    rows = lhtml.fromstring(markup).xpath('//div[@class="date-row"]')
+    assert [tuple(span.text for span in row) for row in rows] == [
+        ("Datum", "04.12.2026"), *([expected] if expected else []),
+    ]
+
+
+def test_clear_prepayment_keeps_service_note():
+    seller, buyer, inv, items = spacing_invoice(design.BUNDLED["clear-v3"])
+    inv.update(doc_type="386")
+    items[0].update(item_start="2026-11-01", item_end="2026-11-01")
+    prepaid = render_invoice_preview(seller, buyer, inv, items)[0]
+    assert "Leistung noch nicht erbracht" in prepaid
+    assert "wie Rechnungsdatum" not in prepaid
+
+
 @pytest.mark.parametrize('font', design.FONT_FAMILIES)
 @pytest.mark.parametrize('density,footer', [('standard', 'columns'), ('compact', 'two_columns'), ('airy', 'compact')])
 def test_invoice_keeps_four_sizes_and_complete_pages(font, density, footer):
@@ -59,10 +151,11 @@ def test_invoice_does_not_shrink_long_references_or_large_amounts(font, header):
         assert ''.join(value.split()) in text
 
 
-def test_standard_typography_matches_preview_pdf_and_export_without_rewriting_templates(client):
+@pytest.mark.parametrize("preset", ["compact-v2", "clear-v3"])
+def test_standard_typography_matches_preview_pdf_and_export_without_rewriting_templates(client, preset):
     from helpers import export_invoice
 
-    settings = design.BUNDLED['compact-v2'] | {'font': 'serif'}
+    settings = design.BUNDLED[preset] | {'font': 'serif'}
     assert save(client, settings=settings).status_code == 200
     path = m.SELLER_FILE.parent / design.FILE_NAME
     stored = path.read_bytes()

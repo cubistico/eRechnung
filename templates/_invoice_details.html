@@ -1,14 +1,16 @@
 {% set doc_title = ti.pdf_cancel if inv.doc_type == '381' else (ti.pdf_correction if inv.doc_type == '384' else (ti.pdf_prepayment if inv.doc_type == '386' else ti.pdf_invoice)) %}
 {% macro title() %}<div class="no">{{ doc_title }} {{ ti.pdf_no }} {{ inv.number }}</div>{% endmacro %}
 {% macro dates() %}
-<div class="date"><span>{{ ti.pdf_date }}: {{ inv.issue_date|datefmt }}</span>{% if inv.due_date %}<span class="due-date">{{ ti.pdf_due }}: {{ inv.due_date|datefmt }}</span>{% endif %}</div>
+{% if labelled_dates %}
+  {% for label, value in date_rows %}
+  <div class="date-row">{% if label %}<span class="date-label">{{ label }}</span>{% endif %}<span class="date-value">{{ value }}</span></div>
+  {% endfor %}
+{% else %}
+<div class="date">{% for label, value in date_rows %}<span{% if not loop.first %} class="due-date"{% endif %}>{{ label }}: {{ value }}</span>{% endfor %}</div>
+{% endif %}
 {% endmacro %}
 {% macro supply() %}
-{% set ns = namespace(line_periods=false) %}
-{% for it in items %}{% if it.item_start and it.item_end %}{% set ns.line_periods = true %}{% endif %}{% endfor %}
-{% if inv.service_start and inv.service_end %}<div class="ref">{{ ti.pdf_service_period }}: {{ inv.service_start|datefmt }} – {{ inv.service_end|datefmt }}</div>
-{% elif inv.doc_type == '386' %}<div class="ref">{{ ti.pdf_prepayment_note }}</div>
-{% elif not ns.line_periods %}<div class="ref">{{ ti.pdf_service_eq_issue }}</div>{% endif %}
+{% if supply_detail %}<div class="ref">{% if supply_detail[0] %}{{ supply_detail[0] }}: {% endif %}{{ supply_detail[1] }}</div>{% endif %}
 {% endmacro %}
 {% macro original() %}
 {% if inv.ref_number %}<div class="ref">{{ ti.pdf_ref_to }}: {{ inv.ref_number }}{% if inv.ref_date %} ({{ inv.ref_date|datefmt }}){% endif %}</div>{% endif %}

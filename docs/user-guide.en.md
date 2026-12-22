@@ -93,6 +93,10 @@ the invoice issuer selected at the top.
    alignment, lines or table header. **Row stripes** can be enabled independently
    of the table header. **Back to general settings** returns to the overall view.
    Undo and redo apply to unsaved design edits.
+   Under **Invoice details → Side by side**, choose **Left aligned** for the date
+   column to enable **Label each date**. The new **Clear** template uses 8 pt
+   labels and 10 pt values. Choose **Bottom** to align the last lines of both
+   columns on the same baseline.
 4. Under **General settings → Live preview**, check the current draft or examples
    with three or 32 items. **With extra details** adds long addresses and references.
    Preview logos are only for testing; they are neither saved as issuer logos nor

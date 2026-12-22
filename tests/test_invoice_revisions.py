@@ -47,15 +47,42 @@ def files(directory):
     return {p.relative_to(directory): p.read_bytes() for p in directory.rglob("*") if p.is_file()}
 
 
-def export_151(client, monkeypatch, settings, profile):
-    # 1.5.1 stored the full design without the three new footer options.
-    old = {key: value for key, value in settings.items()
-           if key not in {"footer_version", "page_footer_bank_align", "page_footer_bank_labels"}}
+def export_previous_design(client, monkeypatch, old, profile):
     with monkeypatch.context() as patch:
         patch.setattr(design, "assigned_settings", lambda state, issuer: dict(old))
         assert export_invoice(client, data=dict(FORM, profile=profile)).status_code == 200
     assert json.loads((appmod.OUTPUT_DIR / SOURCE).with_suffix(".json").read_bytes())["invoice"]["design"] == old
     return old
+
+
+def export_151(client, monkeypatch, settings, profile):
+    # 1.5.1 predates the new footer options and date labels.
+    old = {key: value for key, value in settings.items()
+           if key not in {"footer_version", "page_footer_bank_align", "page_footer_bank_labels", "date_labels"}}
+    return export_previous_design(client, monkeypatch, old, profile)
+
+
+@pytest.mark.parametrize("profile", ["en16931", "xrechnung"])
+def test_160_klar_reuses_original_until_date_labels_are_selected(client, fast_generation, monkeypatch, profile):
+    old = dict(design.LEGACY_BUNDLED["clear-v2"])
+    del old["date_labels"]
+    path = appmod.DATA_DIR / design.FILE_NAME
+    state = {"version": 1, "templates": {}, "assignments": {"default": "clear-v2"}}
+    appmod._write_json(path, state)
+    export_previous_design(client, monkeypatch, old, profile)
+    before = files(appmod.OUTPUT_DIR)
+    assert export_invoice(client, data=dict(FORM, profile=profile)).status_code == 200
+    assert save(client, begin(client), profile=profile).status_code == 200
+    assert files(appmod.OUTPUT_DIR) == before
+    assert not revisions.versions(appmod.OUTPUT_DIR, SOURCE)
+    state["assignments"]["default"] = "clear-v3"
+    appmod._write_json(path, state)
+    assert export_invoice(client, data=dict(FORM, profile=profile)).status_code == 409
+    assert files(appmod.OUTPUT_DIR) == before
+    assert save(client, begin(client), profile=profile).status_code == 200
+    assert len(revisions.versions(appmod.OUTPUT_DIR, SOURCE)) == 1
+    record = json.loads((appmod.OUTPUT_DIR / SOURCE).with_suffix(".json").read_bytes())
+    assert record["invoice"]["design"] == old | {"date_labels": "on"}
 
 
 @pytest.mark.parametrize("profile", ["en16931", "xrechnung"])
@@ -81,7 +108,7 @@ def test_151_design_retry_and_unchanged_revision_reuse_original_files(client, fa
 
 
 @pytest.mark.parametrize("change", [{"footer_version": "2"}, {"page_footer_bank_align": "left"},
-                                    {"page_footer_bank_labels": "on"}, {"accent": "#abcd01"}])
+                                    {"page_footer_bank_labels": "on"}, {"date_labels": "on"}, {"accent": "#abcd01"}])
 def test_151_design_change_still_conflicts_and_creates_a_real_revision(client, fast_generation, monkeypatch, change):
     settings = design.LEGACY_BUNDLED["clear-v1"]
     export_151(client, monkeypatch, settings, "en16931")

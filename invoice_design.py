@@ -36,6 +36,7 @@ CHOICES = {
     "logo_vertical_align": ("top", "middle", "bottom"),
     "details": ("left", "right", "row"),
     "details_align": ("right", "left"),
+    "date_labels": ("off", "on"),
     "details_position": ("right", "center", "left"),
     "details_vertical_align": ("top", "middle", "bottom"),
     "details_line": ("none", "top", "bottom", "both"),
@@ -72,10 +73,14 @@ LEGACY_BUNDLED = {
                              "details": "row", "details_vertical_align": "bottom", "table": "plain", "table_stripes": "on",
                              "total": "accent", "footer_position": "page", "page_footer_style": "columns", "page_footer_line": "none"},
 }
+# The footer-only upgrade still leads to the 1.6.0 layout, including for Klar.
 UPGRADED_PRESETS = {"clear-v1": "clear-v2", "editorial-v1": "editorial-v2", "compact-v1": "compact-v2"}
-BUNDLED = {"standard": DEFAULT} | {
-    current: LEGACY_BUNDLED[previous] | {"footer_version": "2"}
-    for previous, current in UPGRADED_PRESETS.items()
+LEGACY_BUNDLED["clear-v2"] = LEGACY_BUNDLED["clear-v1"] | {"footer_version": "2"}
+BUNDLED = {
+    "standard": DEFAULT,
+    "clear-v3": LEGACY_BUNDLED["clear-v2"] | {"date_labels": "on"},
+    "editorial-v2": LEGACY_BUNDLED["editorial-v1"] | {"footer_version": "2"},
+    "compact-v2": LEGACY_BUNDLED["compact-v1"] | {"footer_version": "2"},
 }
 ALL_PRESETS = BUNDLED | LEGACY_BUNDLED
 FONT_FAMILIES = {"sans": "IBM Plex Sans", "serif": "IBM Plex Serif", "mono": "IBM Plex Mono",
@@ -275,7 +280,7 @@ def validate_settings(value) -> dict:
             "details_line", "details_line_width", "page_footer_style", "page_footer_align", "page_footer_bank_align",
             "footer_version", "page_footer_bank_labels",
             "page_footer_vertical_align", "logo_align", "logo_vertical_align", "header_line", "page_footer_line",
-            "signoff", "sender_align", "details_align", "compact_align", "details_vertical_align",
+            "signoff", "sender_align", "details_align", "date_labels", "compact_align", "details_vertical_align",
             "recipient_position", "details_position", "details_line_align", "signoff_position",
         }
         result["details_line"] = "top" if any(result[key] != DEFAULT[key] for key in legacy_keys) else "none"
@@ -283,12 +288,13 @@ def validate_settings(value) -> dict:
 
 
 def design_for_comparison(design: dict, previous: dict) -> dict:
-    """Project only unchanged footer defaults back to the 1.5.1 snapshot shape."""
-    if design.keys() - previous.keys() != _NEW_FOOTER_FIELDS:
+    """Compare unchanged defaults against 1.5.1 and 1.6.0 snapshots."""
+    added = design.keys() - previous.keys()
+    if added not in ({"date_labels"}, _NEW_FOOTER_FIELDS | {"date_labels"}, _NEW_FOOTER_FIELDS):
         return design
-    legacy = {key: value for key, value in design.items() if key not in _NEW_FOOTER_FIELDS}
+    legacy = {key: value for key, value in design.items() if key not in added}
     # Undo the migration only if reading that exact design would restore every
-    # current option. A deliberate upgrade or a changed bank setting must count.
+    # current option. A deliberate change to the dates or footer must count.
     return legacy if validate_settings(legacy) == design else design
 
 

@@ -231,7 +231,7 @@ def spacing_invoice(settings):
 
 
 def curated_invoice(identity, scenario, language):
-    settings = design.BUNDLED[identity]
+    settings = design.ALL_PRESETS[identity]
     if scenario == 'long_details':
         return invoice_data(settings | {'language': language, 'logo': 'tall', 'account': 'intl'}, count=12)
     seller, buyer, inv, _ = spacing_invoice(settings)
@@ -330,6 +330,23 @@ def test_tall_sender_and_narrow_details_keep_first_position_on_cover(alignment):
     assert not (errors := inspect_document(document, 36)), errors[:20]
     first_page = ''.join(getattr(box, 'text', '') for box in document.pages[0]._page_box.descendants())
     assert 'POSITION-00' in first_page
+
+
+def test_split_header_keeps_long_references_and_first_item_on_cover():
+    settings = design.DEFAULT | {
+        'font': 'serif', 'density': 'airy', 'header': 'split', 'header_line': 'bottom',
+        'recipient_align': 'bottom', 'logo_vertical_align': 'bottom',
+        'details': 'right', 'details_align': 'left', 'details_position': 'center',
+        'details_line': 'both', 'details_line_gap': 'far',
+        'footer_position': 'page', 'page_footer_line': 'none',
+        'language': 'de', 'logo': 'wide', 'account': 'iban',
+    }
+    seller, buyer, inv, items = invoice_data(settings, count=4)
+    document = _render_pdf_document(render_invoice_preview(seller, buyer, inv, items)[0])
+    assert not (errors := inspect_document(document, len(items))), errors
+    cover = ''.join(getattr(box, 'text', '') for box in document.pages[0]._page_box.descendants())
+    assert buyer['reference'] in cover and inv['order_reference'] in cover
+    assert 'POSITION-00' in cover
 
 
 def test_oversized_position_can_still_continue_across_pages_without_losing_text():
