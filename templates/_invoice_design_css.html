@@ -210,10 +210,11 @@ table.items { margin-top: {{ space(5) }}; }
 {% else %}
 [data-design-footer="compact"] .pay .footer-heading { font-weight: 700; }
 .footer-item { display: inline-block; vertical-align: top; max-width: 100%; }
-{# Letter spacing expands an ordinary space without preventing its collapse
-   at either edge of a line. Offset the dot for the space after the value. #}
+{# Letter spacing keeps the space collapsible. Size the dot relative to that
+   gap so even PDF viewers rounding a collapsed box to one pixel paint no dot.
+   The offset compensates for the space after the preceding value. #}
 .bank-separator, .footer-separator {
-  background: radial-gradient(circle 0.095em at 38% center, #909090 95%, transparent 100%) no-repeat;
+  background: radial-gradient(circle closest-side at 38% center, #909090 22%, transparent 25%) no-repeat;
 }
 .bank-separator { letter-spacing: {{ space(2.7) }}; }
 .footer-separator { letter-spacing: {{ space(2.1) }}; }

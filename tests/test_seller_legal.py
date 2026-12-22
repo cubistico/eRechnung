@@ -292,7 +292,8 @@ def test_closing_without_page_footer_places_company_details_below_signoff(regist
     assert len(separators) == 3
     for gap in separators:
         dot = gap.background.layers[0].image
-        assert 0 < dot.size[0].value < pay.style["font_size"] * .15
+        assert dot.shape == "circle" and dot.size == "closest-side"
+        assert dot.stop_positions[-1].value <= 30
         gray = dot.colors[0].coordinates
         assert gray[0] == gray[1] == gray[2]
         assert bank[0].style["color"].coordinates[0] < gray[0] < 1
