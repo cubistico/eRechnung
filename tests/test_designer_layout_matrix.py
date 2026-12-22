@@ -539,22 +539,27 @@ def test_rule_distance_scales_with_global_spacing_and_reserves_footer_space(dens
         assert near < balanced < far
 
 
+@pytest.mark.parametrize('style,registered', [('two_columns', False), ('columns', False), ('columns', True)])
 @pytest.mark.parametrize('header,details,density', [
     ('right', 'row', 'standard'), ('split', 'right', 'compact'),
     ('right', 'left', 'airy'), ('split', 'left', 'standard'),
     ('line', 'row', 'compact'), ('center', 'right', 'airy'),
 ])
-def test_two_columns_left_bank_shares_header_grid_on_every_page(header, details, density):
+def test_left_aligned_bank_shares_header_grid_on_every_page(style, registered, header, details, density):
     seller, buyer, inv, items = curated_invoice('clear-v1', 'long', 'de')
     if header != 'split':
         seller['logo'] = ''
+    if registered:
+        seller.update(register_court='Amtsgericht Düren', register_number='HRB 442213',
+                      registered_office='Düren', managing_directors='Daniel Crostini\nLaura Schmagenfeld')
     seller['bank_name'] = 'Beispielbank für Gestaltung und internationale Kommunikation'
     inv['design'] = inv['design'] | {
         'header': header, 'details': details, 'density': density,
-        'page_footer_style': 'two_columns', 'page_footer_bank_align': 'left',
+        'page_footer_style': style, 'page_footer_bank_align': 'left' if style == 'two_columns' else 'right',
     }
     doc = _render_pdf_document(render_invoice_preview(seller, buyer, inv, items)[0])
     assert len(doc.pages) > 1
+    assert not (errors := inspect_document(doc, len(items))), errors
     header_text = [b for b in doc.pages[0]._page_box.descendants() if getattr(b, 'text', '').strip()]
     edges = []
     if header in ('right', 'split'):
@@ -649,8 +654,8 @@ def test_footer_vertical_alignment_moves_shorter_columns_on_every_page(style, fo
             heights = [cell.height for cell in row.children]
             assert max(heights) - min(heights) > 5, 'Exercise visibly different column heights'
             if tall_bank:
-                bank_index = 3 if style == 'four_columns' else 1
-                assert heights[bank_index] > heights[0]
+                assert row.children[-1].element.get('class') == 'footer-bank'
+                assert heights[-1] > heights[0]
             for cell in row.children:
                 assert cell.content_box_y() == pytest.approx(row.position_y + (row.height - cell.height) * factor, abs=.2)
                 assert cell.content_box_y() + cell.height <= row.position_y + row.height + .2

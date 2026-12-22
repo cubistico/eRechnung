@@ -112,24 +112,53 @@ def test_company_footer_aligns_directors_and_keeps_bank_details_together(style, 
     page = _render_pdf_document(markup).pages[0]
     footer = next(box for box in page._page_box.children if getattr(box, "at_keyword", "") == "@bottom-center")
     lines = {box.text: box for box in footer.descendants() if getattr(box, "text", "").strip()}
-    first, second = lines["Daniel Crostini"], lines["Laura Schmagenfeld"]
-    directors = lines["Geschäftsführer" if language == "de" else "Managing directors"]
+    label = "Geschäftsführer" if language == "de" else "Managing directors"
     court = lines["Amtsgericht Düren"]
     iban = lines[seller["iban"]]
-    assert first.position_x == pytest.approx(second.position_x, abs=.2)
-    assert first.position_y < second.position_y
     assert lines["Musteratelier GmbH"].position_x == pytest.approx(iban.position_x, abs=.2)
     heading = lines["Bankverbindung" if language == "de" else "Bank details"]
-    assert directors.position_y == pytest.approx(heading.position_y, abs=.2)
-    assert directors.position_x == pytest.approx(first.position_x, abs=.2)
-    assert lines[seller["email"]].position_x < directors.position_x < iban.position_x
-    assert directors.position_y < first.position_y
     if style == "four_columns":
+        first, second = lines["Daniel Crostini"], lines["Laura Schmagenfeld"]
+        directors = lines[label]
+        assert first.position_x == pytest.approx(second.position_x, abs=.2)
+        assert first.position_y < second.position_y
+        assert directors.position_y == pytest.approx(heading.position_y, abs=.2)
+        assert directors.position_x == pytest.approx(first.position_x, abs=.2)
+        assert lines[seller["email"]].position_x < directors.position_x < iban.position_x
+        assert directors.position_y < first.position_y
         assert directors.position_x < court.position_x < iban.position_x
         assert first.position_y == pytest.approx(court.position_y, abs=.2)
     else:
-        assert first.position_x == pytest.approx(court.position_x, abs=.2)
-        assert second.position_y < court.position_y
+        register = html.fromstring(markup).find('.//td[@class="footer-register"]')
+        assert len(register.findall('./div[@class="footer-heading"]')) == 1
+        assert " ".join(register[-1].text_content().split()) == f"{label}: Daniel Crostini, Laura Schmagenfeld"
+        register_heading = lines["Registergericht" if language == "de" else "Register court"]
+        assert register_heading.position_y == pytest.approx(heading.position_y, abs=.2)
+        assert lines[seller["email"]].position_x < court.position_x < iban.position_x
+        assert lines["Daniel Crostini,"].position_y > lines[seller["vat_id"]].position_y
+        assert lines["Laura Schmagenfeld"].position_x == pytest.approx(court.position_x, abs=.2)
+
+
+@pytest.mark.parametrize("with_bank", [False, True])
+@pytest.mark.parametrize("with_directors", [False, True])
+def test_three_columns_without_contact_or_court_omit_empty_groups(with_bank, with_directors):
+    seller, buyer, inv, items = curated_invoice("clear-v1", "short", "de")
+    seller.update(phone="", email="", web="")
+    if not with_bank:
+        seller["iban"] = ""
+    if with_directors:
+        seller["managing_directors"] = "Lea Beispiel\n\n Timo Muster"
+    markup = render_invoice_preview(seller, buyer, inv, items)[0]
+    footer = html.fromstring(markup).get_element_by_id("invoice-page-footer")
+    columns = footer.xpath("./table/tr/td")
+    assert len(columns) == 1 + with_directors + with_bank
+    assert not footer.xpath('.//td[@class="footer-contact"]')
+    if with_bank:
+        assert columns[-1].get("class") == "footer-bank"
+    if with_directors:
+        assert columns[1][0].text_content().strip() == "Gesellschaftsangaben"
+        assert " ".join(columns[1][-1].text_content().split()) == "Geschäftsführer: Lea Beispiel, Timo Muster"
+        assert seller["managing_directors"] == "Lea Beispiel\n\n Timo Muster"
 
 
 def example_invoice(registered):
@@ -289,7 +318,7 @@ def test_company_details_without_page_footer_follow_closing_layout(closing, with
         assert text.count("HRB 123456") == int(index == len(pages) - 1)
 
 
-@pytest.mark.parametrize("position, style", [("page", "compact"), ("page", "two_columns"),
+@pytest.mark.parametrize("position, style", [("page", "compact"), ("page", "two_columns"), ("page", "columns"),
                                              ("flow", "stacked"), ("flow", "columns")])
 def test_long_company_information_can_continue_on_another_page(position, style):
     seller, buyer, inv, items = curated_invoice("editorial-v1", "short", "en")
@@ -338,6 +367,6 @@ def test_company_details_keyboard_save_and_reopen(live_page, language, label):
     for style in ("columns", "four_columns", "two_columns"):
         page.locator(f'[data-property="page_footer_style"][data-value="{style}"]').press("Enter")
         expect(preview.locator("body")).to_have_attribute("data-design-page-footer-style", style)
-        names = "Lea Beispiel, Timo Muster" if style == "two_columns" else "Lea Beispiel Timo Muster"
+        names = "Lea Beispiel Timo Muster" if style == "four_columns" else "Lea Beispiel, Timo Muster"
         expect(preview.locator(".page-text").first).to_contain_text(names)
         expect(preview.locator(".page-text").first).to_contain_text("HRB 123456")

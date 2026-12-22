@@ -139,7 +139,11 @@ and BIC in that order under **Bank details**. Empty fields and columns are omitt
   under **Bank details · text alignment** to line them up with the left edge of the
   contact values or dates on the right of the invoice header. Bullets (•) separate
   related details on the same line.
-- **Three columns** places company information between contact and bank details.
+- **Three columns** puts bank details on the right, aligned with the left edge
+  of the contact values or dates in the header. If you enter company information,
+  it appears in the middle, with directors’ names separated by commas below the
+  registration and tax details. Contact details then move from the middle column
+  to the left, below the address.
 - **Four columns** gives directors and registration details their own columns.
   If you leave both the directors and additional legal information blank, the
   second column shows contact details.

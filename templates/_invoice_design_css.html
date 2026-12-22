@@ -62,8 +62,9 @@ url("data:image/svg+xml,{{ line_samples.hatch_tile(weight, design.accent)|urlenc
 {% set shared_logo = design.header == 'right' and seller.logo and design.logo_align == 'right' %}
 {% set shared_details = design.details_align == 'left' and
     (design.details == 'row' or (design.details == 'right' and design.details_position == 'right')) %}
-{% set shared_bank = design.footer_position == 'page' and design.page_footer_style == 'two_columns'
-    and design.page_footer_bank_align == 'left' and has_payment_account %}
+{% set shared_bank = design.footer_position == 'page' and has_payment_account and
+    (design.page_footer_style == 'columns' or
+     (design.page_footer_style == 'two_columns' and design.page_footer_bank_align == 'left')) %}
 .sender .contact {
   border-spacing: {{ cell_gap_px }}px;
   {% if sender_column and design.sender_align == 'left' and not (shared_logo or shared_details or shared_bank) %}
@@ -253,18 +254,17 @@ table.items { margin-top: {{ space(5) }}; }
 .footer-columns td > * { display: inline-block; max-width: calc(100% - {{ space(3) }}); margin: 0 {{ space(compact_margins[1]) }} 0 {{ space(compact_margins[0]) }}; }
 {% else %}
 .footer-company > strong, .footer-heading { display: block; margin-bottom: {{ space(address_gap_mm * footer_pt / sender_pt) }}; }
-{% if design.page_footer_style == 'two_columns' %}
 {% if shared_bank %}
 {# A date column without a sender above it has no contact-label inset. #}
 .footer-bank { width: {{ column_mm if shared_details and not sender_column else value_mm - 2 * cell_gap_px * 25.4 / 96 }}mm; text-align: left; }
-{% else %}
+{% elif design.page_footer_style == 'two_columns' %}
 .footer-company:not(:only-child) { width: 64%; }
 .footer-bank { text-align: right; }
 {% endif %}
+{% if design.page_footer_style == 'two_columns' %}
 .footer-company > strong, .footer-heading { font-weight: 600; color: inherit; }
 .footer-separator { display: inline-block; color: #909090; margin: 0 {{ space(0.55) }}; line-height: 1; transform: scale(0.79); }
 {% else %}
-.footer-heading:not(:first-child) { margin-top: {{ space(2) }}; }
 .footer-multiline + .footer-multiline { margin-top: {{ space(1) }}; }
 {% endif %}
 {% endif %}

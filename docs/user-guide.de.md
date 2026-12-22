@@ -147,7 +147,12 @@ Kontoinhaber, IBAN, Bank und BIC. Leere Felder und Spalten entfallen.
   **Bankverbindung · Textausrichtung** die Option **Linksbündig**, beginnen die
   Bankdaten an derselben Kante wie die linksbündigen Kontaktwerte oder Datumsangaben
   rechts im Briefkopf. Punkte (•) trennen zusammengehörige Angaben in einer Zeile.
-- **Drei Spalten** zeigt die Gesellschaftsangaben zwischen Kontakt und Bankverbindung.
+- Bei **Drei Spalten** steht die Bankverbindung rechts und beginnt auf derselben
+  Linie wie die linksbündigen Kontaktwerte oder Datumsangaben im Briefkopf.
+  Sind Gesellschaftsangaben vorhanden, stehen sie in der Mitte. Die Namen der
+  Geschäftsführer folgen dort durch Kommas getrennt unter den Register- und
+  Steuerangaben. Die Kontaktdaten stehen dann links unter der Anschrift,
+  sonst in der Mitte.
 - **Vier Spalten** gibt Geschäftsführung und Registerangaben je eine eigene Spalte.
   Sind **Geschäftsführung** und **Weitere rechtliche Angaben** leer, stehen in der
   zweiten Spalte die Kontaktdaten.

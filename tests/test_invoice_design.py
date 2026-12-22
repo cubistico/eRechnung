@@ -799,7 +799,8 @@ def test_footer_styles_fit_long_company_and_contact_details(font, style, alignme
         assert company.position_y == pytest.approx(bank.position_y, abs=.1)
         assert company.position_x + company.width < bank.position_x
         if style == "columns":
-            assert bank.position_x + bank.width < contact.position_x
+            assert company.position_x + company.width < contact.position_x
+            assert contact.position_x + contact.width < bank.position_x
         elif style == "four_columns":
             assert company.position_x + company.width < contact.position_x
             assert contact.position_x + contact.width < taxes.position_x

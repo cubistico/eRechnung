@@ -42,11 +42,11 @@
   {% endif %}
 {% endmacro %}
 {% macro register_lines() %}
-  {% if style != 'compact' and (registration or (style == 'four_columns' and taxes)) %}
+  {% if style != 'compact' %}
     <div class="footer-heading">
       {% if fields.register_court %}{{ ti.register_court }}
       {% elif fields.register_number %}{{ ti.pdf_register }}
-      {% elif registration %}{{ ti.sec_legal }}
+      {% elif registration or style == 'columns' %}{{ ti.sec_legal }}
       {% else %}{{ ti.sec_tax }}{% endif %}
     </div>
   {% endif %}
@@ -111,12 +111,22 @@
       {{ bank_column() }}
     {% elif fields %}
       <td class="footer-company">{{ address() }}{{ contact_lines() }}</td>
-      <td class="footer-register">{{ management_lines() }}{{ register_lines() }}</td>
+      <td class="footer-register">
+        {{ register_lines() }}
+        {% if fields.managing_directors %}
+          <div>{{ ti.pdf_directors }}:
+            {% for name in fields.managing_directors.splitlines() | map('trim') | select %}
+              <span>{{ name }}{% if not loop.last %},{% endif %}</span>
+            {% endfor %}
+          </div>
+        {% endif %}
+        {% if fields.legal_extra %}<div class="footer-multiline">{{ fields.legal_extra }}</div>{% endif %}
+      </td>
       {{ bank_column() }}
     {% else %}
       <td class="footer-company">{{ address() }}{{ tax_lines() }}</td>
-      {{ bank_column() }}
       {{ contact_column() }}
+      {{ bank_column() }}
     {% endif %}
   </tr>
   </table>
