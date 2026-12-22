@@ -8,31 +8,31 @@ manuell erreichbar. ANNOUNCEMENT = None deaktiviert auch den Menüeintrag.
 from typing import Any
 
 ANNOUNCEMENT: dict[str, Any] | None = {
-    "id": "invoice-designer",
-    "auto_open": False,
+    "id": "company-details-and-footers",
+    "auto_open": True,
     "items": [
         {
-            "icon": "brush",
-            "title": {"de": "Rechnungen selbst gestalten", "en": "Design your invoices"},
+            "icon": "invoice",
+            "title": {"de": "Gesellschaftsangaben pro Aussteller", "en": "Company details for each issuer"},
             "text": {
-                "de": "Öffne Anpassen in der Live-Vorschau. Wähle Original, Klar, Editorial oder Kompakt und passe Schrift, Farben, Abstände und einzelne Rechnungsbereiche an.",
-                "en": "Open Customize in the live preview. Choose Original, Clear, Editorial or Compact, then adjust fonts, colors, spacing and individual invoice sections.",
+                "de": "Unter „Stammdaten“ kannst du Sitz, Registerdaten und Geschäftsführung einmal eintragen. eRechnung übernimmt die Angaben ins PDF und in die XML-Datei.",
+                "en": "Enter the registered office, registration details and directors once in the sender details. eRechnung includes them in both the PDF and the XML file.",
+            },
+        },
+        {
+            "icon": "brush",
+            "title": {"de": "Mehr Platz in der Fußzeile", "en": "More room in the footer"},
+            "text": {
+                "de": "Im Designer kannst du jetzt vier Spalten wählen. Bei zwei Spalten kannst du die Bankdaten linksbündig setzen und einzeln beschriften.",
+                "en": "You can now use a four-column footer. With two columns, you can align your bank details to the left and give each one a label.",
             },
         },
         {
             "icon": "archive",
-            "title": {"de": "Eigene Vorlagen für jeden Aussteller", "en": "Your own templates for each issuer"},
+            "title": {"de": "Deine Vorlagen bleiben erhalten", "en": "Keep your existing layouts"},
             "text": {
-                "de": "Speichere dein Design als benannte Vorlage und ordne es einem oder mehreren Ausstellern zu. Das Logo verwaltest du in den allgemeinen Einstellungen des Designers; es gehört weiterhin zum Aussteller.",
-                "en": "Save your design as a named template and assign it to one or more issuers. Manage the logo in the designer’s general settings; it still belongs to the issuer.",
-            },
-        },
-        {
-            "icon": "invoice",
-            "title": {"de": "Seitenumbrüche direkt prüfen", "en": "Check page breaks as you design"},
-            "text": {
-                "de": "Die Vorschau zeigt dieselben Seitenumbrüche wie das PDF. Probiere kurze und lange Beispiele aus, springe per Klick in einen Bereich und nimm Änderungen zurück. Archivierte Rechnungen bleiben unverändert.",
-                "en": "The preview shows the same page breaks as the PDF. Try short and long examples, click a section to edit it and undo changes. Archived invoices remain unchanged.",
+                "de": "Wähle unter „Seitenfußzeile“ die Option „Neue Fußzeile ausprobieren“. Erst beim Speichern übernimmst du das neue Layout. Archivierte Rechnungen bleiben unverändert.",
+                "en": "Choose “Try the new footer” under “Page footer” to preview the changes. The new layout takes effect when you save. Archived invoices stay as they are.",
             },
         },
     ],
