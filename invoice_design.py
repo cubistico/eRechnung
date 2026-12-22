@@ -15,6 +15,7 @@ from xml.etree import ElementTree
 from PIL import Image, UnidentifiedImageError
 
 FILE_NAME = "invoice_designs.json"
+_NEW_FOOTER_FIELDS = {"footer_version", "page_footer_bank_align", "page_footer_bank_labels"}
 LINE_BLOCKS = ("header", "details", "page_footer")
 LINE_APPEARANCE = {key: values for block in LINE_BLOCKS for key, values in (
     (f"{block}_line_weight", ("1", "0.5", "2")),
@@ -225,8 +226,7 @@ def validate_settings(value) -> dict:
     # 1.5.1 saved the settings themselves in custom templates and invoice
     # snapshots. Only a running footer or a compact closing changed appearance.
     # Four columns and bank alignment were first introduced in the new layout.
-    if ("footer_version" not in value and "page_footer_bank_align" not in value
-            and "page_footer_bank_labels" not in value and result["page_footer_style"] != "four_columns"
+    if (_NEW_FOOTER_FIELDS.isdisjoint(value) and result["page_footer_style"] != "four_columns"
             and (result["footer_position"] == "page" or result["footer"] == "compact")):
         result["footer_version"] = "1"
     if result["footer_version"] not in ("1", "2") or (
@@ -280,6 +280,16 @@ def validate_settings(value) -> dict:
         }
         result["details_line"] = "top" if any(result[key] != DEFAULT[key] for key in legacy_keys) else "none"
     return result
+
+
+def design_for_comparison(design: dict, previous: dict) -> dict:
+    """Project only unchanged footer defaults back to the 1.5.1 snapshot shape."""
+    if design.keys() - previous.keys() != _NEW_FOOTER_FIELDS:
+        return design
+    legacy = {key: value for key, value in design.items() if key not in _NEW_FOOTER_FIELDS}
+    # Undo the migration only if reading that exact design would restore every
+    # current option. A deliberate upgrade or a changed bank setting must count.
+    return legacy if validate_settings(legacy) == design else design
 
 
 def render_style(value=None) -> dict:

@@ -22,6 +22,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from invoice_core import safe_name
+from invoice_design import design_for_comparison
 
 
 class ArchiveError(Exception):
@@ -476,7 +477,20 @@ def recover_archive(output: Path, seller_file: Path) -> None:
     shutil.rmtree(completed)
 
 
-def _verified_retry(output: Path, stem: str, identity: dict, fingerprint: str) -> dict | None:
+def comparison_fingerprint(identity: dict, previous_invoice: object) -> str:
+    """Compare using the archived schema without ever changing the stored receipt."""
+    invoice = dict(identity["invoice"])
+    if isinstance(previous_invoice, dict):
+        # 1.4.1 omitted an empty closing note.
+        if "closing_note" not in previous_invoice and invoice.get("closing_note") is None:
+            invoice.pop("closing_note", None)
+        design, previous = invoice.get("design"), previous_invoice.get("design")
+        if isinstance(design, dict) and isinstance(previous, dict):
+            invoice["design"] = design_for_comparison(design, previous)
+    return digest(canonical(dict(identity, invoice=invoice)))
+
+
+def _verified_retry(output: Path, stem: str, identity: dict) -> dict | None:
     """Reuse only a complete, unchanged record of this exact invoice."""
     sidecar_path = output / (stem + ".json")
     if not sidecar_path.exists():
@@ -485,15 +499,7 @@ def _verified_retry(output: Path, stem: str, identity: dict, fingerprint: str) -
     receipt = stored.get("_archive", {})
     if not isinstance(receipt, dict):
         raise ArchiveError("invalid_archive", "Invalid archive receipt.")
-    expected_fingerprint = fingerprint
-    previous_invoice = stored.get("invoice")
-    if (isinstance(previous_invoice, dict) and "closing_note" not in previous_invoice
-            and "closing_note" in identity["invoice"] and identity["invoice"]["closing_note"] is None):
-        # 1.4.1 omitted this field. Compare against its exact original
-        # identity, keeping the stored receipt and all file checks intact.
-        legacy_invoice = dict(identity["invoice"])
-        del legacy_invoice["closing_note"]
-        expected_fingerprint = digest(canonical(dict(identity, invoice=legacy_invoice)))
+    expected_fingerprint = comparison_fingerprint(identity, stored.get("invoice"))
     if receipt.get("fingerprint") != expected_fingerprint:
         return None
 
@@ -528,7 +534,6 @@ def archive_invoice(data: dict, pdf: bytes, xml: bytes, output: Path,
     sidecar = {key: data[key] for key in ("seller", "buyer", "invoice", "items")}
     sidecar["issuer_id"] = data.get("issuer_id", "default")
     identity = dict(sidecar, seller=seller_details(sidecar["seller"]))
-    fingerprint = digest(canonical(identity))
     stems = invoice_stems(number, data["invoice"].get("language", "de"))
     with data_lock(lock_directory or seller_file.parent):
         recover_archive(output, seller_file)
@@ -542,7 +547,7 @@ def archive_invoice(data: dict, pdf: bytes, xml: bytes, output: Path,
         # export. Never report success for one of two conflicting originals.
         occupied = [stem for stem in stems if _stem_in_use(output, stem)]
         if len(occupied) == 1:
-            retry = _verified_retry(output, occupied[0], identity, fingerprint)
+            retry = _verified_retry(output, occupied[0], identity)
             if retry is not None:
                 return retry
         if occupied or number in archived_numbers(output, strict=True):
@@ -551,7 +556,7 @@ def archive_invoice(data: dict, pdf: bytes, xml: bytes, output: Path,
         payloads = {stem + ".pdf": pdf}
         if data["invoice"]["profile"] == "xrechnung":
             payloads[stem + ".xml"] = xml
-        sidecar["_archive"] = {"fingerprint": fingerprint,
+        sidecar["_archive"] = {"fingerprint": digest(canonical(identity)),
                                "created_at": datetime.now(UTC).isoformat(),
                                "sha256": {name: digest(content) for name, content in payloads.items()}}
         payloads[stem + ".json"] = canonical(sidecar)

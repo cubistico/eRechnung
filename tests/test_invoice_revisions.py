@@ -13,6 +13,7 @@ from test_issuer_profiles import fast_generation as fast_generation
 
 import app as appmod
 import invoice_archive as archive
+import invoice_design as design
 import invoice_revisions as revisions
 
 SOURCE = f"Invoice_{FORM['number']}.pdf"
@@ -44,6 +45,74 @@ def save(client, editor_url, **updates):
 
 def files(directory):
     return {p.relative_to(directory): p.read_bytes() for p in directory.rglob("*") if p.is_file()}
+
+
+def export_151(client, monkeypatch, settings, profile):
+    # 1.5.1 stored the full design without the three new footer options.
+    old = {key: value for key, value in settings.items()
+           if key not in {"footer_version", "page_footer_bank_align", "page_footer_bank_labels"}}
+    with monkeypatch.context() as patch:
+        patch.setattr(design, "assigned_settings", lambda state, issuer: dict(old))
+        assert export_invoice(client, data=dict(FORM, profile=profile)).status_code == 200
+    assert json.loads((appmod.OUTPUT_DIR / SOURCE).with_suffix(".json").read_bytes())["invoice"]["design"] == old
+    return old
+
+
+@pytest.mark.parametrize("profile", ["en16931", "xrechnung"])
+@pytest.mark.parametrize("preset", ["clear-v1", "editorial-v1", "compact-v1", "custom", "compact-closing"])
+def test_151_design_retry_and_unchanged_revision_reuse_original_files(client, fast_generation, monkeypatch, preset, profile):
+    settings = design.LEGACY_BUNDLED.get(preset, design.DEFAULT | {"accent": "#423393"})
+    if preset == "compact-closing":
+        settings = settings | {"footer": "compact"}
+    old = export_151(client, monkeypatch, settings, profile)
+    if preset in design.LEGACY_BUNDLED:
+        templates, assigned = {}, preset
+    else:
+        assigned = "c" * 32
+        templates = {assigned: {"name": "Custom", "settings": old}}
+    appmod._write_json(appmod.DATA_DIR / design.FILE_NAME, {
+        "version": 1, "templates": templates, "assignments": {"default": assigned},
+    })
+    before = files(appmod.OUTPUT_DIR)
+    assert export_invoice(client, data=dict(FORM, profile=profile)).status_code == 200
+    assert save(client, begin(client), profile=profile).status_code == 200
+    assert files(appmod.OUTPUT_DIR) == before
+    assert not revisions.versions(appmod.OUTPUT_DIR, SOURCE)
+
+
+@pytest.mark.parametrize("change", [{"footer_version": "2"}, {"page_footer_bank_align": "left"},
+                                    {"page_footer_bank_labels": "on"}, {"accent": "#abcd01"}])
+def test_151_design_change_still_conflicts_and_creates_a_real_revision(client, fast_generation, monkeypatch, change):
+    settings = design.LEGACY_BUNDLED["clear-v1"]
+    export_151(client, monkeypatch, settings, "en16931")
+    updated = settings | change
+    monkeypatch.setattr(design, "assigned_settings", lambda state, issuer: dict(updated))
+    before = files(appmod.OUTPUT_DIR)
+    assert export_invoice(client, data=FORM).status_code == 409
+    assert files(appmod.OUTPUT_DIR) == before
+    assert save(client, begin(client)).status_code == 200
+    assert len(revisions.versions(appmod.OUTPUT_DIR, SOURCE)) == 1
+    record = json.loads((appmod.OUTPUT_DIR / SOURCE).with_suffix(".json").read_bytes())
+    assert record["invoice"]["design"] == updated
+    assert export_invoice(client, data=FORM).status_code == 200
+
+
+@pytest.mark.parametrize("suffix", [".pdf", ".xml", ".json"])
+def test_151_design_retry_still_verifies_archive_files(client, fast_generation, monkeypatch, suffix):
+    export_151(client, monkeypatch, design.LEGACY_BUNDLED["clear-v1"], "xrechnung")
+    appmod._write_json(appmod.DATA_DIR / design.FILE_NAME, {
+        "version": 1, "templates": {}, "assignments": {"default": "clear-v1"},
+    })
+    path = (appmod.OUTPUT_DIR / SOURCE).with_suffix(suffix)
+    if suffix == ".json":
+        record = json.loads(path.read_bytes())
+        record["invoice"]["design"]["accent"] = "#000000"
+        path.write_bytes(archive.canonical(record))
+    else:
+        path.write_bytes(path.read_bytes() + b"changed")
+    before = files(appmod.OUTPUT_DIR)
+    assert export_invoice(client, data=dict(FORM, profile="xrechnung")).status_code == 409
+    assert files(appmod.OUTPUT_DIR) == before
 
 
 @pytest.mark.parametrize("first,second,prefix", [("de", "en", "Rechnung"), ("en", "de", "Invoice")])
