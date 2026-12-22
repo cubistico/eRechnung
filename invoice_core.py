@@ -258,7 +258,7 @@ def safe_name(text: str) -> str:
 _TABLE_WIDTH_MM = 174  # A4 with 18 mm margins
 _NUMERIC_PADDING_MM = 2
 _STANDARD_ITEM_WIDTHS = (46, 22, 16, 16)
-_LONG_IBAN_LENGTH = 30  # Layout threshold, excluding spaces.
+_LONG_IBAN_LENGTH = 25  # Layout threshold, excluding spaces.
 _MAX_IBAN_WIDTH_MM = 63  # Fits 34 grouped characters at 7 pt in the bundled mono fonts.
 
 
@@ -387,7 +387,7 @@ def _supply_detail(inv, items, ti, labelled: bool) -> tuple[str, str] | None:
 
 
 def _account_widths_mm(bank: dict | None, font: str) -> tuple[float, float]:
-    """Return the shared minimum and the extra-long IBAN's footer-only minimum."""
+    """Return the shared minimum and the long IBAN's footer-only minimum."""
     if not bank:
         return 0, 0
     identifier = _acct_id(bank).strip()
