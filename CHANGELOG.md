@@ -1,5 +1,12 @@
 # Änderungen
 
+## 1.6.1
+
+- Lange Bankdaten in der Fußzeile verschieben kurze Absenderblöcke im Briefkopf nicht mehr nach links.
+- Unter **Rechnungsdetails** kannst du in jeder Vorlage **Datumsangaben einzeln beschriften** aktivieren. Dann bleibt der Absender beim Wechsel der Anordnung an seiner Position. Bei einem rechts platzierten Block mit linksbündigem Text beginnt die Rechnungsnummer bündig mit den Datumswerten.
+- Nur die neue Fassung von **Klar** aktiviert diese Option standardmäßig. Bereits zugeordnete und eigene Vorlagen behalten ihre Einstellung.
+- Die Überschrift „Betrag“, die Positionsbeträge und die Summen schließen rechts bündig ab. Im dreispaltigen Seitenfuß beginnt die Bankverbindung unter „Menge“ bzw. „Qty“. Bei breiten Betragsspalten bleibt das bisherige Raster erhalten.
+
 ## 1.6.0
 
 - Unter **Stammdaten → Gesellschaftsangaben** lassen sich Rechtsform, Sitz, Registergericht, Registernummer, Geschäftsführung und weitere rechtliche Angaben für jeden Aussteller speichern. Alle Felder sind optional.

@@ -93,12 +93,14 @@ the invoice issuer selected at the top.
    alignment, lines or table header. **Row stripes** can be enabled independently
    of the table header. **Back to general settings** returns to the overall view.
    Undo and redo apply to unsaved design edits.
-   Under **Invoice details**, choose **Side by side** or **Right aligned** and
-   left-align the text in the date column or block to enable **Label each date**.
-   This setting carries over when you switch arrangements. **Clear** uses 8 pt
-   labels and 10 pt values. With **Right aligned**, the invoice number lines up
-   with the dates below it. With **Side by side**, choose **Bottom** to align the
-   last lines of both columns on the same baseline.
+   **Label each date** is available in all templates. Only the new version of
+   **Clear** enables it by default. To see the option, choose **Side by side**
+   or **Right aligned** under **Invoice details** and left-align the text in the
+   date column or block. Labels use 8 pt and values use 10 pt. With the option
+   enabled, the sender stays in place when you switch arrangements.
+   With **Right aligned**, the invoice number lines up with the dates below it.
+   With **Side by side**, choose **Bottom** to align the last lines of both
+   columns on the same baseline.
 4. Under **General settings → Live preview**, check the current draft or examples
    with three or 32 items. **With extra details** adds long addresses and references.
    Preview logos are only for testing; they are neither saved as issuer logos nor
@@ -119,8 +121,10 @@ alignment for compact footers.
 Preview and export use the same page breaks.
 
 Previously assigned templates and your own designs keep their existing footer
-even when you change the accent color, for example. Older included templates
-carry the suffix **· 1.5.1**. Select **Try the new footer** under **Page footer**
+even when you change the accent color, for example. The **· 1.5.1** suffix marks
+included templates with the earlier footer. **Clear · 1.6.0** already uses the
+updated footer and has **Label each date** turned off by default.
+If you use the earlier footer, select **Try the new footer** under **Page footer**
 to preview the updated layout. For a compact closing with the footer off, select
 **Try the new bank details row** under **Closing section**. Changes take effect
 when you save. Choose **Save as a new template** to keep your original custom
