@@ -95,12 +95,15 @@ Layout für den oben ausgewählten Rechnungsaussteller.
    lassen sich unabhängig vom Tabellenkopf einschalten. **Zurück zu allgemeinen
    Einstellungen** führt zur Gesamtansicht. Rückgängig und Wiederholen beziehen sich
    auf die noch nicht gespeicherten Designänderungen.
-   Unter **Rechnungsdetails** kannst du **Datumsangaben einzeln beschriften**
-   aktivieren, wenn du **Nebeneinander** oder **Rechtsbündig** wählst und den
-   Text in der Datumsspalte oder im Block linksbündig ausrichtest. Die Einstellung
-   bleibt beim Wechsel erhalten. **Klar** verwendet Beschriftungen in 8 pt und
-   Werte in 10 pt. Bei **Rechtsbündig** beginnt die Rechnungsnummer bündig mit
-   den Datumswerten darunter. Bei **Nebeneinander** richtet **Unten** die letzten
+   **Datumsangaben einzeln beschriften** ist in allen Vorlagen verfügbar und
+   nur in der neuen Fassung von **Klar** voreingestellt. Um die Option zu sehen,
+   wähle unter **Rechnungsdetails** die Anordnung **Nebeneinander** oder
+   **Rechtsbündig** und richte den Text in der Datumsspalte oder im Block
+   linksbündig aus.
+   Die Beschriftungen erscheinen in 8 pt, die Werte in 10 pt. Bei aktivierter
+   Option bleibt der Absender beim Wechsel der Anordnung an derselben Stelle.
+   Bei **Rechtsbündig** beginnt die Rechnungsnummer bündig mit den Datumswerten
+   darunter. Bei **Nebeneinander** richtet **Unten** die letzten
    Zeilen beider Spalten auf derselben Grundlinie aus.
 4. Unter **Allgemeine Einstellungen → Live-Vorschau** prüfst du den aktuellen Entwurf
    oder Beispiele mit drei bzw. 32 Positionen. **Mit Zusatzangaben** ergänzt lange
@@ -124,9 +127,12 @@ Im kompakten Fuß folgt sie der gewählten Ausrichtung. Vorschau und Export
 verwenden dieselben Seitenumbrüche.
 
 Bereits zugeordnete Vorlagen und eigene Designs behalten ihre bisherige Fußzeile,
-auch wenn du etwa die Farbe änderst. Bei einer älteren mitgelieferten Vorlage
-erkennst du die bisherige Fassung am Zusatz **· 1.5.1**. Unter **Seitenfußzeile**
-kannst du **Neue Fußzeile ausprobieren** aktivieren. Für den kompakten Abschluss
+auch wenn du etwa die Farbe änderst. Der Zusatz **· 1.5.1** kennzeichnet
+mitgelieferte Vorlagen mit der früheren Fußzeile. **Klar · 1.6.0** verwendet
+bereits die neue Fußzeile. **Datumsangaben einzeln beschriften** ist dort
+standardmäßig ausgeschaltet.
+Wenn du die frühere Fußzeile verwendest, kannst du unter **Seitenfußzeile**
+**Neue Fußzeile ausprobieren** aktivieren. Für den kompakten Abschluss
 ohne Seitenfuß findest du **Neue Bankzeile ausprobieren** unter **Rechnungsabschluss**.
 Erst beim Speichern übernimmst du die Änderung. Mit **Als neue Vorlage speichern**
 behältst du die bisherige eigene Vorlage auch für andere Aussteller.

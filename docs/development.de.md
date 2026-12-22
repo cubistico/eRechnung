@@ -54,9 +54,9 @@ die `id` und die Texte gemeinsam aktualisieren. Bei reinen Fehlerkorrekturen
 die bisherige ID beibehalten und `auto_open` auf `False` setzen. Die Hinweise
 bleiben dann nur über die Einstellungen erreichbar. Das gilt auch, wenn das
 Feld fehlt. Nur für ausgewählte größere Neuerungen `auto_open: True` setzen.
-In 1.6.0 öffnen sich die Hinweise zu Gesellschaftsangaben und Fußzeilen einmal
-automatisch. Die Hinweise zum Rechnungsdesigner öffneten sich in 1.5.0 ebenfalls
-einmal automatisch und waren in 1.5.1 nur über die Einstellungen abrufbar.
+Die Hinweise zu Gesellschaftsangaben und Fußzeilen öffneten sich in 1.6.0 einmal
+automatisch. In 1.6.1 sind sie über die Einstellungen abrufbar und behalten
+dieselbe ID.
 `ANNOUNCEMENT = None` deaktiviert den Dialog und den Menüeintrag vollständig.
 
 Die App speichert gelesene IDs in ihrer lokalen `config.json`, unabhängig vom
@@ -140,8 +140,8 @@ Vor der Veröffentlichung zusätzlich:
    Quell-Commit, App-Version und die SHA-256-Prüfsumme des Installers kontrollieren.
    Keinen älteren Installer umbenennen und keine Upgrade-Baseline oder UI-Testtools hochladen.
 3. Den getesteten Installer, seine `.exe.sha256` und `README-Beta.txt` dem gemeinsamen
-   Release-Entwurf hinzufügen. Für 1.6.0 heißt der Installer
-   `eRechnung-1.6.0-windows-x64-beta.1-setup.exe`. Die Download-Beschriftung und
+   Release-Entwurf hinzufügen. Für 1.6.1 heißt der Installer
+   `eRechnung-1.6.1-windows-x64-beta.1-setup.exe`. Die Download-Beschriftung und
    Release-Notizen müssen ausdrücklich **Windows Beta** nennen.
 4. Bei **Release verification** unter `windows_run_id` die numerische Lauf-ID aus
    der URL `…/actions/runs/<ID>` eintragen. Der Ablauf prüft den Commit, den Build
