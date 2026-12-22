@@ -297,6 +297,32 @@ def test_compact_footer_fits_contact_bank_and_directors_in_one_line_each(registe
         assert seller["vat_id"] in contact
 
 
+@pytest.mark.parametrize("alignment", ["left", "center", "right"])
+def test_compact_footer_wraps_long_director_list_in_the_register_row(alignment):
+    seller, buyer, inv, items = curated_invoice("editorial-v2", "short", "de")
+    names = [f"Alexander Beispiel-Mustermann {i:03}" for i in range(16)]
+    seller.update(register_court="Amtsgericht Berlin Charlottenburg", register_number="HRB 123456",
+                  legal_form="GmbH", registered_office="Berlin", managing_directors="\n".join(names),
+                  legal_extra="Erste Zeile\nZweite Zeile")
+    inv["design"] = inv["design"] | {"page_footer_align": alignment}
+    markup = render_invoice_preview(seller, buyer, inv, items)[0]
+    document = _render_pdf_document(markup)
+    page, = document.pages
+    footer = next(b for b in page._page_box.children if getattr(b, "at_keyword", "") == "@bottom-center")
+    row = next(b for b in footer.descendants() if b.element is not None and b.element.get("class") == "footer-register")
+    # Guard the expensive shrink-to-fit case without timing the renderer. The
+    # names must span several row lines, not one auto-sized inline block.
+    lines = [line for line in row.children if any("Alexander" in getattr(b, "text", "") for b in line.descendants())]
+    assert len(lines) > 1
+    fraction = {"left": 0, "center": .5, "right": 1}[alignment]
+    for line in lines:
+        assert line.width <= row.width + .2
+        assert line.position_x == pytest.approx(row.content_box_x() + (row.width - line.width) * fraction, abs=.2)
+    text = PdfReader(io.BytesIO(document.write_pdf())).pages[0].extract_text()
+    assert "Erste Zeile\nZweite Zeile" in text
+    assert "".join(("Geschäftsführung: " + ", ".join(names)).split()) in "".join(text.split())
+
+
 @pytest.mark.parametrize("closing", ["stacked", "compact", "columns"])
 @pytest.mark.parametrize("with_bank", [True, False])
 def test_company_details_without_page_footer_follow_closing_layout(closing, with_bank):

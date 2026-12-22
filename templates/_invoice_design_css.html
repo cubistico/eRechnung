@@ -269,6 +269,11 @@ table.items { margin-top: {{ space(5) }}; }
 .footer-register span { display: inline-block; max-width: 100%; }
 {% if design.page_footer_style == 'compact' %}
 .footer-columns td > * { display: inline-block; max-width: calc(100% - {{ space(3) }}); margin: 0 {{ space(compact_margins[1]) }} 0 {{ space(compact_margins[0]) }}; }
+{# Let long names and notes wrap in the row. WeasyPrint otherwise repeatedly
+   measures the entire list to find the width of the inline block. #}
+.footer-register > .footer-multiline { display: inline; margin-left: 0; }
+{# Let the leading gap wrap separately so an unbroken word can use the full row. #}
+.footer-register > .footer-multiline::before { content: ""; display: inline-block; width: {{ space(compact_margins[0]) }}; }
 {% else %}
 .footer-company > strong, .footer-heading { display: block; margin-bottom: {{ space(address_gap_mm * footer_pt / sender_pt) }}; }
 {% if shared_bank %}

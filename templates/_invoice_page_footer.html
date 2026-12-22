@@ -69,7 +69,7 @@
         <td class="footer-register">
           {{ register_lines() }}
           {% if fields.managing_directors %}
-            <div>{{ ti.managing_directors }}: {{ fields.managing_directors }}</div>
+            <div class="footer-multiline">{{ ti.managing_directors }}: {{ fields.managing_directors }}</div>
           {% endif %}
           {% if fields.legal_extra %}<div class="footer-multiline">{{ fields.legal_extra }}</div>{% endif %}
         </td>
