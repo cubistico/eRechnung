@@ -1,7 +1,9 @@
 {% macro separated_values(values, separator='footer-separator') -%}
-  {# Keep each bullet with the following value when the line wraps. #}
+  {# Keep a real space in extracted PDF text. The dot is painted only on the
+     collapsible space between entries, so it disappears at a line break. #}
   {%- for value in values if value -%}
-    {% if not loop.first %} <span class="{{ separator }}" aria-hidden="true">•</span>&nbsp;{% endif %}{{ value }}
+    <span class="footer-item">{{ value }}{% if not loop.last %}&nbsp;{% endif %}</span>
+    {%- if not loop.last %}<span class="{{ separator }}" aria-hidden="true"> </span>{% endif -%}
   {%- endfor -%}
 {%- endmacro %}
 

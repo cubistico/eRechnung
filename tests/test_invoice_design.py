@@ -920,7 +920,7 @@ def _assert_page_footer_fields(footer, seller, style, language, international):
     else:
         values = [seller['iban'], seller['bank_name'], seller['bic']]
         if style == 'two_columns':
-            values.insert(2, '•')
+            assert len(groups['footer-bank'].element.findall('.//span[@class="footer-separator"]')) == 1
     assert joined(b.text for b in bank[1:]).replace(':', '') == joined([seller['account_name'], *values])
     footer_text = ''.join(b.text for b in texts(footer))
     for label in ('Telefon', 'E-Mail', 'Web', 'Phone', 'Email'):
@@ -936,11 +936,7 @@ def _assert_page_footer_fields(footer, seller, style, language, international):
         contact_group = groups['footer-company']
         lines = texts(contact_group)
         country = 'Deutschland' if language == 'de' else 'Germany'
-        if style == 'two_columns':
-            contact = '•'.join(seller[key] for key in ('phone', 'email', 'web'))
-            assert joined([seller['city'], '•', country, contact]) in joined(b.text for b in lines)
-        else:
-            assert joined([seller['city'], country, contact]) in joined(b.text for b in lines)
+        assert joined([seller['city'], country, contact]) in joined(b.text for b in lines)
         assert not any(b.text in ('Kontakt', 'Contact') for b in lines)
     if style != 'compact':
         for column in (contact_group, groups['footer-bank']):
@@ -1010,8 +1006,9 @@ def test_compact_payment_without_page_footer(language, heading, number, account,
     assert payment.xpath('./*[@class="footer-heading"]/text()') == [f'{heading}:']
     details = ([f'{number}: 9876543210', seller['bank_name'], 'Routing / ABA: 123456789', 'TESTUS33']
                if account == 'intl' else [seller['iban'], seller['bank_name'], seller['bic']])
-    expected = ' • '.join(value for value in [seller['account_name'], *details] if value)
-    assert ' '.join(payment.text_content().split()) == f'{heading}: {expected}'
+    expected = [value for value in [seller['account_name'], *details] if value]
+    assert [el.text.strip() for el in payment.xpath('./span[@class="footer-item"]')] == expected
+    assert len(payment.xpath('./span[@class="bank-separator"]')) == len(expected) - 1
 
 
 @pytest.mark.parametrize('position,style', [('flow', 'stacked'), ('flow', 'columns'),

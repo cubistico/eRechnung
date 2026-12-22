@@ -183,16 +183,16 @@ def test_two_columns_groups_issuer_and_bank_in_balanced_rows(registered, languag
     footer = html.fromstring(markup).get_element_by_id("invoice-page-footer")
     left, right = footer.xpath("./table/tr/td")
     de = language == "de"
-    company = [seller["name"], "Musterstraße 1 • 10115 Berlin", "+493012345 • hallo@example.org • www.example.org"]
+    company = [seller["name"], "Musterstraße 1 10115 Berlin", "+493012345 hallo@example.org www.example.org"]
     taxes = ("USt-IdNr.: " if de else "VAT ID: ") + seller["vat_id"]
     bank = ["Bankverbindung" if de else "Bank details", seller["name"], seller["iban"]]
     if registered:
         company.append(("Geschäftsführung: " if de else "Managing directors: ") + "Daniel Crostini, Laura Schmagenfeld")
-        company.append(("Sitz: " if de else "Registered office: ") + "Düren • Amtsgericht Düren • HRB 442213 • " + taxes)
+        company.append(("Sitz: " if de else "Registered office: ") + "Düren Amtsgericht Düren HRB 442213 " + taxes)
         bank.extend(["Beispielbank", "BYLADEM1001"])
     else:
         company.append(taxes)
-        bank.append("Beispielbank • BYLADEM1001")
+        bank.append("Beispielbank BYLADEM1001")
     for cell, expected in ((left, company), (right, bank)):
         assert [" ".join(row.text_content().split()) for row in cell] == expected
 
@@ -205,6 +205,32 @@ def test_two_columns_groups_issuer_and_bank_in_balanced_rows(registered, languag
         assert all(len(block.children) == 1 for block in cell.children)
 
 
+@pytest.mark.parametrize("language,align,labels", [("de", "right", "off"), ("de", "left", "on"), ("en", "left", "off")])
+def test_two_columns_wraps_vat_as_one_entry_without_a_separator_at_the_break(language, align, labels):
+    seller, buyer, inv, items = example_invoice(True)
+    seller["legal_form"] = "GmbH"
+    inv["language"] = language
+    inv["design"] = inv["design"] | {"page_footer_style": "two_columns", "page_footer_bank_align": align,
+                                     "page_footer_bank_labels": labels}
+    markup = render_invoice_preview(seller, buyer, inv, items)[0]
+    document = _render_pdf_document(markup)
+    footer = next(b for b in document.pages[0]._page_box.children if getattr(b, "at_keyword", "") == "@bottom-center")
+    issuer = next(b for b in footer.descendants() if type(b).__name__ == "TableCellBox")
+    register, taxes = issuer.children[-1].children
+    vat = ("USt-IdNr.: " if language == "de" else "VAT ID: ") + seller["vat_id"]
+    assert [b.text.strip() for b in taxes.descendants() if getattr(b, "text", "").strip()] == [vat]
+    assert taxes.children[0].position_x == pytest.approx(issuer.content_box_x(), abs=.2)
+    # The last gap collapses completely, including its painted dot. The
+    # remaining gaps between the four entries on the first line stay visible.
+    gaps = [b for b in register.children if b.element.get("class") == "footer-separator"]
+    assert len(gaps) == 4
+    assert all(gap.width > 0 and gap.background.layers[0].image for gap in gaps[:-1])
+    assert gaps[-1].width == pytest.approx(0, abs=.01)
+    text = PdfReader(io.BytesIO(document.write_pdf())).pages[0].extract_text()
+    assert vat in text
+    assert "HRB 442213 " + vat in " ".join(text.split())
+
+
 def test_two_columns_without_payment_uses_full_width_and_omits_empty_fields():
     seller, buyer, inv, items = example_invoice(True)
     seller.update(iban="", phone="", web="", vat_id="", tax_number="123/456/789", show_tax_number=True)
@@ -214,7 +240,7 @@ def test_two_columns_without_payment_uses_full_width_and_omits_empty_fields():
     company, = footer.xpath("./table/tr/td")
     assert company[2].text_content().strip() == seller["email"]
     assert " ".join(company[-1].text_content().split()) == (
-        "Sitz: Düren • Amtsgericht Düren • HRB 442213 • Steuernummer: 123/456/789")
+        "Sitz: Düren Amtsgericht Düren HRB 442213 Steuernummer: 123/456/789")
     page = _render_pdf_document(markup).pages[0]
     box = next(b for b in page._page_box.children if getattr(b, "at_keyword", "") == "@bottom-center")
     cell, = [b for b in box.descendants() if type(b).__name__ == "TableCellBox"]
@@ -258,20 +284,19 @@ def test_closing_without_page_footer_places_company_details_below_signoff(regist
     bank = [b for b in pay.descendants() if getattr(b, "text", "").strip()]
     assert bank[0].style["font_weight"] == 700
     assert bank[0].style["color"] == bank[1].style["color"]
-    assert all(b.style["font_size"] == pay.style["font_size"] for b in bank if b.text != "•")
-    text = " ".join("".join(b.text for b in bank).split())
-    assert text == f"Bankverbindung: {seller['account_name']} • {seller['iban']} • Beispielbank • {seller['bic']}"
-    separators = [i for i, b in enumerate(bank) if b.text == "•"]
+    assert all(b.style["font_size"] == pay.style["font_size"] for b in bank)
+    assert bank[1].position_x > bank[0].position_x + bank[0].width
+    text = " ".join(b.text.strip() for b in bank)
+    assert text == f"Bankverbindung: {seller['account_name']} {seller['iban']} Beispielbank {seller['bic']}"
+    separators = [b for b in pay.children[0].children if b.element.get("class") == "bank-separator"]
     assert len(separators) == 3
-    for i in separators:
-        before, dot, after = bank[i - 1:i + 2]
-        assert dot.style["font_size"] < pay.style["font_size"]
-        gray = dot.style["color"].coordinates
+    for gap in separators:
+        dot = gap.background.layers[0].image
+        assert 0 < dot.size[0].value < pay.style["font_size"] * .15
+        gray = dot.colors[0].coordinates
         assert gray[0] == gray[1] == gray[2]
         assert bank[0].style["color"].coordinates[0] < gray[0] < 1
-        gap = dot.position_x - (before.position_x + before.width)
-        assert gap > 0
-        assert after.position_x - (dot.position_x + dot.width) == pytest.approx(gap, abs=.1)
+        assert gap.width > pay.style["font_size"] * .8
 
 
 @pytest.mark.parametrize("registered", [False, True])

@@ -209,7 +209,14 @@ table.items { margin-top: {{ space(5) }}; }
 [data-design-footer="compact"] .signoff { margin-top: {{ space(3) }}; }
 {% else %}
 [data-design-footer="compact"] .pay .footer-heading { font-weight: 700; }
-.bank-separator { font-size: 8pt; vertical-align: 0.6pt; color: #909090; padding: 0 {{ space(0.8) }}; }
+.footer-item { display: inline-block; vertical-align: top; max-width: 100%; }
+{# Letter spacing expands an ordinary space without preventing its collapse
+   at either edge of a line. Offset the dot for the space after the value. #}
+.bank-separator, .footer-separator {
+  background: radial-gradient(circle 0.095em at 38% center, #909090 95%, transparent 100%) no-repeat;
+}
+.bank-separator { letter-spacing: {{ space(2.7) }}; }
+.footer-separator { letter-spacing: {{ space(2.1) }}; }
 [data-design-footer="compact"] .closing + .signoff,
 [data-design-footer="compact"] .signoff:first-child { margin-top: {{ space(3) }}; }
 {% endif %}
@@ -286,7 +293,6 @@ table.items { margin-top: {{ space(5) }}; }
 {% endif %}
 {% if design.page_footer_style == 'two_columns' %}
 .footer-company > strong, .footer-heading { font-weight: 600; color: inherit; }
-.footer-separator { display: inline-block; color: #909090; margin: 0 {{ space(0.55) }}; line-height: 1; transform: scale(0.79); }
 {% if shared_bank and design.page_footer_bank_labels == 'on' %}
 {% include '_invoice_bank_labels_css.html' %}
 {% endif %}
