@@ -80,8 +80,11 @@ the invoice issuer selected at the top.
    layout, **Clear** combines blue accents and row stripes, **Editorial** uses a
    serif typeface and centered sender details, and **Compact** uses a narrow header,
    tighter spacing and yellow accents.
-2. Choose font, accent color and spacing in **General settings**. You can also
-   upload, replace or remove the issuer’s logo here (PNG, JPG or SVG, up to 512 KB).
+2. Choose font, accent color and spacing in **General settings**. **Compact**,
+   **Balanced** and **Spacious** also control line spacing in every page footer.
+   The spacing matches the header’s contact rows in proportion to the font size.
+   You can adjust the gap to the divider separately. You can also upload, replace
+   or remove the issuer’s logo here (PNG, JPG or SVG, up to 512 KB).
    Logo changes are confirmed separately and saved immediately. They do not require
    **Save and use**; discarding design edits does not undo a confirmed logo change.
 3. Click a preview section or its button on the left to change its arrangement,

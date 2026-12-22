@@ -46,6 +46,10 @@ url("data:image/svg+xml,{{ line_samples.hatch_tile(weight, design.accent)|urlenc
 {% set column_mm = 83 %}
 {% set label_mm = 22 %}
 {% set cell_gap_px = 2 %}
+{% set sender_pt = 8 %}
+{% set sender_leading = 1.4 + design.leading_adjustment %}
+{% set cell_padding_mm = 0.2 * design.spacing_scale %}
+{% set address_gap_mm = 2 %}
 {% set value_mm = column_mm - label_mm %}
 {% set sender_column = design.header in ['right', 'split'] %}
 [data-design-header="right"] .brand-mark[data-align="right"] { width: {{ column_mm }}mm; box-sizing: border-box; margin-left: auto; padding-left: {{ label_mm + 2 * cell_gap_px * 25.4 / 96 }}mm; padding-right: {{ cell_gap_px }}px; }
@@ -53,7 +57,7 @@ url("data:image/svg+xml,{{ line_samples.hatch_tile(weight, design.accent)|urlenc
 [data-design-header="right"][data-design-logo-size="large"] .brand-mark[data-align="right"] img { max-width: {{ value_mm - 3 * cell_gap_px * 25.4 / 96 }}mm; }
 .sender .contact .v { white-space: normal; overflow-wrap: anywhere; }
 .head { gap: 8mm; }
-.sender { max-width: {{ column_mm }}mm; min-width: 0; flex: 1; line-height: {{ 1.4 + design.leading_adjustment }}; }
+.sender { max-width: {{ column_mm }}mm; min-width: 0; flex: 1; font-size: {{ sender_pt }}pt; line-height: {{ sender_leading }}; }
 {# Only reserve the full column when another block shares its value edge. #}
 {% set shared_logo = design.header == 'right' and seller.logo and design.logo_align == 'right' %}
 {% set shared_details = design.details_align == 'left' and
@@ -114,8 +118,8 @@ table.items thead { display: table-header-group; }
 [data-design-density="airy"] { line-height: 1.6; }
 [data-design-density="airy"] table.items td { padding-top: 4.5mm; padding-bottom: 4.5mm; }
 .brand-mark { margin-bottom: {{ space(5) }}; }
-.sender .contact tr td { padding-top: {{ space(0.2) }}; padding-bottom: {{ space(0.2) }}; }
-.sender .contact .gap { padding-top: {{ space(2) }}; }
+.sender .contact tr td { padding-top: {{ cell_padding_mm }}mm; padding-bottom: {{ cell_padding_mm }}mm; }
+.sender .contact .gap { padding-top: {{ space(address_gap_mm) }}; }
 .sender .contact .block-end { padding-bottom: {{ space(2.5) }}; }
 .sender .contact .taxgap { padding-top: {{ space(2.5) }}; }
 .invoice-line { margin-top: {{ space(10) }}; }
@@ -150,7 +154,7 @@ table.items { margin-top: {{ space(5) }}; }
 [data-design-header="center"] .sender .contact .k:not(:empty)::after { content: ": "; }
 [data-design-header="line"] .sender { order: -1; max-width: none; width: 100%; margin-bottom: {{ space(6) }}; }
 {% if design.header == 'line' %}
-.compact-sender { font-size: 8pt; overflow-wrap: anywhere; text-align: {{ 'left' if design.compact_align == 'justify' else design.compact_align }}; }
+.compact-sender { font-size: {{ sender_pt }}pt; overflow-wrap: anywhere; text-align: {{ 'left' if design.compact_align == 'justify' else design.compact_align }}; }
 .compact-name { font-weight: 600; }
 .compact-facts { display: flex; flex-wrap: wrap; column-gap: {{ space(3) }}; row-gap: {{ space(1) }}; justify-content: {{ 'flex-end' if design.compact_align in ['right', 'justify'] else 'center' if design.compact_align == 'center' else 'flex-start' }}; text-align: {{ 'right' if design.compact_align == 'justify' else design.compact_align }}; }
 .compact-facts > span { max-width: 100%; }
@@ -225,9 +229,14 @@ table.items { margin-top: {{ space(5) }}; }
   margin-bottom: 55mm;
   @bottom-center { content: element(invoice-footer); width: 100%; vertical-align: bottom; padding-bottom: 12mm; }
 }
-.page-footer { position: running(invoice-footer); width: 100%; font-family: "{{ design.family }}"; font-size: 7pt; line-height: {{ {'compact': 1.15, 'standard': 1.35, 'airy': 1.7}[design.density] }}; color: #1a1a1a; text-align: left; }
+{# Match the sender's baseline spacing relative to type size. A contact row
+   also includes padding on both sides and one gap between table cells. #}
+{% set footer_pt = 7 %}
+{% set row_gap_pt = 2 * cell_padding_mm * 72 / 25.4 + cell_gap_px * 72 / 96 %}
+{% set footer_leading = sender_leading + row_gap_pt / sender_pt %}
+.page-footer { position: running(invoice-footer); width: 100%; font-family: "{{ design.family }}"; font-size: {{ footer_pt }}pt; line-height: {{ footer_leading }}; color: #1a1a1a; text-align: left; }
 {{ block_rules('.page-footer', 'page_footer') }}
-.page-footer::after { content: "{{ ti.pdf_page }} " counter(page) " {{ ti.pdf_of }} " counter(pages); display: block; margin-top: {{ space(3) }}; font-size: 7pt; color: #666; text-align: right; white-space: nowrap; }
+.page-footer::after { content: "{{ ti.pdf_page }} " counter(page) " {{ ti.pdf_of }} " counter(pages); display: block; margin-top: {{ space(3) }}; color: #666; text-align: right; white-space: nowrap; }
 .footer-columns { width: 100%; table-layout: fixed; border-collapse: collapse; }
 .footer-columns > tbody > tr > td { vertical-align: {{ design.page_footer_vertical_align|default('top') }}; overflow-wrap: anywhere; padding: 0 {{ space(4) }} 0 0; }
 .footer-columns > tbody > tr > td:last-child { padding-right: 0; }
@@ -241,9 +250,10 @@ table.items { margin-top: {{ space(5) }}; }
 .page-footer::after { text-align: inherit; }
 .footer-columns, .footer-columns > tbody, .footer-columns > tbody > tr,
 .footer-columns > tbody > tr > td { display: block; width: auto; padding: 0; }
-.footer-columns td + td { margin-top: {{ space(1) }}; }
 .footer-columns td > * { display: inline-block; max-width: calc(100% - {{ space(3) }}); margin: 0 {{ space(compact_margins[1]) }} 0 {{ space(compact_margins[0]) }}; }
-{% elif design.page_footer_style == 'two_columns' %}
+{% else %}
+.footer-company > strong, .footer-heading { display: block; margin-bottom: {{ space(address_gap_mm * footer_pt / sender_pt) }}; }
+{% if design.page_footer_style == 'two_columns' %}
 {% if shared_bank %}
 {# A date column without a sender above it has no contact-label inset. #}
 .footer-bank { width: {{ column_mm if shared_details and not sender_column else value_mm - 2 * cell_gap_px * 25.4 / 96 }}mm; text-align: left; }
@@ -251,12 +261,12 @@ table.items { margin-top: {{ space(5) }}; }
 .footer-company:not(:only-child) { width: 64%; }
 .footer-bank { text-align: right; }
 {% endif %}
-.footer-company > strong, .footer-heading { display: block; font-weight: 600; color: inherit; margin-bottom: {{ space(0.75) }}; }
+.footer-company > strong, .footer-heading { font-weight: 600; color: inherit; }
 .footer-separator { display: inline-block; color: #909090; margin: 0 {{ space(0.55) }}; line-height: 1; transform: scale(0.79); }
 {% else %}
-.footer-company > strong, .footer-heading { display: block; margin-bottom: {{ space(0.8) }}; }
 .footer-heading:not(:first-child) { margin-top: {{ space(2) }}; }
 .footer-multiline + .footer-multiline { margin-top: {{ space(1) }}; }
+{% endif %}
 {% endif %}
 [data-design-footer-position="page"] .payment-end { display: block; }
 [data-design-footer-position="page"] .signoff { width: auto; text-align: left; }

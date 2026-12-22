@@ -81,6 +81,9 @@ Layout für den oben ausgewählten Rechnungsaussteller.
    Serifenschrift und einen zentrierten Absender, **Kompakt** eine schmale Kopfzeile,
    engere Abstände und gelbe Akzente.
 2. In den **Allgemeinen Einstellungen** wählst du Schrift, Akzentfarbe und Abstände.
+   **Kompakt**, **Ausgewogen** und **Großzügig** steuern auch den Zeilenabstand
+   aller Seitenfußzeilen. Er richtet sich proportional zur Schriftgröße nach
+   den Kontaktzeilen im Briefkopf. Den Abstand zur Trennlinie wählst du separat.
    Hier kannst du auch das Logo des Ausstellers hochladen, ersetzen oder entfernen
    (PNG, JPG oder SVG, bis 512 KB). Logoänderungen werden separat bestätigt und sofort
    gespeichert. **Speichern und verwenden** ist dafür nicht erforderlich; das

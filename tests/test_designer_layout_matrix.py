@@ -521,7 +521,14 @@ def test_rule_distance_scales_with_global_spacing_and_reserves_footer_space(dens
             if b.element is not None:
                 key = 'header' if b.element.get('data-design-module') == 'header' else b.element.get('class')
                 blocks.setdefault(key, b)
-        gap = {'near': 1.5, 'balanced': 3, 'far': 6}[distance] * {'compact': .75, 'standard': 1, 'airy': 1.25}[density] * MM
+        scale = {'compact': .75, 'standard': 1, 'airy': 1.25}[density]
+        gap = {'near': 1.5, 'balanced': 3, 'far': 6}[distance] * scale * MM
+        if distance != 'far':
+            # With spacious settings this fits at the requested spacing only
+            # when the single-page footer gives back its unused counter space.
+            assert len(doc.pages) == 1
+            assert blocks['invoice-line'].margin_top == pytest.approx(10 * scale * MM, abs=.2)
+            assert not any(b.element_tag == 'footer::after' for b in blocks['page-footer'].descendants())
         for key in ('header', 'invoice-line', 'page-footer'):
             block = blocks[key]
             for edge in ('top', 'bottom'):
@@ -582,14 +589,34 @@ def test_inactive_bank_alignment_keeps_sender_and_footer_unchanged(position, sty
 def test_page_footer_spacing_has_visible_effect_in_every_style(style, font):
     heights = []
     leading = []
+
+    def baseline(block, text):
+        run = next(b for b in block.descendants() if getattr(b, 'text', '').strip() == text)
+        return run.position_y + run.baseline
+
     for density in ('compact', 'standard', 'airy'):
         settings = design.DEFAULT | {'footer_position': 'page', 'page_footer_style': style, 'font': font, 'density': density}
-        doc = _render_pdf_document(render_invoice_preview(*spacing_invoice(settings))[0])
-        footer = next(b for b in doc.pages[0]._page_box.descendants()
-                      if b.element is not None and b.element.get('class') == 'page-footer')
+        seller, buyer, inv, items = spacing_invoice(settings)
+        seller['account_name'] = 'Mia Beispiel'
+        doc = _render_pdf_document(render_invoice_preview(seller, buyer, inv, items)[0])
+        blocks = list(doc.pages[0]._page_box.descendants())
+        sender, footer = (next(b for b in blocks if b.element is not None and b.element.get('class') == name)
+                          for name in ('sender', 'page-footer'))
         heights.append(footer.border_height())
         assert footer.style['font_size'] == pytest.approx(7 * 96 / 72)
-        leading.append(footer.style['line_height'])
+        # Measure the printed lines, including table-cell spacing in the header.
+        # A growing divider gap alone must not make this test pass.
+        contact_step = baseline(sender, seller['email']) - baseline(sender, seller['phone'])
+        if style == 'compact':
+            step = baseline(footer, seller['iban']) - baseline(footer, seller['email'])
+        else:
+            step = baseline(footer, seller['bank_name']) - baseline(footer, seller['iban'])
+            name_gap = baseline(footer, seller['address_line']) - baseline(footer, seller['name'])
+            bank_gap = baseline(footer, seller['account_name']) - baseline(footer, 'Bankverbindung')
+            assert name_gap == pytest.approx(bank_gap, abs=.1)
+            assert name_gap > step
+        assert step == pytest.approx(contact_step * 7 / 8, abs=.1)
+        leading.append(step)
     assert heights[0] + 5 < heights[1] < heights[2] - 5
     assert leading[0] < leading[1] < leading[2]
 
