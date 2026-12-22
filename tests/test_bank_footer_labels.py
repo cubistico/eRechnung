@@ -1,7 +1,7 @@
 """Bank labels in the left-aligned two-column page footer."""
 import pytest
 from lxml import html
-from test_designer_layout_matrix import curated_invoice, inspect_document
+from test_designer_layout_matrix import MM, curated_invoice, inspect_document
 
 from invoice_core import render_invoice_preview
 from zugferd import _render_pdf_document
@@ -48,6 +48,118 @@ def test_inactive_bank_labels_have_no_effect(other):
     before = render_invoice_preview(seller, buyer, inv, items)[0]
     inv["design"]["page_footer_bank_labels"] = "off"
     assert before == render_invoice_preview(seller, buyer, inv, items)[0]
+
+
+@pytest.mark.parametrize("language,header,details,explicit_date", [
+    ("en", "right", "row", False), ("de", "split", "right", True),
+])
+def test_two_column_bank_follows_measured_letterhead_without_moving_it(language, header, details, explicit_date):
+    seller, buyer, inv, items = labelled_invoice(language, "long")
+    seller.pop("logo")
+    seller.update(name="Mia Klein", email="mia@example.org", account_name="Mia Klein",
+                  bank_name="Beispielbank für Design und Kommunikation", bic="BYLADEM1001")
+    inv["design"].update(header=header, details=details, date_labels="on")
+    if explicit_date:
+        inv.update(service_start="2026-12-01", service_end="2026-12-01")
+
+    def render(align, labels):
+        settings = inv["design"] | {"page_footer_bank_align": align, "page_footer_bank_labels": labels}
+        return _render_pdf_document(render_invoice_preview(seller, buyer, inv | {"design": settings}, items)[0])
+
+    def body_text(doc):
+        body = next(b for b in doc.pages[0]._page_box.children if b.element_tag == "html")
+        return [b for b in body.descendants() if getattr(b, "text", "").strip()]
+
+    reference = body_text(render("right", "off"))
+    axis = next(b.position_x for b in reference if b.text == seller["phone"])
+    assert axis > 150 * MM
+    phone_label = next(b for b in reference if b.text in ("Telefon", "Phone"))
+    label_end = phone_label.position_x + phone_label.width
+    for labels in ("off", "on"):
+        doc = render("left", labels)
+        assert len(doc.pages) > 1
+        assert not (errors := inspect_document(doc, len(items))), errors
+        text = body_text(doc)
+        assert next(b.position_x for b in text if b.text == seller["phone"]) == pytest.approx(axis, abs=.1)
+        dates = [b for b in text if b.element.get("class") == "date-value"]
+        assert len(dates) == 3 and all(b.position_x == pytest.approx(axis, abs=.1) for b in dates)
+        for page in doc.pages:
+            bank = next(b for b in page._page_box.descendants()
+                        if b.element is not None and b.element.get("class") == "footer-bank")
+            lines = [b for b in bank.descendants() if getattr(b, "text", "").strip()]
+            keys = [b for b in lines if b.element_tag == "th"]
+            values = [b for b in lines if b.element_tag != "th"]
+            assert len(keys) == (4 if labels == "on" else 0)
+            assert all(b.position_x + b.width == pytest.approx(label_end, abs=.1) for b in keys)
+            assert all(b.position_x == pytest.approx(axis, abs=.1) for b in values)
+            assert seller["iban"] in [b.text for b in values]
+            assert seller["bank_name"] in " ".join(b.text.strip() for b in values)
+            assert not any(seller["bank_name"] in b.text for b in values)
+
+
+@pytest.mark.parametrize("font", ["sans", "serif", "mono", "geist_mono", "dm_mono"])
+@pytest.mark.parametrize("field,identifier", [
+    ("iban", "DE02 1203 0000 0000 2020 51"), ("iban", "GB29NWBK60161331926819"),
+    ("iban", "ES9121000418450200051332"), ("iban", "ES91 2100 0418 4502 0005 1332"),
+    ("account_number", "123456789012345678901234"), ("account_number", "1234567890123456789012345"),
+])
+def test_selected_account_number_fits_without_moving_sender_on_footer_toggle(font, field, identifier):
+    seller, buyer, inv, items = labelled_invoice("en")
+    seller.pop("logo")
+    seller["accounts"] = [{field: identifier, "bank_name": "International Example Bank"}]
+    seller["iban"] = "DE89370400440532013000"
+    inv.update(bank_account=identifier, service_start="2026-12-01", service_end="2026-12-01")
+    inv["design"].update(font=font, date_labels="on")
+    positions = []
+    for position in ("flow", "page"):
+        inv["design"]["footer_position"] = position
+        doc = _render_pdf_document(render_invoice_preview(seller, buyer, inv, items)[0])
+        text = [b for b in doc.pages[0]._page_box.descendants() if getattr(b, "text", "").strip()]
+        positions.append(next(b.position_x for b in text if b.text == seller["phone"]))
+        if position == "page":
+            line, = [b for b in text if b.text == identifier]
+            assert line.position_x == pytest.approx(positions[0], abs=.1)
+            assert line.position_x + line.width <= 192 * MM + .1
+    assert positions[0] == pytest.approx(positions[1], abs=.1)
+
+
+@pytest.mark.parametrize("font", ["sans", "serif", "mono", "geist_mono", "dm_mono"])
+@pytest.mark.parametrize("labels,iban", [
+    ("on", "PT50 0002 0123 1234 5678 9015 4"),
+    ("off", "PT50000201231234567890154"),
+    ("on", "FR1420041010050500013M02606"),
+    ("on", "EG38 0019 0005 0000 0000 2631 8000 2"),
+    ("on", "JO94 CBJO 0010 0000 0000 0131 0003 02"),
+    ("on", "RU03 0445 2522 5408 1781 0538 0913 1041 9"),
+    ("off", "MT84MALT011000012345MTLCAST001S"),
+])
+def test_long_iban_only_widens_the_bank_column(font, labels, iban):
+    seller, buyer, inv, items = labelled_invoice()
+    seller.pop("logo")
+    reference = "DE02 1203 0000 0000 2020 51" if " " in iban else seller["iban"]
+    seller.update(name="Mia Klein", iban=reference, accounts=[{"iban": iban, "bank_name": "Beispielbank"}])
+    inv["design"].update(font=font, date_labels="on", page_footer_bank_labels=labels)
+
+    def render(account):
+        markup = render_invoice_preview(seller, buyer, inv | {"bank_account": account}, items)[0]
+        doc = _render_pdf_document(markup)
+        assert not (errors := inspect_document(doc, len(items))), errors
+        text = [b for b in doc.pages[0]._page_box.descendants() if getattr(b, "text", "").strip()]
+        phone = next(b for b in text if b.text == seller["phone"])
+        dates = [b for b in text if b.element.get("class") == "date-value"]
+        assert len(dates) == 3 and all(b.position_x == pytest.approx(phone.position_x, abs=.1) for b in dates)
+        line, = [b for b in text if b.text == account]
+        assert line.position_x + line.width <= 192 * MM + .1
+        return phone.position_x, line
+
+    sender, bank = render(reference)
+    assert bank.position_x == pytest.approx(sender, abs=.1)
+    long_sender, long_bank = render(iban)
+    assert long_sender == pytest.approx(sender, abs=.1)
+    # Keep the shared axis if the IBAN fits. Otherwise allow the same 2 px
+    # right gap as the sender and a small tolerance for font shaping.
+    expected = min(sender, 192 * MM - 2 - long_bank.width)
+    assert long_bank.position_x == pytest.approx(expected, abs=.75 * MM)
 
 
 @pytest.mark.parametrize("header,density,language", [

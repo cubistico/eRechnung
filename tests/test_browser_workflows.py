@@ -766,7 +766,12 @@ def test_designer_section_navigation_keeps_edits_and_reveals_required_settings(l
     expect(page.locator('#design-error')).to_be_visible()
     expect(page.locator('#invoice-designer')).to_be_visible()
     page.locator('#design-close').click()
-    page.locator('#design-discard-confirm').click()
+    discard = page.locator('#design-discard-confirm')
+    delete_customer = page.locator('#cust-delete-confirm')
+    for prop in ('color', 'background-color'):
+        expected = delete_customer.evaluate('(el, prop) => getComputedStyle(el).getPropertyValue(prop)', prop)
+        expect(discard).to_have_css(prop, expected)
+    discard.click()
 
 
 @pytest.mark.parametrize('language', ['de', 'en'])

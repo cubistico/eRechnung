@@ -258,6 +258,8 @@ def safe_name(text: str) -> str:
 _TABLE_WIDTH_MM = 174  # A4 with 18 mm margins
 _NUMERIC_PADDING_MM = 2
 _STANDARD_ITEM_WIDTHS = (46, 22, 16, 16)
+_LONG_IBAN_LENGTH = 25  # Layout threshold, excluding spaces.
+_MAX_IBAN_WIDTH_MM = 63  # Fits 34 grouped characters at 7 pt in the bundled mono fonts.
 
 
 def _item_column_widths(items, currency: str, lang: str, font: str) -> tuple[int, int, int, int]:
@@ -293,7 +295,8 @@ def _quantity_bank_width_mm(column_widths: tuple[int, ...], heading: str, design
     return amounts_mm + _NUMERIC_PADDING_MM + heading_pt * 25.4 / 72
 
 
-def _company_layout(seller: dict, language: str, design: dict, quantity_bank_mm: float | None) -> dict:
+def _company_layout(seller: dict, language: str, design: dict, quantity_bank_mm: float | None,
+                    long_iban_mm: float) -> dict:
     """Keep company details together and move oversized lists out of the running footer."""
     fields = company_fields(seller)
     if not fields:
@@ -357,7 +360,10 @@ def _company_layout(seller: dict, language: str, design: dict, quantity_bank_mm:
             date_grid = (design["header"] in ("center", "line") and design["details_align"] == "left"
                          and (design["details"] == "row" or
                               (design["details"] == "right" and design["details_position"] == "right")))
-            width = 61 if date_grid else 84
+            # Reserve 26 mm for the label, its padding and both table gaps
+            # when a grouped IBAN extends beyond the usual sender column.
+            available = _TABLE_WIDTH_MM - 26 - 4 * design["spacing_scale"] - long_iban_mm
+            width = 61 if date_grid else min(84, available)
         height = sum(lines(value, width) for value in fields.values())
     if height > 10:
         return {"inline": inline(fields), "continuation": continuation}
@@ -380,7 +386,23 @@ def _supply_detail(inv, items, ti, labelled: bool) -> tuple[str, str] | None:
     return "", ti["pdf_service_eq_issue"]
 
 
-def _value_column_mm(rows, design, seller, sender_values, logo_size) -> float:
+def _account_widths_mm(bank: dict | None, font: str) -> tuple[float, float]:
+    """Return the shared minimum and the long IBAN's footer-only minimum."""
+    if not bank:
+        return 0, 0
+    identifier = _acct_id(bank).strip()
+    printed_mm = text_width(identifier, font, 7) * 25.4 / 72 + .2
+    if bank["kind"] == "intl" or len(_norm_iban(identifier)) < _LONG_IBAN_LENGTH:
+        return printed_mm, 0
+    # Keep the header at the width of a German IBAN with the same grouping.
+    # Only the footer may grow. Bound malformed input to protect the left column.
+    reference = "DE00 0000 0000 0000 0000 00"
+    if len(identifier.split()) == 1:
+        reference = reference.replace(" ", "")
+    return text_width(reference, font, 7) * 25.4 / 72 + .2, min(_MAX_IBAN_WIDTH_MM, printed_mm)
+
+
+def _value_column_mm(rows, design, seller, sender_values, logo_size, account_mm: float) -> float:
     """Measure the common value column once for HTML and PDF, excluding labels."""
     font = design["font"]
     width = max(text_width(value, font, 10) for _, value in rows)
@@ -388,8 +410,8 @@ def _value_column_mm(rows, design, seller, sender_values, logo_size) -> float:
         width = max(width, text_width(seller.get("name") or "", font, 10, bold=True))
         for value in sender_values:
             width = max(width, text_width(value, font, 8))
-    # Allow for differences in font shaping and subpixel rounding.
-    width_mm = width * 25.4 / 72 + .2
+    # 33 mm covers a compact German IBAN. Keep the axis stable across footer choices.
+    width_mm = max(33, account_mm, width * 25.4 / 72 + .2)
     if design["header"] == "right" and design["logo_align"] == "right" and seller.get("logo"):
         width_mm = max(width_mm, logo_size[0] if logo_size else 61)
     return width_mm
@@ -414,6 +436,7 @@ def render_invoice_preview(seller, buyer, inv, items, mode=""):
     body_class = "designer" if mode == "designer" else ("mini" if mode == "mini" else ("page" if mode else ""))
     bank = select_account(seller, inv.get("bank_account"))
     design = render_style(inv.get("design"))
+    account_mm, long_iban_mm = _account_widths_mm(bank, design["font"])
     ti = translate(inv_lang)
     column_widths = _item_column_widths(computed, inv.get("currency", "EUR"), inv_lang, design["font"])
     quantity_bank_mm = _quantity_bank_width_mm(column_widths, ti["pdf_qty"], design) if bank else None
@@ -452,6 +475,7 @@ def render_invoice_preview(seller, buyer, inv, items, mode=""):
         labelled_rows = [*date_rows, supply] if supply else date_rows
         value_column_mm = _value_column_mm(
             labelled_rows, design, seller, address + [value for _, value in contacts], logo_size,
+            account_mm=account_mm,
         )
         if labelled_dates:
             date_rows = labelled_rows
@@ -475,10 +499,11 @@ def render_invoice_preview(seller, buyer, inv, items, mode=""):
         column_widths=column_widths,
         numeric_padding_mm=_NUMERIC_PADDING_MM,
         quantity_bank_mm=quantity_bank_mm,
+        long_iban_mm=long_iban_mm,
         body_class=body_class,
         seller=seller,
         seller_country=seller_country,
-        company=_company_layout(seller, inv_lang, design, quantity_bank_mm),
+        company=_company_layout(seller, inv_lang, design, quantity_bank_mm, long_iban_mm),
         bank=bank,
         buyer=buyer,
         buyer_address_lines=format_buyer_address(buyer, inv_lang),
