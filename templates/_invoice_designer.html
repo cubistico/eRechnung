@@ -188,6 +188,7 @@
           {{ variants('recipient_align', [('top', 'top'), ('middle', 'middle'), ('bottom', 'bottom')]) }}
           {% endcall %}
           {% call group(t.design_logo) %}
+          <label class="design-checkbox"><input type="checkbox" id="design-hide-sender-name" data-setting="hide_sender_name">{{ t.design_hide_sender_name }}</label>
           <div id="design-logo-alignment">
           <h5>{{ t.design_logo_align }}</h5>
           {{ variants('logo_align', [('left', 'align_left'), ('center', 'align_center'), ('right', 'align_right')]) }}

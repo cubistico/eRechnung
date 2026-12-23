@@ -147,6 +147,8 @@ They are separate from invoice templates for recurring customers and line items.
 
 **Header** → **Hide “Bill to”** removes only the heading above the recipient address.
 
+**Header** → **Logo** can hide the company name in the sender block. Without a logo the name stays visible. The sign-off, bank details and XML are unaffected.
+
 ## Multiple invoice issuers
 
 Use **Add another issuer** at the bottom left of the sender details to create
