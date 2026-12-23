@@ -1,4 +1,4 @@
-{% import '_invoice_line_samples.html' as line_samples %}
+{# Modified by cubistico for configurable invoice layouts. #}{% import '_invoice_line_samples.html' as line_samples %}
 {% import '_invoice_layout_icons.html' as layout_icons %}
 {% from '_invoice_control_icons.html' import icon as control_icon %}
 {% macro variants(property, values) %}
@@ -254,6 +254,8 @@
         </div>
         <div class="design-options" data-options="page_footer" hidden>
           <h3>{{ t.design_page_footer }}</h3>
+          <label class="design-checkbox"><input type="checkbox" id="design-show-all-accounts" data-setting="show_all_accounts">{{ t.design_show_all_accounts }}</label>
+          <p class="design-hint">{{ t.design_accounts_hint }}</p>
           <div class="design-control-group" id="design-legacy-footer" hidden>
             <label class="design-checkbox"><input type="checkbox" id="design-try-footer" aria-describedby="design-legacy-footer-hint">{{ t.design_try_footer }}</label>
             <p class="design-hint" id="design-legacy-footer-hint">{{ t.design_legacy_footer_hint }}</p>

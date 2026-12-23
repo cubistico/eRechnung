@@ -1,3 +1,4 @@
+# Modified by cubistico for configurable invoice layouts.
 """Shared, side-effect-free invoice rendering without application state."""
 from __future__ import annotations
 
@@ -436,6 +437,13 @@ def render_invoice_preview(seller, buyer, inv, items, mode=""):
     body_class = "designer" if mode == "designer" else ("mini" if mode == "mini" else ("page" if mode else ""))
     bank = select_account(seller, inv.get("bank_account"))
     design = render_style(inv.get("design"))
+    # Presentation only. The XML and the invoice still identify one payment account.
+    print_accounts = []
+    if bank and design["show_all_accounts"] == "on":
+        ordered = {account_key(bank): bank}
+        for account in seller_accounts(seller):
+            ordered.setdefault(account_key(account), account)
+        print_accounts = list(ordered.values())
     account_mm, long_iban_mm = _account_widths_mm(bank, design["font"])
     ti = translate(inv_lang)
     column_widths = _item_column_widths(computed, inv.get("currency", "EUR"), inv_lang, design["font"])
@@ -505,6 +513,7 @@ def render_invoice_preview(seller, buyer, inv, items, mode=""):
         seller_country=seller_country,
         company=_company_layout(seller, inv_lang, design, quantity_bank_mm, long_iban_mm),
         bank=bank,
+        print_accounts=print_accounts,
         buyer=buyer,
         buyer_address_lines=format_buyer_address(buyer, inv_lang),
         inv=inv,

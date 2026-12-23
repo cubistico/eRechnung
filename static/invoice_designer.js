@@ -1,3 +1,4 @@
+/* Modified by cubistico for configurable invoice layouts. */
 /* Edits stay local until saved; deleting a template requires explicit confirmation. */
 (function () {
   'use strict';
@@ -187,6 +188,11 @@
     $('signoff-position').hidden = !positionedSignoff;
     dialog.querySelectorAll('[data-property="signoff_position"]').forEach(button => { button.disabled = !positionedSignoff; });
     if ($('signoff').value !== draft.signoff) $('signoff').value = draft.signoff;
+    dialog.querySelectorAll('[data-setting]').forEach(control => {
+      const value = draft[control.dataset.setting];
+      if (control.type === 'checkbox') control.checked = value === 'on';
+      else if (control.value !== value) control.value = value;
+    });
     $('table-stripes').checked = draft.table_stripes === 'on';
     $('color').value = draft.accent;
     // Keep an incomplete hex value visible until corrected or explicitly replaced.
@@ -389,6 +395,19 @@
   $('color').addEventListener('input', e => edit('accent', e.target.value, 'color'));
   dialog.querySelectorAll('[data-line-property]').forEach(control => control.addEventListener('change', e => edit(control.dataset.lineProperty, e.target.value)));
   $('signoff').addEventListener('input', e => edit('signoff', e.target.value, 'signoff'));
+  dialog.querySelectorAll('[data-setting]').forEach(control => {
+    const key = control.dataset.setting;
+    const typing = control.type === 'text';
+    control.addEventListener(typing ? 'input' : 'change', () => {
+      if (control.type === 'number') {
+        const value = Math.round(Number(control.value) || 0);
+        control.value = String(Math.max(Number(control.min), Math.min(Number(control.max), value)));
+      }
+      const value = control.type === 'checkbox' ? (control.checked ? 'on' : 'off') : control.value;
+      edit(key, value, typing ? key : null);
+    });
+    if (typing) control.addEventListener('blur', () => history.breakGroup());
+  });
   $('table-stripes').addEventListener('change', e => edit('table_stripes', e.target.checked ? 'on' : 'off'));
   $('date-labels').addEventListener('change', e => edit('date_labels', e.target.checked ? 'on' : 'off'));
   $('page-footer-bank-labels').addEventListener('change', e => edit('page_footer_bank_labels', e.target.checked ? 'on' : 'off'));
@@ -428,6 +447,7 @@
     const panel = dialog.querySelector(`[data-options="${section}"]`);
     const properties = new Set([...panel.querySelectorAll('[data-property], [data-line-property]')]
       .map(control => control.dataset.property || control.dataset.lineProperty));
+    panel.querySelectorAll('[data-setting]').forEach(control => properties.add(control.dataset.setting));
     if (section === 'global') properties.add('accent');
     if (section === 'details') properties.add('date_labels');
     if (section === 'footer') properties.add('signoff');
@@ -687,6 +707,10 @@
       if (field && !field.disabled) form.set(key, field.value);
     }
     form.set('issuer', designIssuer);
+    if (!currentInvoice && designIssuer === config.issuer && draft.show_all_accounts === 'on') {
+      const account = invoice.elements.namedItem('bank_account');
+      if (account?.value) form.set('bank_account', account.value);
+    }
     form.set('design', JSON.stringify(draft)); form.set('design_scope', state.scope); form.set('design_sample', $('sample').value);
     form.set('design_sample_extra', $('sample-extra').checked ? '1' : '0');
     form.set('design_logo', $('logo-preview').value);

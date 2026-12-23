@@ -1,5 +1,8 @@
+# Modified by cubistico for configurable invoice layouts.
 """German and English copy for the invoice designer."""
 STRINGS = {
+    "design_show_all_accounts": ("Alle Bankverbindungen im PDF anzeigen", "Show all bank accounts on the PDF"),
+    "design_accounts_hint": ("Das ausgewählte Konto steht zuerst. Nur dieses Konto wird in die XML übernommen.", "The selected account appears first. Only that account is included in the XML."),
     "design_open": ("Anpassen", "Customize"),
     "design_title": ("Rechnungsdesign", "Invoice design"),
     "design_subtitle": ("Gestalte deine Rechnung. Änderungen siehst du sofort in der Vorschau.", "Make your invoice your own. See every change in the live preview."),

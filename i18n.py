@@ -1,3 +1,4 @@
+# Modified by cubistico for configurable invoice layouts.
 """Übersetzungen für UI und Rechnungs-PDF (Deutsch / Englisch)."""
 
 import re
@@ -483,6 +484,7 @@ LANG = {
         "pdf_due_amount": "Zahlbetrag",
         "pdf_payable_to": "Zahlbar an",
         "pdf_bank_details": "Bankverbindung",
+        "pdf_bank_accounts": "Bankverbindungen",
         "pdf_directors": "Geschäftsführer",
         "pdf_register": "Register",
         "pdf_legal_extra": "Weitere Angaben",
@@ -962,6 +964,7 @@ LANG = {
         "pdf_due_amount": "Amount payable",
         "pdf_payable_to": "Payable to",
         "pdf_bank_details": "Bank details",
+        "pdf_bank_accounts": "Bank accounts",
         "pdf_directors": "Managing directors",
         "pdf_register": "Registration",
         "pdf_legal_extra": "Other details",

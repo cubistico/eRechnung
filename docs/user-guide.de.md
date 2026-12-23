@@ -154,6 +154,8 @@ umgestaltet. Layoutvorlagen werden im Datenordner in `invoice_designs.json`
 gespeichert und beim Wechsel des Datenordners mitgenommen. Sie sind von den
 Rechnungsvorlagen für wiederkehrende Kunden und Positionen getrennt.
 
+Unter **Seitenfuß** kannst du alle Bankverbindungen auf dem PDF anzeigen. Die Auswahl in der Rechnung legt das erste Konto und die einzige Bankverbindung in der XML fest.
+
 ## Mehrere Rechnungsaussteller
 
 Über **Weitere Stammdaten anlegen** unten links in den Stammdaten kannst du weitere Profile
@@ -460,3 +462,5 @@ Bei den 0-%-Varianten wird der gesetzlich erforderliche **Begründungstext** aut
 - **Aufbewahrung / GoBD:** Dies ist ein **Rechnungs-Generator, kein revisionssicheres Archiv.** Der `output/`-Ordner ist eine Arbeitskopie — Dateien sind dort änder- und löschbar, es gibt kein Änderungsprotokoll. Bewahre deine Rechnungen **revisionssicher** dort auf, wo deine Buchhaltung liegt (z. B. DATEV/Steuerberater oder ein GoBD-konformes System). Beachte die jeweils geltenden Aufbewahrungsfristen nach [§ 14b UStG](https://www.gesetze-im-internet.de/ustg_1980/__14b.html) und [§ 147 AO](https://www.gesetze-im-internet.de/ao_1977/__147.html).
 
 [KoSIT-Validator]: https://github.com/itplr-kosit/validator
+
+<!-- Modified by cubistico for configurable invoice layouts. -->
