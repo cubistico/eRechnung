@@ -1,5 +1,8 @@
+# Modified by cubistico for configurable invoice layouts.
 """German and English copy for the invoice designer."""
 STRINGS = {
+    "design_hide_due_with_terms": ("Fälligkeitsdatum bei vorhandenem Zahlungstext ausblenden", "Hide due date when payment terms are shown"),
+    "design_due_hint": ("Betrifft nur die Ansicht und das PDF. Datum und Zahlungsbedingungen bleiben in der XML.", "Applies to the preview and PDF only. XML retains the date and terms."),
     "design_open": ("Anpassen", "Customize"),
     "design_title": ("Rechnungsdesign", "Invoice design"),
     "design_subtitle": ("Gestalte deine Rechnung. Änderungen siehst du sofort in der Vorschau.", "Make your invoice your own. See every change in the live preview."),

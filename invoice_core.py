@@ -1,3 +1,4 @@
+# Modified by cubistico for configurable invoice layouts.
 """Shared, side-effect-free invoice rendering without application state."""
 from __future__ import annotations
 
@@ -462,7 +463,9 @@ def render_invoice_preview(seller, buyer, inv, items, mode=""):
     )
     number_label = f"{ti[title_key]} {ti['pdf_no']}"
     date_rows = [(ti["pdf_date"], datefmt_filter(inv.get("issue_date")))]
-    if inv.get("due_date"):
+    # This is presentation only. The invoice and its XML keep both payment fields.
+    hide_due = design["hide_due_with_terms"] == "on" and (inv.get("payment_terms") or "").strip()
+    if inv.get("due_date") and not hide_due:
         date_rows.append((ti["pdf_due"], datefmt_filter(inv["due_date"])))
     labelled_dates = (design["date_labels"] == "on" and design["details"] in ("row", "right")
                       and design["details_align"] == "left")

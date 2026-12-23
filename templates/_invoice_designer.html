@@ -1,4 +1,4 @@
-{% import '_invoice_line_samples.html' as line_samples %}
+{# Modified by cubistico for configurable invoice layouts. #}{% import '_invoice_line_samples.html' as line_samples %}
 {% import '_invoice_layout_icons.html' as layout_icons %}
 {% from '_invoice_control_icons.html' import icon as control_icon %}
 {% macro variants(property, values) %}
@@ -203,6 +203,8 @@
         </div>
         <div class="design-options" data-options="details" hidden>
           <h3>{{ t.design_details }}</h3>
+          <label class="design-checkbox"><input type="checkbox" id="design-hide-due-with-terms" data-setting="hide_due_with_terms">{{ t.design_hide_due_with_terms }}</label>
+          <p class="design-hint">{{ t.design_due_hint }}</p>
           {% call group(t.design_layout) %}
           {{ variants('details', [('left', 'left'), ('right', 'text_right'), ('row', 'row')]) }}
           <div id="design-details-position" hidden>
