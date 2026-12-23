@@ -316,7 +316,7 @@ table.items { margin-top: {{ space(5) }}; }
 {% if design.footer_spacing != 'auto' %}
 {% set footer_leading = 1.1 if design.footer_spacing == 'tight' else 1.25 %}
 {% endif %}
-.page-footer { position: running(invoice-footer); width: 100%; font-family: "{{ design.family }}"; font-size: {{ footer_pt }}pt; line-height: {{ footer_leading }}; color: {{ '#444' if legacy_footer else '#1a1a1a' }}; text-align: left; }
+.page-footer { position: running(invoice-footer); width: 100%; font-family: {{ family(design.footer_font or design.body_font) }}; font-size: {{ footer_pt }}pt; line-height: {{ footer_leading }}; color: {{ '#444' if legacy_footer else '#1a1a1a' }}; text-align: left; }
 {{ block_rules('.page-footer', 'page_footer') }}
 .page-footer::after { content: "{{ ti.pdf_page }} " counter(page) " {{ ti.pdf_of }} " counter(pages); display: block; margin-top: {{ space(3) }}; color: #666; text-align: right; white-space: nowrap; }
 .footer-columns { width: 100%; table-layout: fixed; border-collapse: collapse; }

@@ -168,6 +168,8 @@ Unter **Rechnungsdetails** lässt sich der gesamte Leistungszeitraum vor oder un
 
 Unter **Kopfzeile** → **Logo** verschiebst du das Logo relativ zur gewählten Ausrichtung um bis zu 100 mm in beide Richtungen. Die äußeren 5 mm bleiben frei. Beim geteilten Kopf endet der Versatz rechts an der Absenderspalte.
 
+Unter **Allgemeine Einstellungen** → **Schrift** → **Installierte Schriften** wählst du lokale Schriftfamilien für Rechnungstext, Briefkopf und Seitenfuß. Leere Kopf- und Fußfelder übernehmen die Textschrift. Die gewählte Standardschrift dient als Ersatz. Installiere die Schriften auf jedem Rechner und prüfe den PDF-Umbruch und die Einbettungsrechte.
+
 ## Mehrere Rechnungsaussteller
 
 Über **Weitere Stammdaten anlegen** unten links in den Stammdaten kannst du weitere Profile

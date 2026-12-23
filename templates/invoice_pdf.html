@@ -12,11 +12,17 @@
   @font-face { font-family: "{{ design.family }}"; font-weight: {{ weight }};
     src: url("static/fonts/{{ design.font_files[0 if weight == 400 else 1] }}"); }
   {% endfor %}
+  {% macro family(override) -%}
+    {% if override %}"{{ override }}", {% endif %}"{{ design.family }}"
+  {%- endmacro %}
+  {% if design.header_font %}
+  section[data-design-module="header"] { font-family: {{ family(design.header_font) }}; }
+  {% endif %}
   @page { size: A4; margin: 22mm 18mm 24mm 18mm;
     @bottom-center { content: "{{ ti.invoice }} {{ inv.number }} · {{ ti.pdf_page }} " counter(page) " {{ ti.pdf_of }} " counter(pages);
-      font-family: "{{ design.family }}"; font-size: 7pt; color: #666; } }
+      font-family: {{ family(design.footer_font or design.body_font) }}; font-size: 7pt; color: #666; } }
   * { box-sizing: border-box; }
-  body { font-family: "{{ design.family }}"; margin: 0;
+  body { font-family: {{ family(design.body_font) }}; margin: 0;
     font-size: 10pt; color: #1a1a1a; line-height: 1.45; }
 
   .brand-mark { text-align: right; margin-bottom: 5mm; }

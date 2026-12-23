@@ -159,6 +159,8 @@ In **Invoice details**, place the overall service period before or after the int
 
 Under **Header** → **Logo**, shift the logo up to 100 mm relative to its alignment. The outer 5 mm stay clear. Split layouts keep it clear of the sender column.
 
+Under **General settings** → **Font** → **Installed fonts**, enter local family names for the body, letterhead and footer. Empty header and footer fields inherit the body font. The selected bundled font is the fallback. Install fonts on each computer and check PDF pagination and embedding rights.
+
 ## Multiple invoice issuers
 
 Use **Add another issuer** at the bottom left of the sender details to create

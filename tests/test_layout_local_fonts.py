@@ -1,0 +1,28 @@
+from io import BytesIO
+
+import pytest
+from pypdf import PdfReader
+from test_designer_layout_matrix import spacing_invoice
+
+from invoice_core import render_invoice_preview
+from invoice_design import DesignError, validate_settings
+from zugferd import _render_pdf_document
+
+
+def test_local_font_families_and_pdf_fallback():
+    args = spacing_invoice({"body_font": "Example Sans", "header_font": "Example Head",
+                            "footer_font": "Example Foot", "footer_position": "page"})
+    html = render_invoice_preview(*args)[0]
+    for part in ("Sans", "Head", "Foot"):
+        assert f'font-family: "Example {part}", "IBM Plex Sans"' in html
+    doc = _render_pdf_document(html)
+    assert len(doc.pages) == 1
+    page = PdfReader(BytesIO(doc.write_pdf())).pages[0]
+    fonts = page["/Resources"]["/Font"].values()
+    assert any("IBM-Plex-Sans" in font.get_object()["/BaseFont"] for font in fonts)
+
+
+@pytest.mark.parametrize("name", ["url(https://example.com)", "x; color:red", "a,b", 'a"b', "a\nb", "a"*81, 5])
+def test_local_font_rejects_non_names(name):
+    with pytest.raises(DesignError):
+        validate_settings({"body_font": name})
