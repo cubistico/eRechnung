@@ -165,6 +165,8 @@ Under **Sign-off**, hide the company name below the closing text independently o
 
 Under **Page footer**, show all accounts on the PDF. The account selected on the invoice comes first and remains the only account in the XML.
 
+In **Header**, with left-aligned sender text and a right-hand logo, align the whole group to the right margin. The wider of the text and the offset logo determines the edge.
+
 ## Multiple invoice issuers
 
 Use **Add another issuer** at the bottom left of the sender details to create

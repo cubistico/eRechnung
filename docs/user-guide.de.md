@@ -174,6 +174,8 @@ Unter **Grußformel** kannst du den Firmennamen unter dem Abschlusstext unabhän
 
 Unter **Seitenfuß** kannst du alle Bankverbindungen auf dem PDF anzeigen. Die Auswahl in der Rechnung legt das erste Konto und die einzige Bankverbindung in der XML fest.
 
+Unter **Kopfzeile** kannst du bei linksbündigem Absender und rechts platziertem Logo den gesamten Block an den rechten Rand rücken. Der längste Text oder das Logo bestimmt die rechte Kante.
+
 ## Mehrere Rechnungsaussteller
 
 Über **Weitere Stammdaten anlegen** unten links in den Stammdaten kannst du weitere Profile
