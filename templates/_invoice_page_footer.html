@@ -1,6 +1,7 @@
 {# Modified by cubistico for configurable invoice layouts. #}{% from "_invoice_bank.html" import labelled_bank, separated_values %}
 {% set fields = company.rows or {} %}
 {% set style = design.page_footer_style %}
+{% set split_accounts = style in ['columns', 'four_columns'] and print_accounts|length == 2 %}
 {% set tax_number = seller.tax_number if seller.get('show_tax_number', True) else '' %}
 {% set contact = seller.phone or seller.email or seller.web %}
 {% set management = fields.managing_directors or fields.legal_extra %}
@@ -23,7 +24,9 @@
   {% endfor %}
 {% endmacro %}
 {% macro bank_column() %}
-  {% if has_payment_account %}
+  {% if split_accounts %}
+    {{ bank_accounts(print_accounts, seller, ti, columns=true) }}
+  {% elif has_payment_account %}
     <td class="footer-bank">
       {% if print_accounts|length > 1 %}{{ bank_accounts(print_accounts, seller, ti) }}
       {% else %}{{ bank_details(acct, akind, seller, ti) }}{% endif %}
@@ -108,7 +111,7 @@
           {% endif %}
         </td>
       {% endif %}
-    {% elif style == 'four_columns' %}
+    {% elif style == 'four_columns' and not split_accounts %}
       <td class="footer-company">
         {{ address() }}
         {% if management %}{{ contact_lines() }}{% endif %}

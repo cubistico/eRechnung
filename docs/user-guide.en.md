@@ -163,7 +163,7 @@ Under **General settings** → **Font** → **Installed fonts**, enter local fam
 
 Under **Sign-off**, hide the company name below the closing text independently of the letterhead.
 
-Under **Page footer**, show all accounts on the PDF. The account selected on the invoice comes first and remains the only account in the XML.
+Under **Page footer**, show all accounts on the PDF. Three- and four-column footers give each of two accounts a separate column. The account selected on the invoice comes first and remains the only account in the XML.
 
 In **Header**, with left-aligned sender text and a right-hand logo, align the whole group to the right margin. The wider of the text and the offset logo determines the edge.
 

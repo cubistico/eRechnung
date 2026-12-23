@@ -61,12 +61,18 @@
   </table>
 {% endmacro %}
 
-{% macro bank_accounts(accounts, seller, ti) %}
-  <div class="footer-heading">{{ ti.pdf_bank_accounts }}</div>
+{% macro bank_accounts(accounts, seller, ti, columns=false) %}
+  {% if not columns %}
+    <div class="footer-heading">{{ ti.pdf_bank_accounts }}</div>
+  {% endif %}
   {% for account in accounts %}
+    {% if columns %}
+      <td class="footer-bank account-column">
+        <div class="footer-heading">{% if loop.first %}{{ ti.pdf_bank_accounts }}{% else %}&nbsp;{% endif %}</div>
+    {% endif %}
     <div class="payment-account">
       {% if account.bank_name %}<strong>{{ account.bank_name }}</strong>{% endif %}
-      {% if loop.first or (account.account_name or seller.name) != (loop.previtem.account_name or seller.name) %}
+      {% if columns or loop.first or (account.account_name or seller.name) != (loop.previtem.account_name or seller.name) %}
         <div>{{ account.account_name or seller.name }}</div>
       {% endif %}
       {% if account.kind == 'intl' %}
@@ -78,5 +84,6 @@
         {% if account.bic %}<div>{{ ti.bic }}: {{ account.bic }}</div>{% endif %}
       {% endif %}
     </div>
+    {% if columns %}</td>{% endif %}
   {% endfor %}
 {% endmacro %}

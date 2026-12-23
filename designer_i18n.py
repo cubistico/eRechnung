@@ -25,7 +25,7 @@ STRINGS = {
     "design_hide_signoff_name": ("Firmennamen unter der Grußformel ausblenden", "Hide company name below sign-off"),
     "design_sender_edge": ("Bei linksbündigem Text kann der ganze Block nach rechts rücken. Der Logo-Versatz bleibt relativ zum Text.", "With left-aligned text, the entire group can move to the right margin. Logo offset remains relative to the text."),
     "design_show_all_accounts": ("Alle Bankverbindungen im PDF anzeigen", "Show all bank accounts on the PDF"),
-    "design_accounts_hint": ("Das ausgewählte Konto steht zuerst. Nur dieses Konto wird in die XML übernommen.", "The selected account appears first. Only that account is included in the XML."),
+    "design_accounts_hint": ("Bei drei oder vier Spalten stehen zwei Konten nebeneinander. Das ausgewählte Konto steht zuerst und wird in die XML übernommen.", "Three- and four-column footers place two accounts side by side. The selected account comes first and is the only one included in the XML."),
     "design_pack_sender": ("Logo und Absender gemeinsam am rechten Rand ausrichten", "Align logo and sender as a group at the right margin"),
     "design_open": ("Anpassen", "Customize"),
     "design_title": ("Rechnungsdesign", "Invoice design"),

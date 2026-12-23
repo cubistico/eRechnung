@@ -19,11 +19,16 @@
       {% if seller.tax_number and seller.get('show_tax_number', True) %}<div>{{ ti.tax_number }}: {{ seller.tax_number }}</div>{% endif %}
       {% if design.page_footer_style == 'two_columns' %}{{ contact_details() }}{% endif %}
     </td>
+    {% if design.page_footer_style == 'columns' and print_accounts|length == 2 %}
+    <td>{{ contact_details() }}</td>
+    {{ bank_accounts(print_accounts, seller, ti, columns=true) }}
+    {% else %}
     <td class="footer-bank">
       {% if print_accounts|length > 1 %}{{ bank_accounts(print_accounts, seller, ti) }}
       {% elif has_payment_account %}{{ bank_table(acct, akind, seller, ti, cancelled) }}{% endif %}
     </td>
     {% if design.page_footer_style != 'two_columns' %}<td>{{ contact_details() }}</td>{% endif %}
+    {% endif %}
   </tr></table>
   {% if company.inline %}<div class="seller-legal">{{ company.inline }}</div>{% endif %}
 </footer>

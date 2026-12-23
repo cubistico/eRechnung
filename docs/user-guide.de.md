@@ -172,7 +172,7 @@ Unter **Allgemeine Einstellungen** → **Schrift** → **Installierte Schriften*
 
 Unter **Grußformel** kannst du den Firmennamen unter dem Abschlusstext unabhängig vom Briefkopf ausblenden.
 
-Unter **Seitenfuß** kannst du alle Bankverbindungen auf dem PDF anzeigen. Die Auswahl in der Rechnung legt das erste Konto und die einzige Bankverbindung in der XML fest.
+Unter **Seitenfuß** kannst du alle Bankverbindungen auf dem PDF anzeigen. Im drei- und vierspaltigen Seitenfuß erhalten zwei Konten eigene Spalten. Die Auswahl in der Rechnung legt das erste Konto und die einzige Bankverbindung in der XML fest.
 
 Unter **Kopfzeile** kannst du bei linksbündigem Absender und rechts platziertem Logo den gesamten Block an den rechten Rand rücken. Der längste Text oder das Logo bestimmt die rechte Kante.
 
