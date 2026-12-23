@@ -1,5 +1,11 @@
 # Änderungen
 
+## 1.6.3
+
+- Auf macOS und Windows zeigen das App-Symbol und ein kurzer Ladehinweis, dass das Rechnungsformular vorbereitet wird. Die App lädt einige Bild- und XML-Bibliotheken erst bei Bedarf.
+- Die Live-Vorschau nutzt in großen Fenstern mehr Platz. Bei wenig Höhe passen sich die Abstände und die Größe des A4-Blatts an, damit die Schaltflächen und der Hinweis „Lokal erzeugt“ sichtbar bleiben.
+- In schmalen Fenstern steht die Vorschau weiterhin unter dem Formular. Das PDF-Layout bleibt unverändert.
+
 ## 1.6.2
 
 - Bei einzeln beschrifteten Datumsangaben verschiebt eine linksbündige Bankverbindung in der zweispaltigen Fußzeile den Briefkopf und die Datumswerte nicht mehr nach links. Das gilt mit und ohne einzelne Beschriftungen der Bankdaten.

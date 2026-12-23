@@ -10,6 +10,7 @@ Downloads, prerequisites, installation and app builds are covered together in th
 - [Languages](#languages-german--english)
 - [Invoice formats](#generated-files)
 - [Buyer reference and purchase order number](#buyer-reference-and-purchase-order-number)
+- [Live preview](#live-preview)
 - [Invoice design and logo](#invoice-design-and-logo)
 - [Multiple invoice issuers](#multiple-invoice-issuers)
 - [Confirming changes](#confirming-changes)
@@ -70,6 +71,16 @@ When loading a template, correction, cancellation or revision, a saved order num
 is retained and the field opens automatically. **Remove** clears and collapses it.
 Brand-new invoices start without a purchase order number. Old buyer-reference values
 are not moved automatically.
+
+## Live preview
+
+The **Live preview** to the right of the form expands as you enlarge the window.
+If there’s less vertical space, the app scales the page down to keep
+the buttons and the “Generated locally” note in view. In narrow windows, the
+preview appears below the form.
+
+The live preview shows one A4 sheet. To check all pages and the exact page
+breaks in the PDF, click **⤢ Open at full size** in the top right of the preview.
 
 ## Invoice design and logo
 
