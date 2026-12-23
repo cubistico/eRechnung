@@ -1,5 +1,10 @@
+# Modified by cubistico for configurable invoice layouts.
 """German and English copy for the invoice designer."""
 STRINGS = {
+    "design_service_position": ("Leistungszeitraum / Leistungsdatum", "Service period / date"),
+    "design_with_dates": ("Bei den Rechnungsdaten", "With invoice dates"),
+    "design_before_note": ("Vor dem Einleitungstext", "Before the introduction"),
+    "design_after_note": ("Unter dem Einleitungstext, über den Positionen", "Below the introduction, above items"),
     "design_open": ("Anpassen", "Customize"),
     "design_title": ("Rechnungsdesign", "Invoice design"),
     "design_subtitle": ("Gestalte deine Rechnung. Änderungen siehst du sofort in der Vorschau.", "Make your invoice your own. See every change in the live preview."),

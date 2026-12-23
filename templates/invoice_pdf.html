@@ -1,4 +1,4 @@
-<!doctype html>
+{# Modified by cubistico for configurable invoice layouts. #}<!doctype html>
 {% set cancelled = inv.doc_type == '381' %}
 {% set legacy_footer = design.footer_version == '1' %}
 {% set acct = bank if bank else {'iban': seller.iban, 'bic': seller.bic, 'bank_name': seller.bank_name, 'account_name': seller.account_name, 'account_number': seller.account_number, 'routing': seller.routing, 'swift': seller.swift, 'kind': seller.bank_kind} %}
@@ -161,8 +161,13 @@
   </section>
   {% include "_invoice_details.html" %}
 
+  {% macro service_line() %}
+    <div class="service-line" data-design-module="details">{{ intro_service[0] }}: {{ intro_service[1] }}</div>
+  {% endmacro %}
   <div class="intro">
+    {% if intro_service and design.service_position == 'before_note' %}{{ service_line() }}{% endif %}
     <p>{{ inv.note or (ti.cancellation_intro if cancelled else ti.letter_intro) }}</p>
+    {% if intro_service and design.service_position == 'after_note' %}{{ service_line() }}{% endif %}
   </div>
 
   <table class="items" data-design-module="table">

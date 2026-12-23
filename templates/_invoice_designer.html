@@ -1,4 +1,4 @@
-{% import '_invoice_line_samples.html' as line_samples %}
+{# Modified by cubistico for configurable invoice layouts. #}{% import '_invoice_line_samples.html' as line_samples %}
 {% import '_invoice_layout_icons.html' as layout_icons %}
 {% from '_invoice_control_icons.html' import icon as control_icon %}
 {% macro variants(property, values) %}
@@ -220,6 +220,12 @@
             {{ variants('details_vertical_align', [('top', 'top'), ('middle', 'middle'), ('bottom', 'bottom')]) }}
           </div>
           {% endcall %}
+          <label for="design-service-position">{{ t.design_service_position }}</label>
+          <select id="design-service-position" data-setting="service_position">
+            <option value="details">{{ t.design_with_dates }}</option>
+            <option value="before_note">{{ t.design_before_note }}</option>
+            <option value="after_note">{{ t.design_after_note }}</option>
+          </select>
           <div class="design-control-group">
           {{ lines('details') }}
           </div>
