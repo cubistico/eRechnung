@@ -7,6 +7,8 @@ from test_issuer_profiles import client as client
 
 
 def test_layout_options_survive_reload(live_page):
+    from playwright.sync_api import expect
+
     page = open_editor(live_page)
     page.locator('#design-open').click()
     page.locator('.design-local-fonts summary').click()
@@ -41,10 +43,9 @@ def test_layout_options_survive_reload(live_page):
     page.locator('#invoice-designer').wait_for(state='hidden')
     page.reload()
     page.locator('#design-open').click()
-    page.locator('#invoice-designer').wait_for(state='visible')
     for field, value in values.items():
-        assert page.locator('#design-' + field).input_value() == value
+        expect(page.locator('#design-' + field)).to_have_value(value)
     for field in ('hide-bill-to', 'hide-sender-name', 'hide-due-with-terms'):
-        assert page.locator('#design-' + field).is_checked()
-    assert page.locator('#design-service-position').input_value() == 'after_note'
-    assert page.locator('#design-footer-spacing').input_value() == 'tight'
+        expect(page.locator('#design-' + field)).to_be_checked()
+    expect(page.locator('#design-service-position')).to_have_value('after_note')
+    expect(page.locator('#design-footer-spacing')).to_have_value('tight')
