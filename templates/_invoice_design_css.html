@@ -1,4 +1,4 @@
-/* All values come from invoice_design's allowlist, never from arbitrary CSS. */
+{# Modified by cubistico for configurable invoice layouts. #}/* All values come from invoice_design's allowlist, never from arbitrary CSS. */
 {% import '_invoice_line_samples.html' as line_samples %}
 {# Compact is an arrangement; every arrangement shares the chosen spacing. #}
 {% macro space(mm) -%}{{ mm * design.spacing_scale }}mm{%- endmacro %}
@@ -290,6 +290,9 @@ table.items { margin-top: {{ space(5) }}; }
    also includes padding on both sides and one gap between table cells. #}
 {% set row_gap_pt = 2 * cell_padding_mm * 72 / 25.4 + cell_gap_px * 72 / 96 %}
 {% set footer_leading = sender_leading + row_gap_pt / sender_pt %}
+{% endif %}
+{% if design.footer_spacing != 'auto' %}
+{% set footer_leading = 1.1 if design.footer_spacing == 'tight' else 1.25 %}
 {% endif %}
 .page-footer { position: running(invoice-footer); width: 100%; font-family: "{{ design.family }}"; font-size: {{ footer_pt }}pt; line-height: {{ footer_leading }}; color: {{ '#444' if legacy_footer else '#1a1a1a' }}; text-align: left; }
 {{ block_rules('.page-footer', 'page_footer') }}

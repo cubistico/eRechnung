@@ -1,5 +1,10 @@
+# Modified by cubistico for configurable invoice layouts.
 """German and English copy for the invoice designer."""
 STRINGS = {
+    "design_footer_spacing": ("Zeilenabstand im Seitenfuß", "Footer line spacing"),
+    "design_footer_auto": ("Wie im Layout", "Follow layout"),
+    "design_footer_tight": ("Eng (1,1)", "Tight (1.1)"),
+    "design_footer_compact": ("Kompakt (1,25)", "Compact (1.25)"),
     "design_open": ("Anpassen", "Customize"),
     "design_title": ("Rechnungsdesign", "Invoice design"),
     "design_subtitle": ("Gestalte deine Rechnung. Änderungen siehst du sofort in der Vorschau.", "Make your invoice your own. See every change in the live preview."),
