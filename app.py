@@ -33,7 +33,6 @@ from flask import (
     url_for,
 )
 from itsdangerous import BadSignature, URLSafeTimedSerializer
-from lxml.etree import XMLSyntaxError
 
 import designer_preview
 import document_validation
@@ -1744,15 +1743,16 @@ def index(submitted_form=None, master_conflict=False, form_errors=None, correcti
     # Öffnen aktiv nach dem Speicherort fragen (Vorschlag: sichtbarer Dokumente-Ordner
     # statt des versteckten Application-Support-Standards).
     first_run = not TEST_MODE and "data_dir" not in _load_app_config() and not SELLER_FILE.exists()
+    active_profiles = [p for p in profiles if not p["deleted"]]
     return render_template(
         "form.html",
         seller=seller,
         seller_revision=seller_revision(seller),
         correction_revision=_correction_revision(),
         correction_conflict=correction_conflict,
-        issuers=[p for p in profiles if not p["deleted"]],
+        issuers=active_profiles,
         retired_issuers=[p for p in profiles if p["deleted"]],
-        default_issuer_id=default_issuer(),
+        default_issuer_id=default_issuer(active_profiles),
         issuer_scope=issuer_scope(),
         treatments=TAX_TREATMENTS,
         buyer_states=BUYER_STATES,
@@ -2073,6 +2073,8 @@ def bank_selection_error(error):
 
 @app.route("/generate", methods=["POST"])
 def generate():
+    from lxml.etree import XMLSyntaxError
+
     ui = translate(get_ui_lang(request))
     master_changed = request.form.get("seller_revision") != seller_revision(invoice_seller())
     # _select_issuer reread the source under the same lock as publication. Do

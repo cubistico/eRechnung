@@ -79,6 +79,25 @@ def _check_preview(resp, language, profile) -> bool:
                 and sch.get("xrechnung") == (profile == "xrechnung"))
 
 
+def _warm_form_templates() -> None:
+    """Compile the two largest templates while the webview starts its first request."""
+    for template in ("form.html", "_invoice_designer.html"):
+        app.jinja_env.get_template(template)
+
+
+def _show_startup(window) -> None:
+    # before_show runs on the native UI thread. Keep the first URL and navigation
+    # unchanged so error pages and the GUI self-test work just like normal launches.
+    if sys.platform == "darwin":
+        import macos_startup
+
+        macos_startup.show_startup(window.native)
+    elif sys.platform == "win32":
+        import windows_startup
+
+        windows_startup.show_startup(window.native)
+
+
 def main() -> None:
     if "--selftest" in sys.argv:
         sys.exit(_selftest())
@@ -102,6 +121,9 @@ def main() -> None:
         min_size=(960, 640),
     )
     assert window is not None
+    window.events.before_show += _show_startup
+    # pywebview dispatches shown on a worker thread, unlike before_show.
+    window.events.shown += _warm_form_templates
     if sys.platform == "win32":
         def browse_folder():
             selected = window.create_file_dialog(webview.FileDialog.FOLDER)
