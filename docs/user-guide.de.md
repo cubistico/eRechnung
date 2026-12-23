@@ -160,6 +160,8 @@ Rechnungsvorlagen für wiederkehrende Kunden und Positionen getrennt.
 
 **Kopfzeile** → **Absenderzeile für Fensterumschläge** setzt eine optionale Rücksendeadresse über die Anschrift. Der Text gehört zur Layoutvorlage und wird bei gemeinsam genutzten Vorlagen für alle zugeordneten Aussteller gedruckt.
 
+Unter **Rechnungsdetails** lässt sich der gesamte Leistungszeitraum vor oder unter den Einleitungstext setzen. Der zusätzliche Hinweis der Rechnung ist dieser Einleitungstext. Zeiträume einzelner Positionen bleiben an der Position.
+
 ## Mehrere Rechnungsaussteller
 
 Über **Weitere Stammdaten anlegen** unten links in den Stammdaten kannst du weitere Profile

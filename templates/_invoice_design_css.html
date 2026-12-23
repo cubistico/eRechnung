@@ -31,6 +31,10 @@ url("data:image/svg+xml,{{ line_samples.hatch_tile(weight, design.accent)|urlenc
 {% endmacro %}
 /* Shared geometry also applies to the original style: changing one option must
    not activate different widths, page margins or wrapping in other sections. */
+{% if intro_service %}
+.intro .service-line { break-after: avoid; }
+.intro p { margin-bottom: 0; break-after: avoid; }
+{% endif %}
 .intro > :last-child { margin-bottom: 0; }
 {{ block_rules('section[data-design-module=header]', 'header') }}
 .brand-mark[data-align="left"] img { margin-left: 0; margin-right: auto; }

@@ -225,6 +225,12 @@
             {{ variants('details_vertical_align', [('top', 'top'), ('middle', 'middle'), ('bottom', 'bottom')]) }}
           </div>
           {% endcall %}
+          <label for="design-service-position">{{ t.design_service_position }}</label>
+          <select id="design-service-position" data-setting="service_position">
+            <option value="details">{{ t.design_with_dates }}</option>
+            <option value="before_note">{{ t.design_before_note }}</option>
+            <option value="after_note">{{ t.design_after_note }}</option>
+          </select>
           <div class="design-control-group">
           {{ lines('details') }}
           </div>

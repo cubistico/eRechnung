@@ -163,8 +163,13 @@
   </section>
   {% include "_invoice_details.html" %}
 
+  {% macro service_line() %}
+    <div class="service-line" data-design-module="details">{{ intro_service[0] }}: {{ intro_service[1] }}</div>
+  {% endmacro %}
   <div class="intro">
+    {% if intro_service and design.service_position == 'before_note' %}{{ service_line() }}{% endif %}
     <p>{{ inv.note or (ti.cancellation_intro if cancelled else ti.letter_intro) }}</p>
+    {% if intro_service and design.service_position == 'after_note' %}{{ service_line() }}{% endif %}
   </div>
 
   <table class="items" data-design-module="table">

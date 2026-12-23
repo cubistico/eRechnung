@@ -151,6 +151,8 @@ They are separate from invoice templates for recurring customers and line items.
 
 **Header** → **Return address for window envelopes** prints an optional line above the recipient. The text belongs to the layout, so all issuers sharing it print the same address.
 
+In **Invoice details**, place the overall service period before or after the introduction (the additional note). Line-level periods remain with their items.
+
 ## Multiple invoice issuers
 
 Use **Add another issuer** at the bottom left of the sender details to create

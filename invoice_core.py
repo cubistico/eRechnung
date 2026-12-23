@@ -468,12 +468,14 @@ def render_invoice_preview(seller, buyer, inv, items, mode=""):
         date_rows.append((ti["pdf_due"], datefmt_filter(inv["due_date"])))
     labelled_dates = (design["date_labels"] == "on" and design["details"] in ("row", "right")
                       and design["details_align"] == "left")
+    move_service = design["service_position"] != "details" and inv.get("service_start") and inv.get("service_end")
+    service = _supply_detail(inv, computed, ti, labelled=labelled_dates)
     block_label_mm = None
     value_column_mm = None
     if design["date_labels"] == "on":
         # Keep the same sender axis when switching the arrangement of the
         # invoice details. A standalone invoice number needs its full width.
-        supply = _supply_detail(inv, computed, ti, labelled=True)
+        supply = None if move_service else _supply_detail(inv, computed, ti, labelled=True)
         labelled_rows = [*date_rows, supply] if supply else date_rows
         value_column_mm = _value_column_mm(
             labelled_rows, design, seller, address + [value for _, value in contacts], logo_size,
@@ -495,7 +497,8 @@ def render_invoice_preview(seller, buyer, inv, items, mode=""):
         labelled_dates=labelled_dates,
         block_label_mm=block_label_mm,
         value_column_mm=value_column_mm,
-        supply_detail=None if labelled_dates else _supply_detail(inv, computed, ti, labelled=False),
+        supply_detail=None if labelled_dates or move_service else service,
+        intro_service=service if move_service else None,
         compact_facts=compact_facts,
         compact_header=compact_header,
         column_widths=column_widths,
