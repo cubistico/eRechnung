@@ -26,3 +26,12 @@ def test_local_font_families_and_pdf_fallback():
 def test_local_font_rejects_non_names(name):
     with pytest.raises(DesignError):
         validate_settings({"body_font": name})
+
+
+def test_recipient_inherits_body_font():
+    args = spacing_invoice({"body_font": "Example Sans", "header_font": "Example Head"})
+    doc = _render_pdf_document(render_invoice_preview(*args)[0])
+    fonts = {box.text: box.style["font_family"][0] for box in doc.pages[0]._page_box.descendants()
+             if hasattr(box, "text")}
+    assert fonts[args[1]["name"]] == "Example Sans"
+    assert fonts[args[0]["address_line"]] == "Example Head"

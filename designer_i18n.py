@@ -18,7 +18,7 @@ STRINGS = {
     "design_logo_offset": ("Logo horizontal verschieben (mm)", "Horizontal logo offset (mm)"),
     "design_offset_hint": ("Negative Werte verschieben nach links, positive nach rechts. Der Rand begrenzt den Versatz.", "Negative values move left, positive values move right. The offset stops at the margin."),
     "design_body_font": ("Rechnungstext", "Invoice body"),
-    "design_header_font": ("Briefkopf", "Letterhead"),
+    "design_header_font": ("Briefkopf (Absender)", "Letterhead (sender)"),
     "design_footer_font": ("Seitenfuß", "Page footer"),
     "design_local_fonts": ("Installierte Schriften (optional)", "Installed fonts (optional)"),
     "design_font_hint": ("Familiennamen eingeben, z. B. Courier New. Nur lokal installierte Schriften mit PDF-Einbettungsrecht verwenden. Fehlende Schriften werden ersetzt.", "Enter family names such as Courier New. Use installed fonts licensed for PDF embedding. Unavailable fonts fall back to the selected typeface."),

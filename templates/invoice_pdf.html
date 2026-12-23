@@ -16,7 +16,7 @@
     {% if override %}"{{ override }}", {% endif %}"{{ design.family }}"
   {%- endmacro %}
   {% if design.header_font %}
-  section[data-design-module="header"] { font-family: {{ family(design.header_font) }}; }
+  .sender, .recipient .return-line { font-family: {{ family(design.header_font) }}; }
   {% endif %}
   @page { size: A4; margin: 22mm 18mm 24mm 18mm;
     @bottom-center { content: "{{ ti.invoice }} {{ inv.number }} · {{ ti.pdf_page }} " counter(page) " {{ ti.pdf_of }} " counter(pages);
