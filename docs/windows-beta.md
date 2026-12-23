@@ -8,15 +8,15 @@ Es ist eine x64-App, kein nativer ARM64-Build. Windows 11 auf ARM wird zusätzli
 
 ## Download und Installation
 
-**[Windows-Beta 1.6.1 herunterladen (EXE)](https://github.com/timhoefer/eRechnung/releases/download/v1.6.1/eRechnung-1.6.1-windows-x64-beta.1-setup.exe)**
+**[Windows-Beta 1.6.2 herunterladen (EXE)](https://github.com/timhoefer/eRechnung/releases/download/v1.6.2/eRechnung-1.6.2-windows-x64-beta.1-setup.exe)**
 
-Der gemeinsame [Release 1.6.1](https://github.com/timhoefer/eRechnung/releases/tag/v1.6.1)
+Der gemeinsame [Release 1.6.2](https://github.com/timhoefer/eRechnung/releases/tag/v1.6.2)
 enthält neben den stabilen macOS-Downloads den **Windows-Beta-Installer**,
 seine SHA-256-Prüfsumme und die Beta-Hinweise.
 Für den Download ist keine GitHub-Anmeldung erforderlich. Der Funktionsstand entspricht
-der App-Version 1.6.1. Der Windows-Installer ist weiterhin eine Beta.
+der App-Version 1.6.2. Der Windows-Installer ist weiterhin eine Beta.
 
-1. `eRechnung-1.6.1-windows-x64-beta.1-setup.exe` herunterladen und öffnen.
+1. `eRechnung-1.6.2-windows-x64-beta.1-setup.exe` herunterladen und öffnen.
 2. Setup installiert für das aktuelle Benutzerkonto; Administratorrechte sind nicht erforderlich.
 3. „eRechnung Beta“ über das Startmenü starten und einen Datenordner wählen.
 

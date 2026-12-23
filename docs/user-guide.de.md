@@ -170,6 +170,10 @@ Kontoinhaber, IBAN, Bank und BIC. Leere Felder und Spalten entfallen.
   **Bankverbindung · Textausrichtung** die Option **Linksbündig**, beginnen die
   Bankdaten an derselben Kante wie die linksbündigen Kontaktwerte oder Datumsangaben
   rechts im Briefkopf. Punkte (•) trennen zusammengehörige Angaben in einer Zeile.
+  Wenn **Datumsangaben einzeln beschriften** aktiv ist, bleibt der Briefkopf beim
+  Wechsel zur zweispaltigen Fußzeile an seiner Position. Lange Banknamen können
+  umbrechen. Bei IBANs ab 25 Zeichen ohne Leerzeichen rückt bei Bedarf nur die
+  Bankspalte nach links, damit die IBAN in eine Zeile passt.
   Nur bei dieser linksbündigen Anordnung kannst du **Bankdaten einzeln beschriften**
   aktivieren. Dann stehen die Beschriftungen links vor den Werten und die gemeinsame
   Überschrift entfällt. Standardmäßig ist diese Option aus.

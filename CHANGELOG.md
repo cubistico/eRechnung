@@ -1,5 +1,12 @@
 # Änderungen
 
+## 1.6.2
+
+- Bei einzeln beschrifteten Datumsangaben verschiebt eine linksbündige Bankverbindung in der zweispaltigen Fußzeile den Briefkopf und die Datumswerte nicht mehr nach links. Das gilt mit und ohne einzelne Beschriftungen der Bankdaten.
+- Deutsche IBANs bleiben auch mit Leerzeichen in einer Zeile. Ab 25 Zeichen ohne Leerzeichen rückt bei Bedarf nur die Bankspalte nach links. Lange Banknamen können umbrechen.
+- Im Designer ist die Schaltfläche **Verwerfen** bei ungespeicherten Änderungen jetzt rot.
+- Der Windows-Build verwendet pypdf 7.2.0. Das Archiv kann deshalb bei früher geprüften Rechnungen auf geänderte Prüfregeln hinweisen.
+
 ## 1.6.1
 
 - Lange Bankdaten in der Fußzeile verschieben kurze Absenderblöcke im Briefkopf nicht mehr nach links.
