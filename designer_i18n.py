@@ -22,6 +22,7 @@ STRINGS = {
     "design_footer_font": ("Seitenfuß", "Page footer"),
     "design_local_fonts": ("Installierte Schriften (optional)", "Installed fonts (optional)"),
     "design_font_hint": ("Familiennamen eingeben, z. B. Courier New. Nur lokal installierte Schriften mit PDF-Einbettungsrecht verwenden. Fehlende Schriften werden ersetzt.", "Enter family names such as Courier New. Use installed fonts licensed for PDF embedding. Unavailable fonts fall back to the selected typeface."),
+    "design_sender_edge": ("Rechtsbündig richtet die Absenderdaten unabhängig von Größe und Position des Logos am rechten Textrand aus.", "Right alignment keeps sender details at the right text margin regardless of logo size or position."),
     "design_open": ("Anpassen", "Customize"),
     "design_title": ("Rechnungsdesign", "Invoice design"),
     "design_subtitle": ("Gestalte deine Rechnung. Änderungen siehst du sofort in der Vorschau.", "Make your invoice your own. See every change in the live preview."),
