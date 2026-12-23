@@ -159,13 +159,15 @@ In **Invoice details**, place the overall service period before or after the int
 
 Under **Header** → **Logo**, shift the logo up to 100 mm relative to its alignment. The outer 5 mm stay clear. Split layouts keep it clear of the sender column.
 
-Under **General settings** → **Font** → **Installed fonts**, enter local family names for the body, letterhead and footer. Empty header and footer fields inherit the body font. The selected bundled font is the fallback. Install fonts on each computer and check PDF pagination and embedding rights.
+Under **General settings** → **Font** → **Fonts and sizes**, enter local family names for the body, letterhead and footer. Empty header and footer fields inherit the body font. The selected bundled font is the fallback. Install fonts on each computer and check PDF pagination and embedding rights.
 
 Under **Sign-off**, hide the company name below the closing text independently of the letterhead.
 
 Under **Page footer**, show all accounts on the PDF. Three- and four-column footers give each of two accounts a separate column. The account selected on the invoice comes first and remains the only account in the XML.
 
 In **Header**, with left-aligned sender text and a right-hand logo, align the whole group to the right margin. The wider of the text and the offset logo determines the edge.
+
+Choose sizes from 6 to 16 pt in half-point increments, even without a custom font. Check page breaks in the PDF preview.
 
 ## Multiple invoice issuers
 

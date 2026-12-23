@@ -168,13 +168,15 @@ Unter **Rechnungsdetails** lässt sich der gesamte Leistungszeitraum vor oder un
 
 Unter **Kopfzeile** → **Logo** verschiebst du das Logo relativ zur gewählten Ausrichtung um bis zu 100 mm in beide Richtungen. Die äußeren 5 mm bleiben frei. Beim geteilten Kopf endet der Versatz rechts an der Absenderspalte.
 
-Unter **Allgemeine Einstellungen** → **Schrift** → **Installierte Schriften** wählst du lokale Schriftfamilien für Rechnungstext, Briefkopf und Seitenfuß. Leere Kopf- und Fußfelder übernehmen die Textschrift. Die gewählte Standardschrift dient als Ersatz. Installiere die Schriften auf jedem Rechner und prüfe den PDF-Umbruch und die Einbettungsrechte.
+Unter **Allgemeine Einstellungen** → **Schrift** → **Schriften und Größen** wählst du Schriftgrößen von 6 bis 16 pt in halben Punkten und optional lokale Schriftfamilien für Rechnungstext, Briefkopf und Seitenfuß. Leere Kopf- und Fußfelder übernehmen die Textschrift. Die gewählte Standardschrift dient als Ersatz. Installiere die Schriften auf jedem Rechner und prüfe den PDF-Umbruch und die Einbettungsrechte.
 
 Unter **Grußformel** kannst du den Firmennamen unter dem Abschlusstext unabhängig vom Briefkopf ausblenden.
 
 Unter **Seitenfuß** kannst du alle Bankverbindungen auf dem PDF anzeigen. Im drei- und vierspaltigen Seitenfuß erhalten zwei Konten eigene Spalten. Die Auswahl in der Rechnung legt das erste Konto und die einzige Bankverbindung in der XML fest.
 
 Unter **Kopfzeile** kannst du bei linksbündigem Absender und rechts platziertem Logo den gesamten Block an den rechten Rand rücken. Der längste Text oder das Logo bestimmt die rechte Kante.
+
+Die Schriftgrößen gelten auch ohne eigenen Schriftnamen. Prüfe bei größeren Schriften den Seitenumbruch in der PDF-Vorschau.
 
 ## Mehrere Rechnungsaussteller
 

@@ -68,6 +68,9 @@ DEFAULT = {key: values[0] for key, values in CHOICES.items()} | {
     "body_font": "",
     "header_font": "",
     "footer_font": "",
+    "body_pt": "10",
+    "header_pt": "8",
+    "footer_pt": "7",
     "accent": "#333333", "closing_note": "", "signoff": "", "footer_version": "2",
 }
 # Versioned identities keep assigned built-ins stable when future collections grow.
@@ -283,6 +286,10 @@ def validate_settings(value) -> dict:
     if not isinstance(offset, str) or not re.fullmatch(r"-?[0-9]{1,3}", offset) or abs(int(offset)) > 100:
         raise DesignError()
     result["logo_offset"] = str(int(offset))
+    for field in ("body_pt", "header_pt", "footer_pt"):
+        size = result[field]
+        if not isinstance(size, str) or not re.fullmatch(r"(?:[6-9]|1[0-5])(?:\.5)?|16", size):
+            raise DesignError()
     # Family names only. Do not accept CSS declarations, URLs or file paths.
     for field in ("body_font", "header_font", "footer_font"):
         name = result[field]
@@ -309,7 +316,7 @@ def validate_settings(value) -> dict:
         legacy_keys = DEFAULT.keys() - LINE_APPEARANCE.keys() - {
             "hide_bill_to", "hide_sender_name", "service_position", "hide_due_with_terms", "footer_spacing",
             "hide_signoff_name", "show_all_accounts", "pack_sender", "return_line", "logo_offset", "body_font",
-            "header_font", "footer_font",
+            "header_font", "footer_font", "body_pt", "header_pt", "footer_pt",
             "details_line", "details_line_width", "page_footer_style", "page_footer_align", "page_footer_bank_align",
             "footer_version", "page_footer_bank_labels",
             "page_footer_vertical_align", "logo_align", "logo_vertical_align", "header_line", "page_footer_line",
@@ -327,7 +334,7 @@ def design_for_comparison(design: dict, previous: dict) -> dict:
         "date_labels",
         "hide_bill_to", "hide_sender_name", "service_position", "hide_due_with_terms", "footer_spacing",
         "hide_signoff_name", "show_all_accounts", "pack_sender", "return_line", "logo_offset", "body_font",
-        "header_font", "footer_font",
+        "header_font", "footer_font", "body_pt", "header_pt", "footer_pt",
     }:
         return design
     legacy = {key: value for key, value in design.items() if key not in added}
