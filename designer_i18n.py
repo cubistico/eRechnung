@@ -9,6 +9,8 @@ STRINGS = {
     "design_with_dates": ("Bei den Rechnungsdaten", "With invoice dates"),
     "design_before_note": ("Vor dem Einleitungstext", "Before the introduction"),
     "design_after_note": ("Unter dem Einleitungstext, über den Positionen", "Below the introduction, above items"),
+    "design_hide_due_with_terms": ("Fälligkeitsdatum bei vorhandenem Zahlungstext ausblenden", "Hide due date when payment terms are shown"),
+    "design_due_hint": ("Betrifft nur die Ansicht und das PDF. Datum und Zahlungsbedingungen bleiben in der XML.", "Applies to the preview and PDF only. XML retains the date and terms."),
     "design_open": ("Anpassen", "Customize"),
     "design_title": ("Rechnungsdesign", "Invoice design"),
     "design_subtitle": ("Gestalte deine Rechnung. Änderungen siehst du sofort in der Vorschau.", "Make your invoice your own. See every change in the live preview."),

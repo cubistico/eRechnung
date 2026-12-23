@@ -153,6 +153,8 @@ They are separate from invoice templates for recurring customers and line items.
 
 In **Invoice details**, place the overall service period before or after the introduction (the additional note). Line-level periods remain with their items.
 
+**Invoice details** can hide the due date in the preview and PDF when payment terms are shown. Keep the due date filled in. The XML still contains both fields.
+
 ## Multiple invoice issuers
 
 Use **Add another issuer** at the bottom left of the sender details to create

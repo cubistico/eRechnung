@@ -162,6 +162,8 @@ Rechnungsvorlagen für wiederkehrende Kunden und Positionen getrennt.
 
 Unter **Rechnungsdetails** lässt sich der gesamte Leistungszeitraum vor oder unter den Einleitungstext setzen. Der zusätzliche Hinweis der Rechnung ist dieser Einleitungstext. Zeiträume einzelner Positionen bleiben an der Position.
 
+**Rechnungsdetails** kann das Fälligkeitsdatum in der Vorschau und im PDF ausblenden, wenn ein Zahlungstext vorhanden ist. Die XML enthält weiterhin das Datum und die Zahlungsbedingungen. Lass das Feld „Fällig am“ ausgefüllt.
+
 ## Mehrere Rechnungsaussteller
 
 Über **Weitere Stammdaten anlegen** unten links in den Stammdaten kannst du weitere Profile
