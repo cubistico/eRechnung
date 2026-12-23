@@ -3,6 +3,7 @@
 STRINGS = {
     "design_logo_offset": ("Logo horizontal verschieben (mm)", "Horizontal logo offset (mm)"),
     "design_offset_hint": ("Negative Werte verschieben nach links, positive nach rechts. Der Rand begrenzt den Versatz.", "Negative values move left, positive values move right. The offset stops at the margin."),
+    "design_sender_edge": ("Rechtsbündig richtet die Absenderdaten unabhängig von Größe und Position des Logos am rechten Textrand aus.", "Right alignment keeps sender details at the right text margin regardless of logo size or position."),
     "design_open": ("Anpassen", "Customize"),
     "design_title": ("Rechnungsdesign", "Invoice design"),
     "design_subtitle": ("Gestalte deine Rechnung. Änderungen siehst du sofort in der Vorschau.", "Make your invoice your own. See every change in the live preview."),
