@@ -155,6 +155,8 @@ In **Invoice details**, place the overall service period before or after the int
 
 **Invoice details** can hide the due date in the preview and PDF when payment terms are shown. Keep the due date filled in. The XML still contains both fields.
 
+**Page footer** → **Footer line spacing** applies only to the repeated footer. Follow the layout or choose 1.25 or 1.1.
+
 ## Multiple invoice issuers
 
 Use **Add another issuer** at the bottom left of the sender details to create

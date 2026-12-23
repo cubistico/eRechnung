@@ -164,6 +164,8 @@ Unter **Rechnungsdetails** lässt sich der gesamte Leistungszeitraum vor oder un
 
 **Rechnungsdetails** kann das Fälligkeitsdatum in der Vorschau und im PDF ausblenden, wenn ein Zahlungstext vorhanden ist. Die XML enthält weiterhin das Datum und die Zahlungsbedingungen. Lass das Feld „Fällig am“ ausgefüllt.
 
+**Seitenfuß** → **Zeilenabstand im Seitenfuß** ändert ausschließlich den wiederholten Seitenfuß. Wähle den normalen Layoutabstand, 1,25 oder 1,1.
+
 ## Mehrere Rechnungsaussteller
 
 Über **Weitere Stammdaten anlegen** unten links in den Stammdaten kannst du weitere Profile

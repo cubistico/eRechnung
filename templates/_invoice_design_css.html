@@ -299,6 +299,9 @@ table.items { margin-top: {{ space(5) }}; }
 {% set row_gap_pt = 2 * cell_padding_mm * 72 / 25.4 + cell_gap_px * 72 / 96 %}
 {% set footer_leading = sender_leading + row_gap_pt / sender_pt %}
 {% endif %}
+{% if design.footer_spacing != 'auto' %}
+{% set footer_leading = 1.1 if design.footer_spacing == 'tight' else 1.25 %}
+{% endif %}
 .page-footer { position: running(invoice-footer); width: 100%; font-family: "{{ design.family }}"; font-size: {{ footer_pt }}pt; line-height: {{ footer_leading }}; color: {{ '#444' if legacy_footer else '#1a1a1a' }}; text-align: left; }
 {{ block_rules('.page-footer', 'page_footer') }}
 .page-footer::after { content: "{{ ti.pdf_page }} " counter(page) " {{ ti.pdf_of }} " counter(pages); display: block; margin-top: {{ space(3) }}; color: #666; text-align: right; white-space: nowrap; }

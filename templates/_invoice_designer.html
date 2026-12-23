@@ -288,7 +288,15 @@
             {{ variants('page_footer_vertical_align', [('top', 'top'), ('middle', 'middle'), ('bottom', 'bottom')]) }}
           </div>
           {% endcall %}
-          <div id="design-page-footer-settings" class="design-control-group" hidden>{{ lines('page_footer') }}</div>
+          <div id="design-page-footer-settings" class="design-control-group" hidden>
+          {{ lines('page_footer') }}
+          <label for="design-footer-spacing">{{ t.design_footer_spacing }}</label>
+          <select id="design-footer-spacing" data-setting="footer_spacing">
+            <option value="auto">{{ t.design_footer_auto }}</option>
+            <option value="compact">{{ t.design_footer_compact }}</option>
+            <option value="tight">{{ t.design_footer_tight }}</option>
+          </select>
+          </div>
         </div>
         <div class="design-control-group design-section-reset">
           <button type="button" id="design-reset-section" class="btn-secondary" aria-describedby="design-reset-section-hint" disabled>{{ t.design_reset_general }}</button>
