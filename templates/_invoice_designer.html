@@ -1,4 +1,4 @@
-{% import '_invoice_line_samples.html' as line_samples %}
+{# Modified by cubistico for configurable invoice layouts. #}{% import '_invoice_line_samples.html' as line_samples %}
 {% import '_invoice_layout_icons.html' as layout_icons %}
 {% from '_invoice_control_icons.html' import icon as control_icon %}
 {% macro variants(property, values) %}
@@ -131,6 +131,16 @@
           {% call group(t.design_font) %}
           {{ variants('font', [('sans', 'sans'), ('serif', 'serif')]) }}
           <p id="design-legacy-font" class="design-hint" hidden>{{ t.design_legacy_font }}</p>
+          <details class="design-local-fonts">
+          <summary>{{ t.design_local_fonts }}</summary>
+          <p class="design-hint">{{ t.design_font_hint }}</p>
+          <label for="design-body-font">{{ t.design_body_font }}</label>
+          <input type="text" id="design-body-font" data-setting="body_font" maxlength="80" spellcheck="false">
+          <label for="design-header-font">{{ t.design_header_font }}</label>
+          <input type="text" id="design-header-font" data-setting="header_font" maxlength="80" spellcheck="false">
+          <label for="design-footer-font">{{ t.design_footer_font }}</label>
+          <input type="text" id="design-footer-font" data-setting="footer_font" maxlength="80" spellcheck="false">
+          </details>
           {% endcall %}
           <div class="design-control-group">
           <label for="design-color">{{ t.design_accent }}</label>

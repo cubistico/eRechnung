@@ -1,3 +1,4 @@
+/* Modified by cubistico for configurable invoice layouts. */
 @font-face { font-family: 'IBM Plex Serif'; src: url('fonts/IBMPlexSerif-400.ttf'); font-weight: 400; }
 .design-open { display: inline-flex; align-items: center; justify-content: center; margin: 0; height: 26px; padding: 0 9px; border-radius: 8px; font-size: var(--text-sm); font-weight: 500; line-height: 24px; white-space: nowrap; }
 #invoice-designer { --design-control-height: 34px; --design-control-radius: 7px; --design-control-gap: 6px; --design-sidebar-padding: 20px; width: min(1440px, 96vw); max-width: 96vw; height: 94vh; max-height: 94vh; border: 1px solid var(--line); border-radius: 18px; padding: 0; background: var(--bg); color: var(--ink); box-shadow: 0 20px 100px #0006; }
@@ -148,3 +149,6 @@ html:has(#invoice-designer[open]), body:has(#invoice-designer[open]) { overflow:
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Cpath d='m8 10 4 4 4-4' fill='none' stroke='%236b7280' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); }
 :root[data-theme="dark"] #invoice-designer select {
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Cpath d='m8 10 4 4 4-4' fill='none' stroke='%23aab2bd' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); }
+
+.design-local-fonts { margin-top: 12px; font-size: 13px; }
+.design-local-fonts summary { cursor: pointer; color: var(--ink); }

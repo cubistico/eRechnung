@@ -1,3 +1,4 @@
+# Modified by cubistico for configurable invoice layouts.
 """Lokale Web-App zur Erstellung von ZUGFeRD-E-Rechnungen."""
 from __future__ import annotations
 
@@ -181,6 +182,8 @@ def _patch_cffi_dlopen() -> None:
 
 if FROZEN and sys.platform == "darwin":
     _patch_cffi_dlopen()
+    from desktop_platform import configure_macos_fonts
+    configure_macos_fonts(BASE)
 elif FROZEN and sys.platform == "win32":
     from desktop_platform import configure_windows_runtime
     configure_windows_runtime(RESOURCE_BASE, BASE)

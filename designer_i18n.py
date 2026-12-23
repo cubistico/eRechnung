@@ -1,5 +1,11 @@
+# Modified by cubistico for configurable invoice layouts.
 """German and English copy for the invoice designer."""
 STRINGS = {
+    "design_body_font": ("Rechnungstext", "Invoice body"),
+    "design_header_font": ("Briefkopf", "Letterhead"),
+    "design_footer_font": ("Seitenfuß", "Page footer"),
+    "design_local_fonts": ("Installierte Schriften (optional)", "Installed fonts (optional)"),
+    "design_font_hint": ("Familiennamen eingeben, z. B. Courier New. Nur lokal installierte Schriften mit PDF-Einbettungsrecht verwenden. Fehlende Schriften werden ersetzt.", "Enter family names such as Courier New. Use installed fonts licensed for PDF embedding. Unavailable fonts fall back to the selected typeface."),
     "design_open": ("Anpassen", "Customize"),
     "design_title": ("Rechnungsdesign", "Invoice design"),
     "design_subtitle": ("Gestalte deine Rechnung. Änderungen siehst du sofort in der Vorschau.", "Make your invoice your own. See every change in the live preview."),

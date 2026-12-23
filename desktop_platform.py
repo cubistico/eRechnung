@@ -1,3 +1,4 @@
+# Modified by cubistico for configurable invoice layouts.
 """Platform integration shared by the desktop entry point and Flask routes."""
 import os
 import sys
@@ -12,6 +13,22 @@ def frozen_data_dir(platform: str, home: Path, environ) -> Path:
         local = environ.get("LOCALAPPDATA")
         return (Path(local) if local else home / "AppData" / "Local") / "eRechnung Beta"
     return home / "Library" / "Application Support" / "eRechnung"
+
+
+def configure_macos_fonts(data: Path) -> None:
+    """Let packaged WeasyPrint resolve system and per-user fonts without Homebrew."""
+    if os.environ.get("FONTCONFIG_FILE"):
+        return
+    cache = data / "cache" / "fontconfig"
+    cache.mkdir(parents=True, exist_ok=True)
+    target = cache / "fonts.conf"
+    folders = [Path("/System/Library/Fonts"), Path("/Library/Fonts"), Path.home() / "Library/Fonts"]
+    dirs = "".join(f"<dir>{escape(str(folder))}</dir>" for folder in folders)
+    target.write_text(
+        f"<fontconfig>{dirs}<cachedir>{escape(str(cache))}</cachedir></fontconfig>",
+        encoding="utf-8",
+    )
+    os.environ["FONTCONFIG_FILE"] = str(target)
 
 
 def configure_windows_runtime(resources: Path, data: Path) -> None:

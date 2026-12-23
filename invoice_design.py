@@ -1,3 +1,4 @@
+# Modified by cubistico for configurable invoice layouts.
 """Versioned invoice styles and shared templates; no executable CSS or HTML input."""
 from __future__ import annotations
 
@@ -54,6 +55,9 @@ CHOICES = {
     "page_footer_line": ("top", "none", "bottom", "both"),
 } | LINE_APPEARANCE
 DEFAULT = {key: values[0] for key, values in CHOICES.items()} | {
+    "body_font": "",
+    "header_font": "",
+    "footer_font": "",
     "accent": "#333333", "closing_note": "", "signoff": "", "footer_version": "2",
 }
 # Versioned identities keep assigned built-ins stable when future collections grow.
@@ -261,6 +265,12 @@ def validate_settings(value) -> dict:
     if not isinstance(result["accent"], str) or not re.fullmatch(r"#[0-9a-fA-F]{6}", result["accent"]):
         raise DesignError()
     result["accent"] = result["accent"].lower()
+    # Family names only. Do not accept CSS declarations, URLs or file paths.
+    for field in ("body_font", "header_font", "footer_font"):
+        name = result[field]
+        if not isinstance(name, str) or not re.fullmatch(r"[\w .+-]{0,80}", name):
+            raise DesignError()
+        result[field] = name.strip()
     signoff = result["signoff"]
     if not isinstance(signoff, str) or len(signoff.strip()) > 120 or re.search(r"[\x00-\x1f\x7f-\x9f\u2028\u2029\ud800-\udfff\ufffe\uffff]", signoff):
         raise DesignError("design_signoff_invalid")
@@ -279,6 +289,7 @@ def validate_settings(value) -> dict:
     if "details_line" not in value:
         # Older customized templates always drew a line; the original did not.
         legacy_keys = DEFAULT.keys() - LINE_APPEARANCE.keys() - {
+            "body_font", "header_font", "footer_font",
             "details_line", "details_line_width", "page_footer_style", "page_footer_align", "page_footer_bank_align",
             "footer_version", "page_footer_bank_labels",
             "page_footer_vertical_align", "logo_align", "logo_vertical_align", "header_line", "page_footer_line",
@@ -292,7 +303,10 @@ def validate_settings(value) -> dict:
 def design_for_comparison(design: dict, previous: dict) -> dict:
     """Compare unchanged defaults against 1.5.1 and 1.6.0 snapshots."""
     added = design.keys() - previous.keys()
-    if added not in ({"date_labels"}, _NEW_FOOTER_FIELDS | {"date_labels"}, _NEW_FOOTER_FIELDS):
+    if not added or not added <= _NEW_FOOTER_FIELDS | {
+        "date_labels",
+        "body_font", "header_font", "footer_font",
+    }:
         return design
     legacy = {key: value for key, value in design.items() if key not in added}
     # Undo the migration only if reading that exact design would restore every

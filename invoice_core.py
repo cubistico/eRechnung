@@ -1,3 +1,4 @@
+# Modified by cubistico for configurable invoice layouts.
 """Shared, side-effect-free invoice rendering without application state."""
 from __future__ import annotations
 
@@ -456,6 +457,9 @@ def render_invoice_preview(seller, buyer, inv, items, mode=""):
     compact_header = compact_header_layout(
         str(seller.get("name") or ""), compact_facts, design["font"], gap_mm=3 * design["spacing_scale"],
     ) if design["header"] == "line" else {}
+    if compact_header and (design["header_font"] or design["body_font"]):
+        # The no-wrap optimization measures bundled font files only.
+        compact_header = {"inline": False}
     logo_size = logo_dimensions(seller.get("logo") or "", design)
     title_key = {"381": "pdf_cancel", "384": "pdf_correction", "386": "pdf_prepayment"}.get(
         inv.get("doc_type"), "pdf_invoice",
