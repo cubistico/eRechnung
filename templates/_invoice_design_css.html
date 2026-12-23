@@ -1,4 +1,4 @@
-/* All values come from invoice_design's allowlist, never from arbitrary CSS. */
+{# Modified by cubistico for configurable invoice layouts. #}/* All values come from invoice_design's allowlist, never from arbitrary CSS. */
 {% import '_invoice_line_samples.html' as line_samples %}
 {# Compact is an arrangement; every arrangement shares the chosen spacing. #}
 {% macro space(mm) -%}{{ mm * design.spacing_scale }}mm{%- endmacro %}
@@ -62,6 +62,20 @@ url("data:image/svg+xml,{{ line_samples.hatch_tile(weight, design.accent)|urlenc
 [data-design-header="right"] .brand-mark[data-align="right"] { width: {{ column_mm - sender_shift_mm }}mm; box-sizing: border-box; margin-left: auto; padding-left: {{ label_mm + 2 * gap_mm }}mm; padding-right: {{ cell_gap_px }}px; }
 [data-design-header="right"][data-design-sender-align="left"] .brand-mark[data-align="right"] img { margin-left: 0; margin-right: auto; }
 [data-design-header="right"][data-design-logo-size="large"] .brand-mark[data-align="right"] img { max-width: {{ value_mm - 3 * gap_mm }}mm; }
+{% if logo_dimensions and design.logo_offset != '0' %}
+{# Preserve the original grid anchor and leave at least 5 mm of paper at each edge.
+   A split header shares its row with the sender, so stay inside the left cell. #}
+{% set width = logo_dimensions[0] %}
+{% set split = design.header == 'split' %}
+{% set span = 83 if split else 174 %}
+{% set x = 0 if split or design.logo_align == 'left' else (span - width) / 2 if design.logo_align == 'center' else span - width %}
+{% if design.header == 'right' and design.logo_align == 'right' %}
+{% set x = span - value_mm + sender_shift_mm + 2 * gap_mm if design.sender_align == 'left' else x - gap_mm %}
+{% endif %}
+{% set max_offset = span - x - width + (0 if split else 13) %}
+{% set offset = [[design.logo_offset|int, -13 - x]|max, max_offset]|min %}
+.brand-mark img { position: relative; left: {{ offset }}mm; }
+{% endif %}
 .sender .contact .v { white-space: normal; overflow-wrap: anywhere; }
 .head { gap: 8mm; }
 .sender { max-width: {{ column_mm }}mm; min-width: 0; flex: 1; font-size: {{ sender_pt }}pt; line-height: {{ sender_leading }}; }

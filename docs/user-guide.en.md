@@ -145,6 +145,8 @@ Design changes apply to new exports. Archived PDFs are not restyled. Layout
 templates are saved in `invoice_designs.json` in the data folder and move with it.
 They are separate from invoice templates for recurring customers and line items.
 
+Under **Header** → **Logo**, shift the logo up to 100 mm relative to its alignment. The outer 5 mm stay clear. Split layouts keep it clear of the sender column.
+
 ## Multiple invoice issuers
 
 Use **Add another issuer** at the bottom left of the sender details to create
@@ -423,3 +425,5 @@ supported. Consult your tax adviser about how to handle such services when neede
 - Germany's e-invoicing mandate generally concerns **domestic B2B transactions**. The [Federal Ministry of Finance (German)](https://www.bundesfinanzministerium.de/Content/DE/FAQ/e-rechnung.html) explains transition periods and exemptions. The app can also create invoices for customers abroad.
 - This is a tool, not tax advice. You and your tax adviser are responsible for choosing the correct tax treatment for each case.
 - **Retention / GoBD:** this is an **invoice generator, not an audit-proof archive**. The `output/` folder is a working copy: files can be changed or deleted and there is no audit trail. Keep invoices in an appropriate record-keeping system used for your accounts, such as a GoBD-compliant system or a system managed by your tax adviser. Observe the applicable retention periods under [Section 14b UStG](https://www.gesetze-im-internet.de/ustg_1980/__14b.html) and [Section 147 AO](https://www.gesetze-im-internet.de/ao_1977/__147.html).
+
+<!-- Modified by cubistico for configurable invoice layouts. -->
