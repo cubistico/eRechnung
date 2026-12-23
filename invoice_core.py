@@ -473,8 +473,10 @@ def render_invoice_preview(seller, buyer, inv, items, mode=""):
         date_rows.append((ti["pdf_due"], datefmt_filter(inv["due_date"])))
     labelled_dates = (design["date_labels"] == "on" and design["details"] in ("row", "right")
                       and design["details_align"] == "left")
-    move_service = design["service_position"] != "details" and inv.get("service_start") and inv.get("service_end")
-    service = _supply_detail(inv, computed, ti, labelled=labelled_dates)
+    move_service = design["service_position"] != "details" and (
+        inv.get("doc_type") != "386" or (inv.get("service_start") and inv.get("service_end"))
+    )
+    service = _supply_detail(inv, computed, ti, labelled=labelled_dates or bool(move_service))
     block_label_mm = None
     value_column_mm = None
     if design["date_labels"] == "on":

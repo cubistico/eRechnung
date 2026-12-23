@@ -702,7 +702,8 @@
     // revision context exclusive to the active issuer's current invoice.
     const currentInvoice = designIssuer === config.issuer && $('sample').value === 'current';
     const form = currentInvoice ? new URLSearchParams(new FormData(invoice)) : new URLSearchParams();
-    if (!currentInvoice) for (const key of ['language', 'issue_date', 'due_date']) {
+    if (!currentInvoice) for (const key of ['language', 'issue_date', 'due_date', 'service_start', 'service_end']) {
+      if (key.startsWith('service_') && designIssuer !== config.issuer) continue;
       const field = invoice.elements.namedItem(key);
       if (field && !field.disabled) form.set(key, field.value);
     }
