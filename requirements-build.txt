@@ -1,4 +1,4 @@
 pyinstaller
-pywebview
+pywebview==6.2.1  # Native startup view relies on the Cocoa content-view handoff.
 cairosvg  # Icon und DMG-Hintergrund; benötigt native libcairo
 dmgbuild==2.0.0  # Finder-Layout ohne AppleScript oder GUI-Automation

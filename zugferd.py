@@ -7,17 +7,6 @@ from datetime import date, datetime
 from decimal import ROUND_HALF_UP, Decimal, localcontext
 from typing import Any, cast
 
-from drafthorse.models.accounting import (
-    ApplicableTradeTax,
-    CategoryTradeTax,
-    TradeAllowanceCharge,
-)
-from drafthorse.models.document import Document
-from drafthorse.models.note import IncludedNote
-from drafthorse.models.party import TaxRegistration
-from drafthorse.models.payment import PaymentMeans, PaymentTerms
-from drafthorse.models.tradelines import LineItem
-
 from seller_legal import legal_information
 
 TWO = Decimal("0.01")
@@ -309,6 +298,17 @@ def _xml_decimal(value: Decimal) -> str:
 
 def build_xml(data) -> bytes:
     """EN-16931-konformes CII-XML aus dem Rechnungs-Dict erzeugen."""
+    from drafthorse.models.accounting import (
+        ApplicableTradeTax,
+        CategoryTradeTax,
+        TradeAllowanceCharge,
+    )
+    from drafthorse.models.document import Document
+    from drafthorse.models.note import IncludedNote
+    from drafthorse.models.party import TaxRegistration
+    from drafthorse.models.payment import PaymentMeans, PaymentTerms
+    from drafthorse.models.tradelines import LineItem
+
     seller = data["seller"]
     buyer = data["buyer"]
     inv = data["invoice"]

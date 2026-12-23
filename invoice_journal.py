@@ -5,8 +5,6 @@ from datetime import datetime
 from decimal import Decimal
 from pathlib import Path
 
-from lxml import etree
-
 from invoice_archive import digest
 from zugferd import _safe_parser, extract_xml_from_pdf, has_doctype
 
@@ -28,6 +26,8 @@ def _read(path: Path) -> bytes:
 
 
 def _record(xml: bytes) -> dict:
+    from lxml import etree
+
     if has_doctype(xml):
         raise ValueError("DTD is not supported")
     root = etree.fromstring(xml, _safe_parser())

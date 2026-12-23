@@ -12,8 +12,6 @@ from functools import lru_cache
 from pathlib import Path
 from xml.etree import ElementTree
 
-from PIL import Image, UnidentifiedImageError
-
 FILE_NAME = "invoice_designs.json"
 _NEW_FOOTER_FIELDS = {"footer_version", "page_footer_bank_align", "page_footer_bank_labels"}
 LINE_BLOCKS = ("header", "details", "page_footer")
@@ -138,6 +136,8 @@ def validate_logo(value) -> str:
     match = re.fullmatch(r"data:image/(png|jpeg|svg\+xml);base64,([A-Za-z0-9+/=]+)", value)
     if not match:
         raise DesignError("design_logo_invalid")
+    from PIL import Image, UnidentifiedImageError
+
     try:
         data = base64.b64decode(match[2], validate=True)
         if len(data) > 512 * 1024:
@@ -195,6 +195,8 @@ def _logo_ratio(value: str) -> float | None:
             if not (width > 0 and height > 0):
                 _, _, width, height = map(float, re.split(r"[\s,]+", root.get("viewBox", "").strip()))
         else:
+            from PIL import Image
+
             with Image.open(io.BytesIO(data)) as image:
                 width, height = image.size
         if width > 0 and height > 0 and math.isfinite(width) and math.isfinite(height):
