@@ -109,7 +109,7 @@
   {% include "_invoice_design_css.html" %}
 </style>
 </head>
-{% from "_invoice_bank.html" import bank_details, bank_table %}
+{% from "_invoice_bank.html" import bank_accounts, bank_details, bank_table %}
 <body class="{{ body_class }}" data-design-font="{{ design.font }}" data-design-header="{{ design.header }}" data-design-sender-align="{{ design.sender_align }}" data-design-recipient-align="{{ design.recipient_align }}" data-design-logo-size="{{ design.logo_size }}" data-design-details="{{ design.details }}" data-design-details-align="{{ design.details_align }}" data-design-table="{{ design.table }}" data-design-table-stripes="{{ design.table_stripes }}" data-design-total="{{ design.total }}" data-design-footer="{{ design.footer }}" data-design-density="{{ design.density }}" data-design-footer-position="{{ design.footer_position }}">
   {% if design.footer_position == 'page' %}
     {% include "_invoice_page_footer_v1.html" if legacy_footer else "_invoice_page_footer.html" %}
@@ -235,7 +235,9 @@
   {% endif %}
 
   {% if design.footer_position == 'flow' and has_payment_account %}
-    {% if design.footer == 'compact' and not legacy_footer %}
+    {% if print_accounts|length > 1 %}
+    <div class="pay">{{ bank_accounts(print_accounts, seller, ti) }}</div>
+    {% elif design.footer == 'compact' and not legacy_footer %}
     <div class="pay">{{ bank_details(acct, akind, seller, ti, inline=true) }}</div>
     {% else %}
     <div class="pay">{{ bank_table(acct, akind, seller, ti, cancelled) }}</div>

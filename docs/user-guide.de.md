@@ -172,6 +172,8 @@ Unter **Allgemeine Einstellungen** → **Schrift** → **Installierte Schriften*
 
 Unter **Grußformel** kannst du den Firmennamen unter dem Abschlusstext unabhängig vom Briefkopf ausblenden.
 
+Unter **Seitenfuß** kannst du alle Bankverbindungen auf dem PDF anzeigen. Die Auswahl in der Rechnung legt das erste Konto und die einzige Bankverbindung in der XML fest.
+
 ## Mehrere Rechnungsaussteller
 
 Über **Weitere Stammdaten anlegen** unten links in den Stammdaten kannst du weitere Profile

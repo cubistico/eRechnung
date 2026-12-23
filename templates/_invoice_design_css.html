@@ -283,6 +283,10 @@ table.items { margin-top: {{ space(5) }}; }
 .pay table td { padding-top: {{ space(0.2) }}; padding-bottom: {{ space(0.2) }}; }
 .signoff { margin-top: {{ space(6) }}; }
 .signoff .name { margin-top: {{ space(1) }}; }
+{% if print_accounts|length > 1 %}
+.payment-account { break-inside: avoid; overflow-wrap: anywhere; }
+.payment-account + .payment-account { margin-top: {{ space(1.5) }}; }
+{% endif %}
 .pay table { width: 100%; table-layout: fixed; }
 .pay .k { width: 25mm; white-space: normal; }
 .closing-note { margin-top: {{ space(6) }}; white-space: pre-wrap; overflow-wrap: anywhere; orphans: 2; widows: 2; }

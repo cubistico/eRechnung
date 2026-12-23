@@ -24,6 +24,8 @@ STRINGS = {
     "design_font_hint": ("Familiennamen eingeben, z. B. Courier New. Nur lokal installierte Schriften mit PDF-Einbettungsrecht verwenden. Fehlende Schriften werden ersetzt.", "Enter family names such as Courier New. Use installed fonts licensed for PDF embedding. Unavailable fonts fall back to the selected typeface."),
     "design_hide_signoff_name": ("Firmennamen unter der Grußformel ausblenden", "Hide company name below sign-off"),
     "design_sender_edge": ("Rechtsbündig richtet die Absenderdaten unabhängig von Größe und Position des Logos am rechten Textrand aus.", "Right alignment keeps sender details at the right text margin regardless of logo size or position."),
+    "design_show_all_accounts": ("Alle Bankverbindungen im PDF anzeigen", "Show all bank accounts on the PDF"),
+    "design_accounts_hint": ("Das ausgewählte Konto steht zuerst. Nur dieses Konto wird in die XML übernommen.", "The selected account appears first. Only that account is included in the XML."),
     "design_open": ("Anpassen", "Customize"),
     "design_title": ("Rechnungsdesign", "Invoice design"),
     "design_subtitle": ("Gestalte deine Rechnung. Änderungen siehst du sofort in der Vorschau.", "Make your invoice your own. See every change in the live preview."),

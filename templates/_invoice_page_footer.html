@@ -1,4 +1,4 @@
-{% from "_invoice_bank.html" import labelled_bank, separated_values %}
+{# Modified by cubistico for configurable invoice layouts. #}{% from "_invoice_bank.html" import labelled_bank, separated_values %}
 {% set fields = company.rows or {} %}
 {% set style = design.page_footer_style %}
 {% set tax_number = seller.tax_number if seller.get('show_tax_number', True) else '' %}
@@ -23,7 +23,12 @@
   {% endfor %}
 {% endmacro %}
 {% macro bank_column() %}
-  {% if has_payment_account %}<td class="footer-bank">{{ bank_details(acct, akind, seller, ti) }}</td>{% endif %}
+  {% if has_payment_account %}
+    <td class="footer-bank">
+      {% if print_accounts|length > 1 %}{{ bank_accounts(print_accounts, seller, ti) }}
+      {% else %}{{ bank_details(acct, akind, seller, ti) }}{% endif %}
+    </td>
+  {% endif %}
 {% endmacro %}
 {% macro contact_column() %}
   {% if contact %}
@@ -94,7 +99,9 @@
       </td>
       {% if has_payment_account %}
         <td class="footer-bank">
-          {% if design.page_footer_bank_align == 'left' and design.page_footer_bank_labels == 'on' %}
+          {% if print_accounts|length > 1 %}
+            {{ bank_accounts(print_accounts, seller, ti) }}
+          {% elif design.page_footer_bank_align == 'left' and design.page_footer_bank_labels == 'on' %}
             {{ labelled_bank(acct, akind, seller, ti) }}
           {% else %}
             {{ bank_details(acct, akind, seller, ti, combine_bank=not fields.managing_directors) }}

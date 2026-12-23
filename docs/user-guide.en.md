@@ -163,6 +163,8 @@ Under **General settings** → **Font** → **Installed fonts**, enter local fam
 
 Under **Sign-off**, hide the company name below the closing text independently of the letterhead.
 
+Under **Page footer**, show all accounts on the PDF. The account selected on the invoice comes first and remains the only account in the XML.
+
 ## Multiple invoice issuers
 
 Use **Add another issuer** at the bottom left of the sender details to create

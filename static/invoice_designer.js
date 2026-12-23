@@ -708,6 +708,10 @@
       if (field && !field.disabled) form.set(key, field.value);
     }
     form.set('issuer', designIssuer);
+    if (!currentInvoice && designIssuer === config.issuer && draft.show_all_accounts === 'on') {
+      const account = invoice.elements.namedItem('bank_account');
+      if (account?.value) form.set('bank_account', account.value);
+    }
     form.set('design', JSON.stringify(draft)); form.set('design_scope', state.scope); form.set('design_sample', $('sample').value);
     form.set('design_sample_extra', $('sample-extra').checked ? '1' : '0');
     form.set('design_logo', $('logo-preview').value);

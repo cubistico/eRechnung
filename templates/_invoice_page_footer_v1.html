@@ -1,4 +1,4 @@
-{% macro contact_details() %}
+{# Modified by cubistico for configurable invoice layouts. #}{% macro contact_details() %}
   <div class="footer-contact">
     <table>
       {% if seller.phone %}<tr><td class="k">{{ ti.phone }}</td><td class="v">{{ seller.phone }}</td></tr>{% endif %}
@@ -20,7 +20,8 @@
       {% if design.page_footer_style == 'two_columns' %}{{ contact_details() }}{% endif %}
     </td>
     <td class="footer-bank">
-      {% if has_payment_account %}{{ bank_table(acct, akind, seller, ti, cancelled) }}{% endif %}
+      {% if print_accounts|length > 1 %}{{ bank_accounts(print_accounts, seller, ti) }}
+      {% elif has_payment_account %}{{ bank_table(acct, akind, seller, ti, cancelled) }}{% endif %}
     </td>
     {% if design.page_footer_style != 'two_columns' %}<td>{{ contact_details() }}</td>{% endif %}
   </tr></table>
