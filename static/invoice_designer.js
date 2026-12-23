@@ -127,6 +127,7 @@
     $('recipient-alignment').hidden = draft.header !== 'right';
     const senderBlock = ['right', 'split'].includes(draft.header);
     $('sender-alignment').hidden = !senderBlock;
+    $('pack-sender').closest('label').hidden = draft.header !== 'right' || draft.sender_align !== 'left' || draft.logo_align !== 'right';
     $('logo-alignment').hidden = draft.header === 'split';
     dialog.querySelectorAll('[data-property="logo_align"]').forEach(button => { button.disabled = draft.header === 'split'; });
     $('logo-vertical-alignment').hidden = draft.header !== 'split';

@@ -1,9 +1,10 @@
-<!doctype html>
+{# Modified by cubistico for configurable invoice layouts. #}<!doctype html>
 {% set cancelled = inv.doc_type == '381' %}
 {% set legacy_footer = design.footer_version == '1' %}
 {% set acct = bank if bank else {'iban': seller.iban, 'bic': seller.bic, 'bank_name': seller.bank_name, 'account_name': seller.account_name, 'account_number': seller.account_number, 'routing': seller.routing, 'swift': seller.swift, 'kind': seller.bank_kind} %}
 {% set akind = acct.kind or ('intl' if acct.account_number else 'iban') %}
 {% set has_payment_account = (akind == 'intl' and acct.account_number) or (akind != 'intl' and acct.iban) %}
+{% set packed = design.pack_sender == 'on' and design.header == 'right' and design.sender_align == 'left' and design.logo_align == 'right' and (not seller.logo or logo_dimensions) %}
 <html lang="{{ inv.language }}" class="{{ body_class }}">
 <head>
 <meta charset="utf-8">
@@ -112,7 +113,7 @@
   {% if seller.logo %}<div class="brand-mark" data-align="{{ design.logo_align }}"><img src="{{ seller.logo }}" alt=""></div>{% endif %}
   {% endmacro %}
   <section data-design-module="header">
-  {% if design.header != 'split' %}{{ brand_mark() }}{% endif %}
+  {% if design.header != 'split' and not packed %}{{ brand_mark() }}{% endif %}
   <div class="head">
     {% if design.header == 'split' %}<div class="recipient-column">{{ brand_mark() }}{% endif %}
     <div class="recipient">
@@ -140,6 +141,9 @@
       {% endif %}</tr>
       {% endmacro %}
       <table class="contact">
+        {% if packed and seller.logo %}
+        <tr class="sender-logo"><td></td><td>{{ brand_mark() }}</td></tr>
+        {% endif %}
         <tr><td class="k"></td><td class="v name">{{ seller.name }}</td></tr>
         {% if seller.subtitle %}<tr><td class="k"></td><td class="v subtitle">{{ seller.subtitle }}</td></tr>{% endif %}
         <tr><td class="k"></td><td class="v gap">{{ seller.address_line }}</td></tr>

@@ -62,7 +62,7 @@ url("data:image/svg+xml,{{ line_samples.hatch_tile(weight, design.accent)|urlenc
 [data-design-header="right"] .brand-mark[data-align="right"] { width: {{ column_mm - sender_shift_mm }}mm; box-sizing: border-box; margin-left: auto; padding-left: {{ label_mm + 2 * gap_mm }}mm; padding-right: {{ cell_gap_px }}px; }
 [data-design-header="right"][data-design-sender-align="left"] .brand-mark[data-align="right"] img { margin-left: 0; margin-right: auto; }
 [data-design-header="right"][data-design-logo-size="large"] .brand-mark[data-align="right"] img { max-width: {{ value_mm - 3 * gap_mm }}mm; }
-{% if logo_dimensions and design.logo_offset != '0' %}
+{% if logo_dimensions and design.logo_offset != '0' and not packed %}
 {# Preserve the original grid anchor and leave at least 5 mm of paper at each edge.
    A split header shares its row with the sender, so stay inside the left cell. #}
 {% set width = logo_dimensions[0] %}
@@ -101,6 +101,22 @@ url("data:image/svg+xml,{{ line_samples.hatch_tile(weight, design.accent)|urlenc
 .sender-fact-label { white-space: nowrap; margin-right: 2mm; color: #666; }
 .sender .contact .k { width: {{ label_mm }}mm; white-space: normal; }
 .recipient { overflow-wrap: anywhere; min-width: 0; flex: 1; }
+{% if packed %}
+{# Shrink the contact table to the larger of its text and the offset logo.
+   Both share the value column, including when a local font is used. #}
+.sender .contact { width: auto; table-layout: auto; margin-left: auto; max-width: 100%; border-spacing: 0 {{ cell_gap_px }}px; }
+.sender .contact .k { width: auto; padding-right: 2mm; }
+{% if logo_dimensions %}
+{% set dx = [[design.logo_offset|int, 61 - logo_dimensions[0]]|min, -83]|max %}
+.sender .addr-label { display: none; }
+.recipient { padding-top: {{ logo_dimensions[1] + 5 * design.spacing_scale }}mm; }
+.sender .contact .sender-logo td { padding: 0; }
+[data-design-header="right"] .sender-logo .brand-mark[data-align="right"] {
+  width: {{ [0, logo_dimensions[0] + dx]|max }}mm; padding: 0; margin: 0 0 {{ space(5) }};
+}
+.sender-logo .brand-mark img { position: relative; left: {{ dx }}mm; }
+{% endif %}
+{% endif %}
 .invoice-line, .intro, .closing, .signoff { overflow-wrap: anywhere; }
 .invoice-line { break-inside: avoid; }
 .totals > div { gap: 5mm; break-inside: avoid; }

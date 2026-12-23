@@ -147,6 +147,8 @@ They are separate from invoice templates for recurring customers and line items.
 
 Under **Header** → **Logo**, shift the logo up to 100 mm relative to its alignment. The outer 5 mm stay clear. Split layouts keep it clear of the sender column.
 
+In **Header**, with left-aligned sender text and a right-hand logo, align the whole group to the right margin. The wider of the text and the offset logo determines the edge.
+
 ## Multiple invoice issuers
 
 Use **Add another issuer** at the bottom left of the sender details to create

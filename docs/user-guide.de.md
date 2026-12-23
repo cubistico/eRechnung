@@ -156,6 +156,8 @@ Rechnungsvorlagen für wiederkehrende Kunden und Positionen getrennt.
 
 Unter **Kopfzeile** → **Logo** verschiebst du das Logo relativ zur gewählten Ausrichtung um bis zu 100 mm in beide Richtungen. Die äußeren 5 mm bleiben frei. Beim geteilten Kopf endet der Versatz rechts an der Absenderspalte.
 
+Unter **Kopfzeile** kannst du bei linksbündigem Absender und rechts platziertem Logo den gesamten Block an den rechten Rand rücken. Der längste Text oder das Logo bestimmt die rechte Kante.
+
 ## Mehrere Rechnungsaussteller
 
 Über **Weitere Stammdaten anlegen** unten links in den Stammdaten kannst du weitere Profile

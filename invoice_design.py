@@ -53,6 +53,7 @@ CHOICES = {
     "page_footer_bank_labels": ("off", "on"),
     "page_footer_vertical_align": ("top", "middle", "bottom"),
     "page_footer_line": ("top", "none", "bottom", "both"),
+    "pack_sender": ("off", "on"),
 } | LINE_APPEARANCE
 DEFAULT = {key: values[0] for key, values in CHOICES.items()} | {
     "logo_offset": "0",
@@ -285,7 +286,7 @@ def validate_settings(value) -> dict:
     if "details_line" not in value:
         # Older customized templates always drew a line; the original did not.
         legacy_keys = DEFAULT.keys() - LINE_APPEARANCE.keys() - {
-            "logo_offset",
+            "pack_sender", "logo_offset",
             "details_line", "details_line_width", "page_footer_style", "page_footer_align", "page_footer_bank_align",
             "footer_version", "page_footer_bank_labels",
             "page_footer_vertical_align", "logo_align", "logo_vertical_align", "header_line", "page_footer_line",
@@ -301,7 +302,7 @@ def design_for_comparison(design: dict, previous: dict) -> dict:
     added = design.keys() - previous.keys()
     if not added or not added <= _NEW_FOOTER_FIELDS | {
         "date_labels",
-        "logo_offset",
+        "pack_sender", "logo_offset",
     }:
         return design
     legacy = {key: value for key, value in design.items() if key not in added}
