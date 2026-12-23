@@ -166,6 +166,8 @@ Unter **Rechnungsdetails** lässt sich der gesamte Leistungszeitraum vor oder un
 
 **Seitenfuß** → **Zeilenabstand im Seitenfuß** ändert ausschließlich den wiederholten Seitenfuß. Wähle den normalen Layoutabstand, 1,25 oder 1,1.
 
+Unter **Kopfzeile** → **Logo** verschiebst du das Logo relativ zur gewählten Ausrichtung um bis zu 100 mm in beide Richtungen. Die äußeren 5 mm bleiben frei. Beim geteilten Kopf endet der Versatz rechts an der Absenderspalte.
+
 ## Mehrere Rechnungsaussteller
 
 Über **Weitere Stammdaten anlegen** unten links in den Stammdaten kannst du weitere Profile

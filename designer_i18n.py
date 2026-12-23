@@ -15,6 +15,8 @@ STRINGS = {
     "design_footer_auto": ("Wie im Layout", "Follow layout"),
     "design_footer_tight": ("Eng (1,1)", "Tight (1.1)"),
     "design_footer_compact": ("Kompakt (1,25)", "Compact (1.25)"),
+    "design_logo_offset": ("Logo horizontal verschieben (mm)", "Horizontal logo offset (mm)"),
+    "design_offset_hint": ("Negative Werte verschieben nach links, positive nach rechts. Der Rand begrenzt den Versatz.", "Negative values move left, positive values move right. The offset stops at the margin."),
     "design_open": ("Anpassen", "Customize"),
     "design_title": ("Rechnungsdesign", "Invoice design"),
     "design_subtitle": ("Gestalte deine Rechnung. Änderungen siehst du sofort in der Vorschau.", "Make your invoice your own. See every change in the live preview."),

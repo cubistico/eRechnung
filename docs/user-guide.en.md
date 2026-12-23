@@ -157,6 +157,8 @@ In **Invoice details**, place the overall service period before or after the int
 
 **Page footer** → **Footer line spacing** applies only to the repeated footer. Follow the layout or choose 1.25 or 1.1.
 
+Under **Header** → **Logo**, shift the logo up to 100 mm relative to its alignment. The outer 5 mm stay clear. Split layouts keep it clear of the sender column.
+
 ## Multiple invoice issuers
 
 Use **Add another issuer** at the bottom left of the sender details to create

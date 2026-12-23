@@ -201,6 +201,9 @@
           <h5>{{ t.design_logo_vertical_align }}</h5>
           {{ variants('logo_vertical_align', [('top', 'top'), ('middle', 'middle'), ('bottom', 'bottom')]) }}
           </div>
+          <label for="design-logo-offset">{{ t.design_logo_offset }}</label>
+          <input type="number" id="design-logo-offset" data-setting="logo_offset" min="-100" max="100" step="1" aria-describedby="design-offset-hint">
+          <p id="design-offset-hint" class="design-hint">{{ t.design_offset_hint }}</p>
           <h5>{{ t.design_logo_size }}</h5>
           {{ variants('logo_size', [('small', 'small'), ('standard', 'standard_size'), ('large', 'large')]) }}
           {% endcall %}
