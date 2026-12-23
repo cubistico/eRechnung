@@ -1,5 +1,8 @@
+# Modified by cubistico for configurable invoice layouts.
 """German and English copy for the invoice designer."""
 STRINGS = {
+    "design_return_line": ("Absenderzeile für Fensterumschläge", "Return address for window envelopes"),
+    "design_return_hint": ("Leer lassen zum Ausblenden. Prüfe den Sitz im Umschlag mit einem Testdruck.", "Leave blank to hide. Check the fit with a test print."),
     "design_open": ("Anpassen", "Customize"),
     "design_title": ("Rechnungsdesign", "Invoice design"),
     "design_subtitle": ("Gestalte deine Rechnung. Änderungen siehst du sofort in der Vorschau.", "Make your invoice your own. See every change in the live preview."),

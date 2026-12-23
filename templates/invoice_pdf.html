@@ -1,4 +1,4 @@
-<!doctype html>
+{# Modified by cubistico for configurable invoice layouts. #}<!doctype html>
 {% set cancelled = inv.doc_type == '381' %}
 {% set legacy_footer = design.footer_version == '1' %}
 {% set acct = bank if bank else {'iban': seller.iban, 'bic': seller.bic, 'bank_name': seller.bank_name, 'account_name': seller.account_name, 'account_number': seller.account_number, 'routing': seller.routing, 'swift': seller.swift, 'kind': seller.bank_kind} %}
@@ -116,6 +116,7 @@
   <div class="head">
     {% if design.header == 'split' %}<div class="recipient-column">{{ brand_mark() }}{% endif %}
     <div class="recipient">
+      {% if design.return_line %}<div class="return-line">{{ design.return_line }}</div>{% endif %}
       <div class="addr-label">{{ ti.pdf_bill_to }}</div>
       <div class="name">{{ buyer.name }}</div>
       {% if buyer.contact %}<div>{{ buyer.contact }}</div>{% endif %}

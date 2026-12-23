@@ -1,4 +1,4 @@
-/* All values come from invoice_design's allowlist, never from arbitrary CSS. */
+{# Modified by cubistico for configurable invoice layouts. #}/* All values come from invoice_design's allowlist, never from arbitrary CSS. */
 {% import '_invoice_line_samples.html' as line_samples %}
 {# Compact is an arrangement; every arrangement shares the chosen spacing. #}
 {% macro space(mm) -%}{{ mm * design.spacing_scale }}mm{%- endmacro %}
@@ -87,6 +87,10 @@ url("data:image/svg+xml,{{ line_samples.hatch_tile(weight, design.accent)|urlenc
 .sender-fact-label { white-space: nowrap; margin-right: 2mm; color: #666; }
 .sender .contact .k { width: {{ label_mm }}mm; white-space: normal; }
 .recipient { overflow-wrap: anywhere; min-width: 0; flex: 1; }
+{% if design.return_line %}
+.recipient .return-line { font-size: 7pt; line-height: 1.25; border-bottom: .5pt solid currentColor;
+  margin: 0 0 1.5mm; padding-bottom: .6mm; overflow-wrap: anywhere; }
+{% endif %}
 .invoice-line, .intro, .closing, .signoff { overflow-wrap: anywhere; }
 .invoice-line { break-inside: avoid; }
 .totals > div { gap: 5mm; break-inside: avoid; }

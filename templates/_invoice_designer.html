@@ -1,4 +1,4 @@
-{% import '_invoice_line_samples.html' as line_samples %}
+{# Modified by cubistico for configurable invoice layouts. #}{% import '_invoice_line_samples.html' as line_samples %}
 {% import '_invoice_layout_icons.html' as layout_icons %}
 {% from '_invoice_control_icons.html' import icon as control_icon %}
 {% macro variants(property, values) %}
@@ -186,6 +186,9 @@
           <h5>{{ t.design_recipient_align }}</h5>
           {{ variants('recipient_align', [('top', 'top'), ('middle', 'middle'), ('bottom', 'bottom')]) }}
           {% endcall %}
+          <label for="design-return-line">{{ t.design_return_line }}</label>
+          <input type="text" id="design-return-line" data-setting="return_line" maxlength="120" spellcheck="false">
+          <p class="design-hint">{{ t.design_return_hint }}</p>
           {% call group(t.design_logo) %}
           <div id="design-logo-alignment">
           <h5>{{ t.design_logo_align }}</h5>
