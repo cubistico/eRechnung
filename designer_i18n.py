@@ -2,7 +2,7 @@
 """German and English copy for the invoice designer."""
 STRINGS = {
     "design_body_font": ("Rechnungstext", "Invoice body"),
-    "design_header_font": ("Briefkopf", "Letterhead"),
+    "design_header_font": ("Briefkopf (Absender)", "Letterhead (sender)"),
     "design_footer_font": ("Seitenfuß", "Page footer"),
     "design_local_fonts": ("Installierte Schriften (optional)", "Installed fonts (optional)"),
     "design_font_hint": ("Familiennamen eingeben, z. B. Courier New. Nur lokal installierte Schriften mit PDF-Einbettungsrecht verwenden. Fehlende Schriften werden ersetzt.", "Enter family names such as Courier New. Use installed fonts licensed for PDF embedding. Unavailable fonts fall back to the selected typeface."),
