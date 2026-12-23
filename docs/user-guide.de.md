@@ -10,6 +10,7 @@ Download, Voraussetzungen, Installation und App-Build stehen zusammen in der
 - [Sprache](#sprache-deutsch--englisch)
 - [Rechnungsformate](#was-erzeugt-wird)
 - [Käuferreferenz und Bestellnummer](#käuferreferenz-und-bestellnummer)
+- [Live-Vorschau](#live-vorschau)
 - [Rechnungsdesign und Logo](#rechnungsdesign-und-logo)
 - [Mehrere Rechnungsaussteller](#mehrere-rechnungsaussteller)
 - [Änderungen bestätigen](#änderungen-bestätigen)
@@ -70,6 +71,17 @@ Beim Laden einer Vorlage, Korrektur, eines Stornos oder einer Überarbeitung wir
 eine gespeicherte Bestellnummer übernommen und das Feld automatisch eingeblendet.
 **Entfernen** leert das Feld und klappt es ein. Ganz neue Rechnungen starten ohne
 Bestellnummer. Alte Werte aus der Käuferreferenz werden nicht automatisch verschoben.
+
+## Live-Vorschau
+
+In großen Fenstern wächst die **Live-Vorschau** rechts neben dem Formular mit.
+Bei geringer Fensterhöhe verkleinert die App das Blatt, damit die Schaltflächen
+und der Hinweis „Lokal erzeugt“ sichtbar bleiben. In schmalen Fenstern findest
+du die Vorschau unter dem Formular.
+
+Die Live-Vorschau zeigt ein A4-Blatt. Um alle Seiten und die genauen
+Seitenumbrüche im PDF zu prüfen, klicke oben rechts in der Vorschau auf
+**⤢ In Originalgröße öffnen**.
 
 ## Rechnungsdesign und Logo
 
