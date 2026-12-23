@@ -116,6 +116,65 @@ def test_issuer_switch_protects_partial_drafts_without_prompting_on_defaults(liv
     assert page.evaluate('invoiceHasContent()')
 
 
+def test_live_preview_fits_the_viewport_and_resizes_with_height(live_page):
+    from playwright.sync_api import expect
+
+    page = open_editor(live_page)
+    column = page.locator('.preview-col')
+    frame = page.locator('#preview-frame')
+    expect(page.frame_locator('#preview-frame').locator('[data-design-module="header"]')).to_be_visible()
+
+    def check_desktop():
+        # Intersection checks also catch clipping inside the preview's overflow wrapper.
+        for element in (frame, page.locator('#generate-btn'), page.locator('#settings-toggle'),
+                        page.locator('.preview-note')):
+            expect(element).to_be_in_viewport(ratio=0.995)
+        left, right = page.locator('.form-pane').bounding_box(), column.bounding_box()
+        assert right['x'] >= left['x'] + left['width']
+        assert right['width'] >= 420
+        sheet = frame.bounding_box()
+        assert abs(sheet['height'] - sheet['width'] * 297 / 210) < 1
+        return right['width'], sheet['width']
+
+    page.set_viewport_size({'width': 1728, 'height': 1084})
+    page.wait_for_function("document.querySelector('#preview-frame').getBoundingClientRect().width > 420")
+    large_column, large_sheet = check_desktop()
+    page.set_viewport_size({'width': 1728, 'height': 800})
+    small_column, small_sheet = check_desktop()
+    assert small_column < large_column and small_sheet < large_sheet
+    page.evaluate('window.scrollTo(0, 400)')
+    assert check_desktop() == (small_column, small_sheet)
+    page.locator('.disclaimer > summary').click()
+    page.evaluate('window.scrollTo(0, document.body.scrollHeight)')
+    expect(column).to_be_in_viewport(ratio=1)
+
+    page.evaluate('window.scrollTo(0, 0)')
+    page.set_viewport_size({'width': 1101, 'height': 900})
+    check_desktop()
+    page.set_viewport_size({'width': 1100, 'height': 900})
+    form = page.locator('.form-pane').bounding_box()
+    assert column.bounding_box()['y'] >= form['y'] + form['height']
+
+
+def test_short_window_fits_archive_pdf_but_keeps_xml_full_width(live_page):
+    from playwright.sync_api import expect
+
+    page = open_editor(live_page)
+    page.set_viewport_size({'width': 1280, 'height': 720})
+    page.locator('#settings-toggle').click()
+    frame = page.locator('#preview-frame')
+    wrap = page.locator('.preview-frame-wrap')
+    # Check the viewer's geometry independently of native PDF plugin support.
+    page.evaluate("showInvoicePreview('about:blank', 'Example', 'pdf')")
+    expect(frame).to_be_in_viewport(ratio=0.995)
+    sheet, area = frame.bounding_box(), wrap.bounding_box()
+    assert sheet['width'] < area['width']
+    assert abs(sheet['height'] - sheet['width'] * 297 / 210) < 1
+    assert abs(2 * (sheet['x'] - area['x']) + sheet['width'] - area['width']) < 1
+    page.evaluate("showInvoicePreview('about:blank', 'Example', 'xml')")
+    assert frame.bounding_box()['width'] == wrap.bounding_box()['width']
+
+
 def test_long_invoice_previews_preserve_repeated_and_hidden_fields(live_page, fast_generation):
     page = open_editor(live_page)
     with page.expect_response(lambda r: '/preview-html' in r.url and 'Stra%C3%9Fe' in (r.request.post_data or '')) as mini:

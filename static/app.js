@@ -1012,24 +1012,45 @@ let _previewLastKey = null;
 let _drawerAbort = null;
 const A4_W = 794; // 210 mm bei 96 dpi – logische Breite der Mini-Vorschau
 const A4_H = 1123; // 297 mm bei 96 dpi – A4-Höhe (eine Seite)
+function fitPreviewColumn(col, wrap) {
+  // Das gestapelte Layout nutzt wie bisher die volle Formularbreite.
+  const style = getComputedStyle(col);
+  if (style.position !== "sticky") return Infinity;
+
+  // Vom ursprünglichen Layout-Start aus messen. Die Sticky-Position ändert
+  // sich beim Scrollen, die Größe des Blatts soll dabei konstant bleiben.
+  const layout = col.parentElement;
+  const controls = col.getBoundingClientRect().height - wrap.getBoundingClientRect().height;
+  const room = document.documentElement.clientHeight - layout.offsetTop - 2 * parseFloat(style.marginTop);
+  const height = Math.max(120, room - controls);
+  const borders = col.clientWidth - wrap.clientWidth;
+  const width = Math.floor(height * A4_W / A4_H) + borders + "px";
+  if (layout.style.getPropertyValue("--preview-width") !== width) {
+    layout.style.setProperty("--preview-width", width);
+  }
+  return height;
+}
+
 function scaleMiniPreview() {
   const frame = document.getElementById("preview-frame");
   const inner = frame && frame.parentElement;
   const wrap = inner && inner.parentElement;
   if (!frame || !inner || !wrap) return;
+  const available = previewColEl ? fitPreviewColumn(previewColEl, wrap) : Infinity;
   const wrapW = wrap.clientWidth;
-  const isPdf = !!frame.dataset.previewType; // Archived PDFs and XML text size themselves.
-  // Nur bei tatsächlicher Breitenänderung neu skalieren -> verhindert eine
-  // ResizeObserver-Rückkopplung (Zittern beim Öffnen, bevor das Layout steht).
-  if (wrapW <= 0 || (wrapW === scaleMiniPreview._lastW && isPdf === scaleMiniPreview._lastPdf)) return;
-  scaleMiniPreview._lastW = wrapW;
-  scaleMiniPreview._lastPdf = isPdf;
-  const s = wrapW / A4_W;
-  // Der PDF-Viewer passt die Seite selbst ein; seine Bedienelemente nicht skalieren.
-  frame.style.width = (isPdf ? wrapW : A4_W) + "px";
-  frame.style.height = (isPdf ? A4_H * s : A4_H) + "px";
-  frame.style.transform = isPdf ? "none" : "scale(" + s + ")";
-  inner.style.height = A4_H * s + "px";
+  if (wrapW <= 0) return;
+  const pageWidth = Math.min(wrapW, available * A4_W / A4_H);
+  const scale = pageWidth / A4_W;
+  const height = A4_H * scale;
+  // Archiv-PDFs selbst auf die Blattbreite einpassen lassen. Nur die
+  // HTML-Vorschau skalieren, für XML die volle Spaltenbreite nutzen.
+  const type = frame.dataset.previewType;
+  const width = type === "xml" ? wrapW : pageWidth;
+  frame.style.width = (type ? width : A4_W) + "px";
+  frame.style.height = (type ? height : A4_H) + "px";
+  frame.style.transform = type ? "none" : "scale(" + scale + ")";
+  inner.style.width = width + "px";
+  inner.style.height = height + "px";
 }
 // force=true erzwingt ein Rendern trotz unveränderter Eingabe (z. B. nachdem sich
 // die Stammdaten geändert haben – die stecken nicht im invoice-form-FormData).
@@ -1989,26 +2010,15 @@ syncUnitDisplay(document.getElementById("bank-account-select"));
 const previewFrameEl = document.getElementById("preview-frame");
 if (previewFrameEl) previewFrameEl.addEventListener("load", function () { scaleMiniPreview(); checkMiniPages(); });
 window.addEventListener("resize", scaleMiniPreview);
-// Spaltenbreite beobachten: neu skalieren, wenn sich die Layout-Breite ändert
-// (Settle nach (Sprach-)Reload, Fonts) – nicht nur bei window.resize.
-// WICHTIG: die STABILE Spalte (.preview-col) beobachten, nicht .preview-frame-wrap –
-// deren Größe wird von der Skalierung beeinflusst (Rückkopplung -> Zittern).
-// Only width changes matter. Suspend observation while applying the fit: WebKit
-// can otherwise report a resize loop as the initial iframe height settles.
+// Zeilenumbrüche in Titeln, Buttons und Hinweis können den Platz für A4
+// ändern. Änderungen erst im nächsten Frame anwenden (WebKit-Resize-Schleife).
 const previewColEl = previewFrameEl && previewFrameEl.closest(".preview-col");
 if (previewColEl && window.ResizeObserver) {
-  let observedWidth = -1;
-  const previewSizeObserver = new ResizeObserver(entries => {
-    const width = entries[0].contentRect.width;
-    if (width === observedWidth) return;
-    observedWidth = width;
-    previewSizeObserver.unobserve(previewColEl);
-    requestAnimationFrame(() => {
-      scaleMiniPreview();
-      previewSizeObserver.observe(previewColEl);
-    });
-  });
-  previewSizeObserver.observe(previewColEl);
+  const previewSizeObserver = new ResizeObserver(() => requestAnimationFrame(scaleMiniPreview));
+  previewSizeObserver.observe(document.querySelector("header"));
+  for (const element of previewColEl.querySelectorAll(".preview-head, .preview-actions, .preview-note")) {
+    previewSizeObserver.observe(element);
+  }
 }
 // Nach dem Laden der Schriften erneut skalieren (Layout kann sich noch verschieben).
 if (document.fonts && document.fonts.ready) document.fonts.ready.then(scaleMiniPreview);
