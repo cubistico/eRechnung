@@ -170,6 +170,8 @@ Unter **Kopfzeile** → **Logo** verschiebst du das Logo relativ zur gewählten 
 
 Unter **Allgemeine Einstellungen** → **Schrift** → **Installierte Schriften** wählst du lokale Schriftfamilien für Rechnungstext, Briefkopf und Seitenfuß. Leere Kopf- und Fußfelder übernehmen die Textschrift. Die gewählte Standardschrift dient als Ersatz. Installiere die Schriften auf jedem Rechner und prüfe den PDF-Umbruch und die Einbettungsrechte.
 
+Unter **Grußformel** kannst du den Firmennamen unter dem Abschlusstext unabhängig vom Briefkopf ausblenden.
+
 ## Mehrere Rechnungsaussteller
 
 Über **Weitere Stammdaten anlegen** unten links in den Stammdaten kannst du weitere Profile

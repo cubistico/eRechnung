@@ -14,3 +14,13 @@ def test_sender_name_only_hidden_with_logo(header):
     seller.pop("logo")
     html, _ = render_invoice_preview(seller, buyer, inv, items)
     assert seller["name"] in html.split("</section>", 1)[0]
+
+
+def test_signoff_name_is_independent_of_header_and_logo():
+    from lxml import html
+
+    args = spacing_invoice({"hide_signoff_name": "on", "signoff": "Vielen Dank!"})
+    args[0].pop("logo", None)
+    root = html.fromstring(render_invoice_preview(*args)[0])
+    assert root.xpath('//div[@class="signoff"]')[0].text_content().strip() == "Vielen Dank!"
+    assert args[0]["name"] in root.xpath('//div[@class="sender"]')[0].text_content()

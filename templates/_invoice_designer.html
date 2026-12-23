@@ -273,6 +273,7 @@
           <label for="design-signoff">{{ t.design_signoff }}</label>
           <input id="design-signoff" maxlength="120" placeholder="{{ t.letter_greeting }}" aria-describedby="design-signoff-hint">
           <p id="design-signoff-hint" class="design-hint">{{ t.design_signoff_hint }}</p>
+          <label class="design-checkbox"><input type="checkbox" id="design-hide-signoff-name" data-setting="hide_signoff_name">{{ t.design_hide_signoff_name }}</label>
           <div id="design-signoff-position">
             <h5>{{ t.design_signoff_position }}</h5>
             {{ variants('signoff_position', [('left', 'align_left'), ('center', 'align_center'), ('right', 'align_right')]) }}
