@@ -11,7 +11,7 @@ from pathlib import Path
 
 FULL_VM_PATHS = (
     ".github/workflows/*", "packaging/*", "scripts/*windows*",
-    "desktop.py", "desktop_platform.py", "eRechnung-windows.spec",
+    "desktop.py", "desktop_platform.py", "windows_startup.py", "eRechnung-windows.spec",
     "assets/icon.icns", "version.py", "requirements*.txt", "requirements.lock",
     "tests/test_windows*", "tests/test_schematron_shutdown.py",
 )
