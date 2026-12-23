@@ -1,4 +1,4 @@
-<!doctype html>
+{# Modified by cubistico for configurable invoice layouts. #}<!doctype html>
 {% set cancelled = inv.doc_type == '381' %}
 {% set legacy_footer = design.footer_version == '1' %}
 {% set acct = bank if bank else {'iban': seller.iban, 'bic': seller.bic, 'bank_name': seller.bank_name, 'account_name': seller.account_name, 'account_number': seller.account_number, 'routing': seller.routing, 'swift': seller.swift, 'kind': seller.bank_kind} %}
@@ -124,10 +124,11 @@
       {% if buyer.email %}<div class="email">{{ ti.email }}: {{ buyer.email }}</div>{% endif %}
     </div>
     {% if design.header == 'split' %}</div><div class="sender-column">{% endif %}
+    {% set show_sender_name = not seller.logo or design.hide_sender_name != 'on' %}
     <div class="sender">
       {% if design.header == 'line' %}
       <div class="compact-sender" data-inline="{{ 'true' if compact_header.inline else 'false' }}">
-        <div class="compact-name">{{ seller.name }}</div>
+        {% if show_sender_name %}<div class="compact-name">{{ seller.name }}</div>{% endif %}
         <div class="compact-facts">{% for fact in compact_facts %}<span>{{ fact }}</span>{% endfor %}</div>
       </div>
       {% else %}
@@ -140,7 +141,7 @@
       {% endif %}</tr>
       {% endmacro %}
       <table class="contact">
-        <tr><td class="k"></td><td class="v name">{{ seller.name }}</td></tr>
+        {% if show_sender_name %}<tr><td class="k"></td><td class="v name">{{ seller.name }}</td></tr>{% endif %}
         {% if seller.subtitle %}<tr><td class="k"></td><td class="v subtitle">{{ seller.subtitle }}</td></tr>{% endif %}
         <tr><td class="k"></td><td class="v gap">{{ seller.address_line }}</td></tr>
         <tr><td class="k"></td><td class="v{% if not seller_country %} block-end{% endif %}">{{ seller.postcode }} {{ seller.city }}</td></tr>

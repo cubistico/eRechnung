@@ -1,4 +1,4 @@
-{% import '_invoice_line_samples.html' as line_samples %}
+{# Modified by cubistico for configurable invoice layouts. #}{% import '_invoice_line_samples.html' as line_samples %}
 {% import '_invoice_layout_icons.html' as layout_icons %}
 {% from '_invoice_control_icons.html' import icon as control_icon %}
 {% macro variants(property, values) %}
@@ -187,6 +187,7 @@
           {{ variants('recipient_align', [('top', 'top'), ('middle', 'middle'), ('bottom', 'bottom')]) }}
           {% endcall %}
           {% call group(t.design_logo) %}
+          <label class="design-checkbox"><input type="checkbox" id="design-hide-sender-name" data-setting="hide_sender_name">{{ t.design_hide_sender_name }}</label>
           <div id="design-logo-alignment">
           <h5>{{ t.design_logo_align }}</h5>
           {{ variants('logo_align', [('left', 'align_left'), ('center', 'align_center'), ('right', 'align_right')]) }}

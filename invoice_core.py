@@ -1,3 +1,4 @@
+# Modified by cubistico for configurable invoice layouts.
 """Shared, side-effect-free invoice rendering without application state."""
 from __future__ import annotations
 
@@ -407,7 +408,8 @@ def _value_column_mm(rows, design, seller, sender_values, logo_size, account_mm:
     font = design["font"]
     width = max(text_width(value, font, 10) for _, value in rows)
     if design["header"] in ("right", "split") and design["sender_align"] == "left":
-        width = max(width, text_width(seller.get("name") or "", font, 10, bold=True))
+        if not seller.get("logo") or design["hide_sender_name"] != "on":
+            width = max(width, text_width(seller.get("name") or "", font, 10, bold=True))
         for value in sender_values:
             width = max(width, text_width(value, font, 8))
     # 33 mm covers a compact German IBAN. Keep the axis stable across footer choices.
