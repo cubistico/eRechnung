@@ -187,6 +187,9 @@
           <h5>{{ t.design_recipient_align }}</h5>
           {{ variants('recipient_align', [('top', 'top'), ('middle', 'middle'), ('bottom', 'bottom')]) }}
           {% endcall %}
+          <label for="design-return-line">{{ t.design_return_line }}</label>
+          <input type="text" id="design-return-line" data-setting="return_line" maxlength="120" spellcheck="false">
+          <p class="design-hint">{{ t.design_return_hint }}</p>
           {% call group(t.design_logo) %}
           <label class="design-checkbox"><input type="checkbox" id="design-hide-sender-name" data-setting="hide_sender_name">{{ t.design_hide_sender_name }}</label>
           <div id="design-logo-alignment">

@@ -3,6 +3,8 @@
 STRINGS = {
     "design_hide_bill_to": ("„Rechnung an“ ausblenden", "Hide “Bill to”"),
     "design_hide_sender_name": ("Firmennamen bei vorhandenem Logo ausblenden", "Hide company name when a logo is present"),
+    "design_return_line": ("Absenderzeile für Fensterumschläge", "Return address for window envelopes"),
+    "design_return_hint": ("Leer lassen zum Ausblenden. Prüfe den Sitz im Umschlag mit einem Testdruck.", "Leave blank to hide. Check the fit with a test print."),
     "design_open": ("Anpassen", "Customize"),
     "design_title": ("Rechnungsdesign", "Invoice design"),
     "design_subtitle": ("Gestalte deine Rechnung. Änderungen siehst du sofort in der Vorschau.", "Make your invoice your own. See every change in the live preview."),

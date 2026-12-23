@@ -149,6 +149,8 @@ They are separate from invoice templates for recurring customers and line items.
 
 **Header** → **Logo** can hide the company name in the sender block. Without a logo the name stays visible. The sign-off, bank details and XML are unaffected.
 
+**Header** → **Return address for window envelopes** prints an optional line above the recipient. The text belongs to the layout, so all issuers sharing it print the same address.
+
 ## Multiple invoice issuers
 
 Use **Add another issuer** at the bottom left of the sender details to create

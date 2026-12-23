@@ -116,6 +116,7 @@
   <div class="head">
     {% if design.header == 'split' %}<div class="recipient-column">{{ brand_mark() }}{% endif %}
     <div class="recipient">
+      {% if design.return_line %}<div class="return-line">{{ design.return_line }}</div>{% endif %}
       {% if design.hide_bill_to != 'on' %}<div class="addr-label">{{ ti.pdf_bill_to }}</div>{% endif %}
       <div class="name">{{ buyer.name }}</div>
       {% if buyer.contact %}<div>{{ buyer.contact }}</div>{% endif %}
