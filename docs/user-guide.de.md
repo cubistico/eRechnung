@@ -156,6 +156,8 @@ Rechnungsvorlagen für wiederkehrende Kunden und Positionen getrennt.
 
 **Kopfzeile** → **Logo** kann den Firmennamen im Absenderblock ausblenden. Ohne Logo bleibt der Name sichtbar. Grußformel, Bankverbindung und XML bleiben unverändert.
 
+Unter **Grußformel** kannst du den Firmennamen unter dem Abschlusstext unabhängig vom Briefkopf ausblenden.
+
 ## Mehrere Rechnungsaussteller
 
 Über **Weitere Stammdaten anlegen** unten links in den Stammdaten kannst du weitere Profile

@@ -2,6 +2,7 @@
 """German and English copy for the invoice designer."""
 STRINGS = {
     "design_hide_sender_name": ("Firmennamen bei vorhandenem Logo ausblenden", "Hide company name when a logo is present"),
+    "design_hide_signoff_name": ("Firmennamen unter der Grußformel ausblenden", "Hide company name below sign-off"),
     "design_open": ("Anpassen", "Customize"),
     "design_title": ("Rechnungsdesign", "Invoice design"),
     "design_subtitle": ("Gestalte deine Rechnung. Änderungen siehst du sofort in der Vorschau.", "Make your invoice your own. See every change in the live preview."),
@@ -70,7 +71,7 @@ STRINGS = {
     "design_three_columns": ("Drei Spalten", "Three columns"),
     "design_page_footer_hint": ("Firmen- und Kontaktdaten sowie das gewählte Zahlungskonto auf jeder Seite.", "Company and contact details and the selected payment account on every page."),
     "design_signoff": ("Grußformel", "Sign-off"),
-    "design_signoff_hint": ("Eigener Text wird nicht automatisch übersetzt. Ohne Eingabe gilt die Standardformel der Rechnungssprache. Der Ausstellername folgt automatisch.", "Custom text is not translated automatically. Leave empty for the invoice language’s default. The issuer name follows automatically."),
+    "design_signoff_hint": ("Eigener Text wird nicht automatisch übersetzt. Ohne Eingabe gilt die Standardformel der Rechnungssprache.", "Custom text is not translated automatically. Leave empty for the invoice language’s default."),
     "design_signoff_invalid": ("Bitte verwende eine Grußformel mit höchstens 120 Zeichen ohne Zeilenumbruch.", "Please use a sign-off of at most 120 characters without line breaks."),
     "design_closing_note_invalid": ("Bitte kürze die Bemerkung auf maximal 500 Zeichen und 6 Zeilen.", "Please shorten the note to at most 500 characters and 6 lines."),
     "design_sender_align": ("Absender · Textausrichtung", "Sender · text alignment"),

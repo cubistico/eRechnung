@@ -232,7 +232,7 @@
 
   <div class="signoff">
     <div>{{ design.signoff or ti.letter_greeting }}</div>
-    <div class="name">{{ seller.name }}</div>
+    {% if design.hide_signoff_name != 'on' %}<div class="name">{{ seller.name }}</div>{% endif %}
   </div>
   {% if company.after_signoff %}
   <div class="seller-legal">{{ company.after_signoff }}</div>
