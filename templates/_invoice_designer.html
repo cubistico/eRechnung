@@ -135,11 +135,35 @@
           <summary>{{ t.design_local_fonts }}</summary>
           <p class="design-hint">{{ t.design_font_hint }}</p>
           <label for="design-body-font">{{ t.design_body_font }}</label>
-          <input type="text" id="design-body-font" data-setting="body_font" maxlength="80" spellcheck="false">
+          <div class="design-type-row">
+            <input type="text" id="design-body-font" data-setting="body_font" maxlength="80" spellcheck="false">
+            <select id="design-body-pt" data-setting="body_pt" aria-label="{{ t.design_body_font }} · {{ t.design_font_size }}">
+              {% for half_pt in range(12, 33) %}
+              {% set size = half_pt / 2 if half_pt % 2 else half_pt // 2 %}
+              <option value="{{ size }}">{{ size }} pt</option>
+              {% endfor %}
+            </select>
+          </div>
           <label for="design-header-font">{{ t.design_header_font }}</label>
-          <input type="text" id="design-header-font" data-setting="header_font" maxlength="80" spellcheck="false">
+          <div class="design-type-row">
+            <input type="text" id="design-header-font" data-setting="header_font" maxlength="80" spellcheck="false">
+            <select id="design-header-pt" data-setting="header_pt" aria-label="{{ t.design_header_font }} · {{ t.design_font_size }}">
+              {% for half_pt in range(12, 33) %}
+              {% set size = half_pt / 2 if half_pt % 2 else half_pt // 2 %}
+              <option value="{{ size }}">{{ size }} pt</option>
+              {% endfor %}
+            </select>
+          </div>
           <label for="design-footer-font">{{ t.design_footer_font }}</label>
-          <input type="text" id="design-footer-font" data-setting="footer_font" maxlength="80" spellcheck="false">
+          <div class="design-type-row">
+            <input type="text" id="design-footer-font" data-setting="footer_font" maxlength="80" spellcheck="false">
+            <select id="design-footer-pt" data-setting="footer_pt" aria-label="{{ t.design_footer_font }} · {{ t.design_font_size }}">
+              {% for half_pt in range(12, 33) %}
+              {% set size = half_pt / 2 if half_pt % 2 else half_pt // 2 %}
+              <option value="{{ size }}">{{ size }} pt</option>
+              {% endfor %}
+            </select>
+          </div>
           </details>
           {% endcall %}
           <div class="design-control-group">

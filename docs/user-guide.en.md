@@ -145,7 +145,9 @@ Design changes apply to new exports. Archived PDFs are not restyled. Layout
 templates are saved in `invoice_designs.json` in the data folder and move with it.
 They are separate from invoice templates for recurring customers and line items.
 
-Under **General settings** → **Font** → **Installed fonts**, enter local family names for the body, letterhead and footer. Empty header and footer fields inherit the body font. The selected bundled font is the fallback. Install fonts on each computer and check PDF pagination and embedding rights.
+Under **General settings** → **Font** → **Fonts and sizes**, enter local family names for the body, letterhead and footer. Empty header and footer fields inherit the body font. The selected bundled font is the fallback. Install fonts on each computer and check PDF pagination and embedding rights.
+
+Choose sizes from 6 to 16 pt in half-point increments, even without a custom font. Check page breaks in the PDF preview.
 
 ## Multiple invoice issuers
 

@@ -154,7 +154,9 @@ umgestaltet. Layoutvorlagen werden im Datenordner in `invoice_designs.json`
 gespeichert und beim Wechsel des Datenordners mitgenommen. Sie sind von den
 Rechnungsvorlagen für wiederkehrende Kunden und Positionen getrennt.
 
-Unter **Allgemeine Einstellungen** → **Schrift** → **Installierte Schriften** wählst du lokale Schriftfamilien für Rechnungstext, Briefkopf und Seitenfuß. Leere Kopf- und Fußfelder übernehmen die Textschrift. Die gewählte Standardschrift dient als Ersatz. Installiere die Schriften auf jedem Rechner und prüfe den PDF-Umbruch und die Einbettungsrechte.
+Unter **Allgemeine Einstellungen** → **Schrift** → **Schriften und Größen** wählst du Schriftgrößen von 6 bis 16 pt in halben Punkten und optional lokale Schriftfamilien für Rechnungstext, Briefkopf und Seitenfuß. Leere Kopf- und Fußfelder übernehmen die Textschrift. Die gewählte Standardschrift dient als Ersatz. Installiere die Schriften auf jedem Rechner und prüfe den PDF-Umbruch und die Einbettungsrechte.
+
+Die Schriftgrößen gelten auch ohne eigenen Schriftnamen. Prüfe bei größeren Schriften den Seitenumbruch in der PDF-Vorschau.
 
 ## Mehrere Rechnungsaussteller
 

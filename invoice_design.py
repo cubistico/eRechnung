@@ -58,6 +58,9 @@ DEFAULT = {key: values[0] for key, values in CHOICES.items()} | {
     "body_font": "",
     "header_font": "",
     "footer_font": "",
+    "body_pt": "10",
+    "header_pt": "8",
+    "footer_pt": "7",
     "accent": "#333333", "closing_note": "", "signoff": "", "footer_version": "2",
 }
 # Versioned identities keep assigned built-ins stable when future collections grow.
@@ -265,6 +268,10 @@ def validate_settings(value) -> dict:
     if not isinstance(result["accent"], str) or not re.fullmatch(r"#[0-9a-fA-F]{6}", result["accent"]):
         raise DesignError()
     result["accent"] = result["accent"].lower()
+    for field in ("body_pt", "header_pt", "footer_pt"):
+        size = result[field]
+        if not isinstance(size, str) or not re.fullmatch(r"(?:[6-9]|1[0-5])(?:\.5)?|16", size):
+            raise DesignError()
     # Family names only. Do not accept CSS declarations, URLs or file paths.
     for field in ("body_font", "header_font", "footer_font"):
         name = result[field]
@@ -289,7 +296,7 @@ def validate_settings(value) -> dict:
     if "details_line" not in value:
         # Older customized templates always drew a line; the original did not.
         legacy_keys = DEFAULT.keys() - LINE_APPEARANCE.keys() - {
-            "body_font", "header_font", "footer_font",
+            "body_font", "header_font", "footer_font", "body_pt", "header_pt", "footer_pt",
             "details_line", "details_line_width", "page_footer_style", "page_footer_align", "page_footer_bank_align",
             "footer_version", "page_footer_bank_labels",
             "page_footer_vertical_align", "logo_align", "logo_vertical_align", "header_line", "page_footer_line",
@@ -305,7 +312,7 @@ def design_for_comparison(design: dict, previous: dict) -> dict:
     added = design.keys() - previous.keys()
     if not added or not added <= _NEW_FOOTER_FIELDS | {
         "date_labels",
-        "body_font", "header_font", "footer_font",
+        "body_font", "header_font", "footer_font", "body_pt", "header_pt", "footer_pt",
     }:
         return design
     legacy = {key: value for key, value in design.items() if key not in added}

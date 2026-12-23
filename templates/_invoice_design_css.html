@@ -47,7 +47,7 @@ url("data:image/svg+xml,{{ line_samples.hatch_tile(weight, design.accent)|urlenc
 {% set label_mm = 22 %}
 {% set cell_gap_px = 2 %}
 {% set gap_mm = cell_gap_px * 25.4 / 96 %}
-{% set sender_pt = 8 %}
+{% set sender_pt = header_pt %}
 {% set sender_leading = 1.4 + design.leading_adjustment %}
 {% set cell_padding_mm = 0.2 * design.spacing_scale %}
 {% set address_gap_mm = 2 %}
@@ -201,9 +201,9 @@ table.items { margin-top: {{ space(5) }}; }
 [data-design-details-align="left"] .invoice-dates-content { margin-left: {{ label_mm + shift_mm }}mm; padding-left: {{ 2 * cell_gap_px }}px; padding-right: {{ cell_gap_px }}px; }
 {% endif %}
 {% if labelled_dates %}
-.date-row { font-size: 10pt; line-height: {{ sender_leading }}; }
+.date-row { font-size: {{ design.body_pt }}pt; line-height: {{ sender_leading }}; }
 .date-row + .date-row { margin-top: calc({{ 2 * cell_padding_mm }}mm + {{ cell_gap_px }}px); }
-.date-label { font-size: {{ sender_pt }}pt; color: #666; text-align: right; }
+.date-label { font-size: {{ body_pt * 0.8 }}pt; color: #666; text-align: right; }
 {% if design.details == 'row' %}
 {# Hang the labels in the gutter so the last value still sets the baseline
    opposite the invoice number, even when the value spans multiple lines. #}
@@ -222,7 +222,7 @@ table.items { margin-top: {{ space(5) }}; }
    renderer. Flex-end only aligns box edges; last-baseline flex alignment is
    not implemented by the PDF renderer. Keep the same columns and 8mm gap. */
 .invoice-details-columns { display: block; font-size: 0; text-align: left; }
-.invoice-details-columns > div { display: inline-block; vertical-align: baseline; width: 50%; font-size: 10pt; }
+.invoice-details-columns > div { display: inline-block; vertical-align: baseline; width: 50%; font-size: {{ design.body_pt }}pt; }
 .invoice-identifiers { padding-right: 4mm; }
 .invoice-dates { padding-left: 4mm; }
 {% endif %}
@@ -268,11 +268,11 @@ table.items { margin-top: {{ space(5) }}; }
 .seller-legal { color: #444; white-space: pre-line; overflow-wrap: anywhere; }
 .seller-legal.continuation { orphans: 2; widows: 2; }
 {% if design.footer_position == 'flow' %}
-.seller-legal { margin-top: {{ space(6) }}; font-size: 10pt; }
+.seller-legal { margin-top: {{ space(6) }}; font-size: {{ design.body_pt }}pt; }
 /* The two-column flex layout already provides a 4 mm row gap. */
 [data-design-footer="columns"][data-design-footer-position="flow"] .payment-end > .seller-legal { width: 100%; margin-top: {{ space(2) }}; }
 {% else %}
-.seller-legal { font-size: 7pt; }
+.seller-legal { font-size: {{ design.footer_pt }}pt; }
 .seller-legal.continuation { margin-top: {{ space(5) }}; }
 .page-footer .seller-legal { margin-top: {{ space(2) }}; }
 {% endif %}
@@ -282,7 +282,7 @@ table.items { margin-top: {{ space(5) }}; }
   margin-bottom: 55mm;
   @bottom-center { content: element(invoice-footer); width: 100%; vertical-align: bottom; padding-bottom: 12mm; }
 }
-{% set footer_pt = 7 %}
+{% set footer_pt = design.footer_pt|float %}
 {% if legacy_footer %}
 {% set footer_leading = {'compact': 1.15, 'standard': 1.35, 'airy': 1.7}[design.density] %}
 {% else %}
