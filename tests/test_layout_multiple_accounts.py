@@ -38,3 +38,26 @@ def test_empty_or_duplicate_accounts_do_not_trigger_plural():
     seller["accounts"] = [{}, select_account(seller, "0")]
     html = render_invoice_preview(seller, buyer, inv, items)[0]
     assert "Bankverbindungen" not in html and html.count(seller["iban"]) == 1
+
+
+@pytest.mark.parametrize("style", ["columns", "four_columns"])
+def test_bank_accounts_occupy_the_last_two_columns(style):
+    from lxml import html
+
+    from zugferd import _render_pdf_document
+
+    seller, buyer, inv, items = spacing_invoice({"show_all_accounts": "on", "page_footer_style": style,
+                                                "footer_position": "page"})
+    seller["accounts"] = [SECOND]
+    markup = render_invoice_preview(seller, buyer, inv, items)[0]
+    cells = html.fromstring(markup).xpath('//table[@class="footer-columns"]/tr/td')
+    assert len(cells) == 4
+    assert seller["iban"] in cells[2].text_content()
+    assert SECOND["routing"] in cells[3].text_content()
+    for page in _render_pdf_document(markup).pages:
+        accounts = [b for b in page._page_box.descendants() if b.element_tag == "td"
+                    and b.element.get("class") == "footer-bank account-column" and type(b).__name__ == "TableCellBox"]
+        assert len(accounts) == 2
+        a, b = accounts
+        assert a.position_y == pytest.approx(b.position_y)
+        assert a.position_x + a.width <= b.position_x + .1

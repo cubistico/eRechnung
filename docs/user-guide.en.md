@@ -145,7 +145,7 @@ Design changes apply to new exports. Archived PDFs are not restyled. Layout
 templates are saved in `invoice_designs.json` in the data folder and move with it.
 They are separate from invoice templates for recurring customers and line items.
 
-Under **Page footer**, show all accounts on the PDF. The account selected on the invoice comes first and remains the only account in the XML.
+Under **Page footer**, show all accounts on the PDF. Three- and four-column footers give each of two accounts a separate column. The account selected on the invoice comes first and remains the only account in the XML.
 
 ## Multiple invoice issuers
 

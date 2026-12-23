@@ -154,7 +154,7 @@ umgestaltet. Layoutvorlagen werden im Datenordner in `invoice_designs.json`
 gespeichert und beim Wechsel des Datenordners mitgenommen. Sie sind von den
 Rechnungsvorlagen für wiederkehrende Kunden und Positionen getrennt.
 
-Unter **Seitenfuß** kannst du alle Bankverbindungen auf dem PDF anzeigen. Die Auswahl in der Rechnung legt das erste Konto und die einzige Bankverbindung in der XML fest.
+Unter **Seitenfuß** kannst du alle Bankverbindungen auf dem PDF anzeigen. Im drei- und vierspaltigen Seitenfuß erhalten zwei Konten eigene Spalten. Die Auswahl in der Rechnung legt das erste Konto und die einzige Bankverbindung in der XML fest.
 
 ## Mehrere Rechnungsaussteller
 

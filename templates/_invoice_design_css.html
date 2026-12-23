@@ -311,6 +311,9 @@ table.items { margin-top: {{ space(5) }}; }
 {% endif %}
 {% if legacy_footer %}
 {% include '_invoice_page_footer_css_v1.html' %}
+{% if design.page_footer_style == 'columns' and print_accounts|length == 2 %}
+.footer-columns > tbody > tr > td { width: 25%; }
+{% endif %}
 {% else %}
 .footer-heading { color: #666; }
 .footer-multiline { white-space: pre-line; }
@@ -340,6 +343,9 @@ table.items { margin-top: {{ space(5) }}; }
 {% endif %}
 {% endif %}
 .footer-bank { width: {{ bank_value_mm }}mm; text-align: left; }
+{% if print_accounts|length == 2 and design.page_footer_style == 'columns' %}
+.footer-bank.account-column { width: auto; }
+{% endif %}
 {% elif design.page_footer_style == 'two_columns' %}
 .footer-company:not(:only-child) { width: 64%; }
 .footer-bank { text-align: right; }
