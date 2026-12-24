@@ -67,13 +67,14 @@
   {% endif %}
   {% for account in accounts %}
     {% if columns %}
-      <td class="footer-bank account-column">
+      <td class="footer-bank account-column" data-bank-column="{{ loop.index }}">
         <div class="footer-heading">{% if loop.first %}{{ ti.pdf_bank_accounts }}{% else %}&nbsp;{% endif %}</div>
     {% endif %}
-    <div class="payment-account">
-      {% if account.bank_name %}<strong>{{ account.bank_name }}</strong>{% endif %}
-      {% if columns or loop.first or (account.account_name or seller.name) != (loop.previtem.account_name or seller.name) %}
-        <div>{{ account.account_name or seller.name }}</div>
+    <div class="payment-account" data-bank="{{ loop.index }}"{% if columns %} data-column="1"{% endif %}>
+      {% if account.bank_name %}<div class="bank-title">{{ account.bank_name }}</div>{% endif %}
+      {% set holder = (account.account_name or '')|trim %}
+      {% if holder and holder|lower != seller.name|trim|lower %}
+        <div>{{ holder }}</div>
       {% endif %}
       {% if account.kind == 'intl' %}
         <div>{{ ti.pdf_account_number }}: {{ account.account_number }}</div>
