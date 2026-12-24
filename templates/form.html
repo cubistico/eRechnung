@@ -1,3 +1,4 @@
+{# Modified by cubistico for customer invoice languages. #}
 <!doctype html>
 <html lang="{{ lang }}">
 <head>
@@ -414,10 +415,18 @@
       </label>
       <label id="buyer-state-field" hidden>{{ t.state }}<select name="buyer_state" id="buyer_state"></select></label>
     </div>
-    <div class="grid grid-3">
+    <div class="grid">
       <label><span class="label-row"><span class="lbl">{{ t.email }}</span><span class="req-mark" hidden> *</span></span><input name="buyer_email" type="email" data-xr-required></label>
       <label><span class="label-row"><span class="lbl" data-zug="{{ t.buyer_reference }}" data-xr="{{ t.buyer_reference_xr }}">{{ t.buyer_reference }}</span><span class="req-mark" hidden> *</span></span><input name="buyer_reference" data-xr-required></label>
       <label title="{{ t.buyer_term_days_hint }}">{{ t.buyer_term_days }}<input name="buyer_payment_term_days" type="number" min="0" step="1" value="14"></label>
+      <label title="{{ t.buyer_language_hint }}">{{ t.buyer_language }}
+        <select name="buyer_invoice_language">
+          <option value="">{{ t.use_app_language }}</option>
+          {% for code, name in languages.items() %}
+            <option value="{{ code }}">{{ name }}</option>
+          {% endfor %}
+        </select>
+      </label>
     </div>
     <p class="hint" id="customer-change-pending" role="status" hidden>{{ t.change_pending }}</p>
     <div class="customer-bar customer-actions">

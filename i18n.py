@@ -1,4 +1,5 @@
 # Modified by cubistico for configurable invoice layouts.
+# Modified by cubistico for customer invoice languages.
 """Übersetzungen für UI und Rechnungs-PDF (Deutsch / Englisch)."""
 
 import re
@@ -181,7 +182,7 @@ LANG = {
         "add_discount": "+ Rabatt",
         "remove_discount": "Rabatt entfernen",
         "currency": "Währung",
-        "invoice_language": "Rechnungssprache",
+        "invoice_language": "Sprache dieser Rechnung",
         "profile": "Format",
         "profile_en16931": "ZUGFeRD (EN 16931) – für B2B",
         "profile_xrechnung": "XRechnung – für Behörden (B2G)",
@@ -201,6 +202,9 @@ LANG = {
         "order_reference_add": "Bestellnummer hinzufügen",
         "order_reference_remove": "Entfernen",
         "order_reference_remove_label": "Bestellnummer entfernen",
+        "buyer_language": "Rechnungssprache",
+        "buyer_language_hint": "Wird beim Kunden gespeichert. Die Sprache lässt sich für jede Rechnung einzeln ändern.",
+        "use_app_language": "Wie Oberfläche",
         "buyer_term_days": "Zahlungsziel (Tage)",
         "buyer_term_days_hint": "„Fällig am“ = Rechnungsdatum + Tage. Wird mit dem Kunden gespeichert; das Datum bleibt pro Rechnung änderbar.",
         "customer_saved": "Kunde „{name}“ gespeichert.",
@@ -668,7 +672,7 @@ LANG = {
         "add_discount": "+ Discount",
         "remove_discount": "Remove discount",
         "currency": "Currency",
-        "invoice_language": "Invoice language",
+        "invoice_language": "Language of this invoice",
         "profile": "Format",
         "profile_en16931": "ZUGFeRD (EN 16931) – for B2B",
         "profile_xrechnung": "XRechnung – for public authorities (B2G)",
@@ -687,6 +691,9 @@ LANG = {
         "order_reference_add": "Add purchase order number",
         "order_reference_remove": "Remove",
         "order_reference_remove_label": "Remove purchase order number",
+        "buyer_language": "Invoice language",
+        "buyer_language_hint": "Saved with the customer. You can change the language for individual invoices.",
+        "use_app_language": "Use app language",
         "buyer_term_days": "Payment term (days)",
         "buyer_term_days_hint": "“Due date” = issue date + days. Saved with the customer; the date stays adjustable per invoice.",
         "customer_saved": "Customer “{name}” saved.",
