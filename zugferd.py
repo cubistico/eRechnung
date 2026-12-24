@@ -1,3 +1,4 @@
+# Modified by cubistico for single-line payment details.
 """ZUGFeRD-Erzeugung: EN-16931-XML bauen und als Factur-X/ZUGFeRD ins PDF einbetten."""
 from __future__ import annotations
 
@@ -579,6 +580,42 @@ def _pdf_url_fetcher():
     return InvoiceURLFetcher(allowed_protocols={"data", "file"}, allow_redirects=False)
 
 
+def _bank_layout_rules(page) -> list[str]:
+    """Use actual shaped lines. Let bank cells borrow space before reducing type."""
+    rules = []
+    columns = []
+    expanded = False
+    for cell in page._page_box.descendants():
+        if cell.element is None or cell.element.get("class") != "payment-account":
+            continue
+        if type(cell).__name__ != "BlockBox" or not cell.width:
+            continue
+        index = int(cell.element.get("data-bank"))
+        lines = [(n, line.width) for n, row in enumerate(cell.children, 1)
+                 for line in row.children if type(line).__name__ == "LineBox"]
+        width = cell.width
+        longest = max((length for _, length in lines), default=0)
+        # The two account columns can each grow from roughly 25% to 30%.
+        # Leave room for both issuer columns even with very long bank names.
+        if cell.element.get("data-column"):
+            if longest > width:
+                width = min(width * 1.2, longest + 1)
+                expanded = True
+            columns.append(f'[data-bank-column="{index}"] {{ box-sizing: content-box !important; '
+                           f'width: {width:.3f}px !important; }}')
+        for n, length in lines:
+            if length > width:
+                scale = 98 * width / length
+                rules.append(f'[data-bank="{index}"] > div:nth-child({n}) '
+                             f'{{ font-size: {scale:.3f}% !important; }}')
+    if expanded:
+        # Pin both bank cells so expanding one never crowds its neighbour.
+        rules.extend(columns)
+        # Legacy footers declare a fixed percentage on all four cells.
+        rules.append('.footer-columns > tbody > tr > td:not(.account-column) { width: auto !important; }')
+    return rules
+
+
 def _render_pdf_document(html: str, *, pdf_a: bool = False):
     """HTML zu PDF rendern (WeasyPrint) – eine Stelle für beide Renderpfade, damit
     Seitenumbrüche/Fonts/base_url garantiert identisch sind.
@@ -598,6 +635,11 @@ def _render_pdf_document(html: str, *, pdf_a: bool = False):
     source = weasyprint.HTML(string=html, base_url=base_url, url_fetcher=_pdf_url_fetcher())
     document = source.render(**kwargs)
     stylesheets = []
+    if 'class="payment-account" data-bank=' in html:
+        rules = _bank_layout_rules(document.pages[0])
+        if rules:
+            stylesheets.append(weasyprint.CSS(string="\n".join(rules)))
+            document = source.render(stylesheets=stylesheets, **kwargs)
     has_footer = '<footer id="invoice-page-footer"' in html
     if has_footer:
         no_counter = weasyprint.CSS(string=".page-footer::after { content: none !important; }")
@@ -640,7 +682,7 @@ def _render_pdf_document(html: str, *, pdf_a: bool = False):
         if counter is not None:
             single_margin = max(24 * 96 / 25.4, needed - counter.margin_height())
             single_page = weasyprint.CSS(string=f"@page {{ margin-bottom: {single_margin:.2f}px !important; }}")
-            fitted = source.render(stylesheets=[single_page, no_counter], **kwargs)
+            fitted = source.render(stylesheets=[*stylesheets, single_page, no_counter], **kwargs)
             if len(fitted.pages) == 1:
                 return fitted
     if len(rows) > 1 and (short_overflow or (not rows[0] and any(rows[1:]))):

@@ -61,3 +61,46 @@ def test_bank_accounts_occupy_the_last_two_columns(style):
         a, b = accounts
         assert a.position_y == pytest.approx(b.position_y)
         assert a.position_x + a.width <= b.position_x + .1
+
+
+@pytest.mark.parametrize("selected", ["0", "1"])
+@pytest.mark.parametrize("iban", ["DE02 1203 0000 0000 2020 51", "GB82 WEST 1234 5698 7654 3210 1234 5678 90"])
+def test_account_lines_fit_without_repeating_the_issuer(iban, selected):
+    from lxml import html
+
+    from zugferd import _render_pdf_document
+
+    seller, buyer, inv, items = spacing_invoice({"show_all_accounts": "on", "page_footer_style": "columns",
+                                                "footer_position": "page", "page_footer_bank_align": "left"})
+    other_name = "Different account holder"
+    seller.update(iban=iban, bic="BYLADEM1001", account_name=" " + seller["name"].upper() + " ",
+                  accounts=[SECOND | {"account_name": other_name, "bank_name": "A particularly long bank name for testing"}])
+    inv["bank_account"] = selected
+    markup = render_invoice_preview(seller, buyer, inv, items)[0]
+    accounts = html.fromstring(markup).xpath('//div[@class="payment-account"]')
+    account_text = " ".join(account.text_content() for account in accounts)
+    assert seller["name"].lower() not in account_text.lower()
+    assert account_text.count(other_name) == 1
+    doc = _render_pdf_document(markup)
+    for page in doc.pages:
+        boxes = [b for b in page._page_box.descendants() if b.element is not None
+                 and b.element.get("class") == "payment-account" and type(b).__name__ == "BlockBox"]
+        assert len(boxes) == 2
+        for box in boxes:
+            for row in box.children:
+                line, = row.children
+                assert line.width <= box.width + .1
+                if iban in "".join(row.element.itertext()) and iban.startswith("DE"):
+                    assert line.style["font_size"] == pytest.approx(box.style["font_size"])
+    assert iban in PdfReader(BytesIO(doc.write_pdf())).pages[0].extract_text()
+
+
+def test_no_implicit_account_holder_in_bank_columns():
+    from lxml import html
+
+    seller, buyer, inv, items = spacing_invoice({"show_all_accounts": "on", "footer_position": "page"})
+    seller.update(account_name="", accounts=[SECOND])
+    root = html.fromstring(render_invoice_preview(seller, buyer, inv, items)[0])
+    assert seller["name"] in root.xpath('//td[@class="footer-company"]')[0].text_content()
+    for box in root.xpath('//div[@class="payment-account"]'):
+        assert seller["name"] not in box.text_content()

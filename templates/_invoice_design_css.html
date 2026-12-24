@@ -262,7 +262,12 @@ table.items { margin-top: {{ space(5) }}; }
 .signoff { margin-top: {{ space(6) }}; }
 .signoff .name { margin-top: {{ space(1) }}; }
 {% if print_accounts|length > 1 %}
-.payment-account { break-inside: avoid; overflow-wrap: anywhere; }
+.payment-account { break-inside: avoid; }
+.payment-account > div { white-space: nowrap; overflow-wrap: normal; }
+.payment-account .bank-title { font-weight: bold; }
+@media screen {
+  .footer-columns > tbody > tr > .account-column { width: 28%; }
+}
 .payment-account + .payment-account { margin-top: {{ space(1.5) }}; }
 {% endif %}
 .pay table { width: 100%; table-layout: fixed; }

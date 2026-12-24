@@ -1,3 +1,4 @@
+// Modified by cubistico for single-line payment details.
 function fmt(n) {
   const locale = window.UI_LANG === "en" ? "en-US" : "de-DE";
   return n.toLocaleString(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -1107,6 +1108,13 @@ function checkMiniPages() {
       const doc = frame.contentDocument;
       const b = doc && doc.body;
       if (!b) return;
+      // The mini preview has its own font metrics. Refit after local fonts load.
+      for (const row of b.querySelectorAll(".payment-account > div")) {
+        row.style.fontSize = "";
+        if (row.clientWidth && row.scrollWidth > row.clientWidth) {
+          row.style.fontSize = (98 * row.clientWidth / row.scrollWidth) + "%";
+        }
+      }
       // Eine PDF-Seite fasst nur den Inhaltsbereich (Blatthöhe minus oberer/unterer
       // Rand) – nicht die volle Blatthöhe. Daher die Inhalt-Unterkante gegen
       // (clientHeight − paddingBottom) prüfen; sonst gelten Rechnungen, die nur in den
