@@ -1,3 +1,4 @@
+# Modified by cubistico for customer invoice languages.
 """Lokale Web-App zur Erstellung von ZUGFeRD-E-Rechnungen."""
 from __future__ import annotations
 
@@ -637,7 +638,7 @@ def change_confirmation_cancel():
 
 def change_details(before: dict, after: dict) -> list[dict]:
     ui = translate(get_ui_lang(request))
-    aliases = {"address_line": "street", "account_name": "account_holder",
+    aliases = {"invoice_language": "buyer_language", "address_line": "street", "account_name": "account_holder",
                "kind": "account_kind", "bank_kind": "account_kind", "contact": "attn",
                "reference": "buyer_reference", "profile_label": "issuer_profile_label",
                "payment_term_days": "buyer_term_days", "accounts": "sec_payment",
@@ -655,6 +656,8 @@ def change_details(before: dict, after: dict) -> list[dict]:
         return str(value)
 
     def value(record, key):
+        if key == "invoice_language":
+            return LANGUAGES.get(record.get(key, ""), ui["use_app_language"])
         if key == "show_tax_number":
             return record.get(key, True)
         if key == "bank_kind":
@@ -1356,6 +1359,15 @@ def save_customer_items(name: str, items: list, buyer: dict) -> list:
     return items
 
 
+def customer_from_form(form) -> dict:
+    # Keep the customer's default separate from the language archived on the invoice.
+    customer = buyer_from_form(form)
+    language = form.get("buyer_invoice_language")
+    if language == "" or language in LANGUAGES:
+        customer["invoice_language"] = language
+    return customer
+
+
 def buyer_from_form(form) -> dict:
     country = form.get("buyer_country", "").strip().upper() or "DE"
     state = form.get("buyer_state", "").strip().upper()
@@ -1532,7 +1544,9 @@ def _assemble(form, *, design_override=None, seller_override=None):
             form.setlist(field, [value if input_number(value) is not None else "0" for value in form.getlist(field)])
     seller = invoice_seller() if seller_override is None else seller_override
     items = parse_items(form)
-    inv_lang = form.get("language", "") or get_ui_lang(request)
+    inv_lang = form.get("language") or form.get("buyer_invoice_language")
+    if inv_lang not in LANGUAGES:
+        inv_lang = get_ui_lang(request)
     _pay_days = payment_days(form)
     # Eingaben gegen erlaubte Werte prüfen, damit manipulierte Formulardaten keine
     # KeyError/Exception (und damit 500/Debugger) auslösen.
@@ -1796,7 +1810,7 @@ def settings_autosave():
 @app.route("/customers/autosave", methods=["POST"])
 def customers_autosave():
     """Kunden beim Tippen sichern. prev_name erlaubt Umbenennen ohne Duplikat."""
-    buyer = buyer_from_form(request.form)
+    buyer = customer_from_form(request.form)
     if not buyer["name"]:
         return ("", 204)
     upsert_customer(buyer, previous_customer_name(request.form))
@@ -1817,13 +1831,13 @@ def customers_items_save():
     items = stored_items(parse_items(request.form))
     if not items:
         return {"ok": False, "error": "no_items", "message": ui["need_item"]}, 400
-    saved = save_customer_items(name, items, buyer_from_form(request.form))
+    saved = save_customer_items(name, items, customer_from_form(request.form))
     return {"ok": True, "name": name, "items": saved, "customers": load_customers()}
 
 
 @app.route("/customers/save", methods=["POST"])
 def customers_save():
-    buyer = buyer_from_form(request.form)
+    buyer = customer_from_form(request.form)
     ui = translate(get_ui_lang(request))
     is_fetch = request.headers.get("X-Requested-With") == "fetch"
     if not buyer["name"]:
@@ -2118,7 +2132,7 @@ def generate():
 
     # Review implicit customer changes before publishing any invoice files.
     # The shared lock keeps this reviewed state stable until the final write.
-    customers = prepare_customer_update(data["buyer"], previous_customer_name(request.form))
+    customers = prepare_customer_update(customer_from_form(request.form), previous_customer_name(request.form))
     confirm_customer_changes(customers)
 
     is_xr = data["invoice"]["profile"] == "xrechnung"

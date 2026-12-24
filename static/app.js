@@ -1,3 +1,4 @@
+// Modified by cubistico for customer invoice languages.
 function fmt(n) {
   const locale = window.UI_LANG === "en" ? "en-US" : "de-DE";
   return n.toLocaleString(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -511,11 +512,21 @@ function fillBuyerFields(scope, buyer) {
   if (country && !country.value) country.value = "DE";
   updateStateField(buyer.state);
   setCustomerIdentity(buyer.name);
+  // Archived invoices have their own language. Read the current preference from the customer.
+  const preference = scope.querySelector('[name="buyer_invoice_language"]');
+  if (preference) preference.value = selectedSavedCustomer()?.invoice_language || "";
+}
+function applyCustomerLanguage() {
+  if (window.CORRECTION_SOURCE || window.REVISION_TICKET) return;
+  const invoice = document.querySelector('[name="language"]');
+  const preference = document.querySelector('[name="buyer_invoice_language"]');
+  if (invoice && preference) invoice.value = preference.value || window.UI_LANG;
 }
 function fillCustomer(idx) {
   const c = (window.CUSTOMERS || [])[idx];
   if (!c) return;
   fillBuyerFields(document, c);
+  applyCustomerLanguage();
   // Zahlungsziel: eigenes des Kunden, sonst Default 14 Tage – Feld ist immer
   // befüllt, "Fällig am" wird daraus vorbelegt (pro Rechnung manuell änderbar).
   const termEl = document.querySelector('[name="buyer_payment_term_days"]');
@@ -839,6 +850,7 @@ async function chooseCust(idx) {
       form.querySelector('[name="buyer_country"]').value = "DE";
       form.querySelector('[name="buyer_payment_term_days"]').value = "14";
       setCustomerIdentity("");
+      applyCustomerLanguage();
       updateStateField();
       setDueDateFromTerm(14);
       form.querySelector('[name="buyer_name"]').focus();
@@ -1361,6 +1373,7 @@ document.addEventListener("input", (e) => {
     validateMasterData();
     return;
   }
+  if (e.target.name === "buyer_invoice_language") applyCustomerLanguage();
   // The change handler first selects the tax treatment for the new country.
   if (e.target.id !== "buyer_country") {
     recalc();
@@ -1568,6 +1581,7 @@ document.addEventListener("click", (e) => {
           const cc = form.querySelector('[name="buyer_country"]'); if (cc) cc.value = "DE";
           const term = form.querySelector('[name="buyer_payment_term_days"]'); if (term) term.value = "14";
           setCustomerIdentity("");
+          applyCustomerLanguage();
           showPendingChange("customer", false);
           updateStateField();
           setDueDateFromTerm(14);
