@@ -235,6 +235,10 @@
       </div>
     </details>
 
+    <label class="form-section">{{ t.invoice_number_pattern }}
+      <input name="invoice_number_pattern" maxlength="64" placeholder="1{yy}{nnn}-{cc}" value="{{ seller.invoice_number_pattern or '' }}">
+    </label>
+    <p class="hint wide">{{ t.pattern_hint }}</p>
     <h3 class="form-section">{{ t.sec_payment }}</h3>
     {# Konto-Felder – EINMAL definiert, genutzt für Hauptkonto (p='') und Zusatzkonten
        (p='acct_'); so können die Varianten nicht auseinanderlaufen. Der Kontotyp-Select
@@ -364,9 +368,10 @@
       </label>
       <label class="ref-field" hidden>{{ t.ref_date }}<input name="ref_date" type="date" value="{{ defaults.ref_date or '' }}" {{ 'readonly' if correction_source or revision_mode else '' }}></label>
       <p class="{{ 'callout callout-why' if correction_source or revision_mode else 'hint' }} wide ref-field" id="ref-hint" hidden>{{ t.issuer_reference_hint if correction_source or revision_mode else t.ref_hint }}</p>
-      <label>{{ t.invoice_no }}<input name="number" id="invoice-number" value="{{ defaults.number }}" {{ "readonly" if revision_mode else "" }} required></label>
+      <label>{{ t.invoice_no }}<input name="number" id="invoice-number" value="{{ defaults.number }}" data-needs-id="{{ t.number_needs_id }}" {{ "readonly" if revision_mode else "" }} required></label>
       <label>{{ t.invoice_date }}<input name="issue_date" type="date" value="{{ defaults.issue_date }}" required></label>
       <label>{{ t.due }}<input name="due_date" type="date" value="{{ defaults.due_date }}"></label>
+      <button type="button" class="secondary small" id="suggest-number" hidden>{{ t.suggest_number }}</button>
       <div class="callout callout-why" id="number-warning" hidden>{{ t.number_in_use }}</div>
     </div>
     <label class="period-overall">{{ t.service_period_overall }}
@@ -394,14 +399,17 @@
 
   <div class="card">
     <h2>{{ t.customer }}</h2>
-    <div class="grid grid-3">
+    <div class="grid">
       <label class="span-2">{{ t.name }}
         <div class="combo">
           <input name="buyer_name" class="combo-input cust-name" required autocomplete="off" role="combobox" aria-expanded="false" aria-autocomplete="list" placeholder="{{ t.customer_search_ph }}">
           <span class="combo-caret" aria-hidden="true"></span>
         </div>
       </label>
+      <label>{{ t.customer_id }}<input name="buyer_customer_id" maxlength="32" placeholder="05" autocomplete="off"></label>
       <label>{{ t.vat_id }}<input name="buyer_vat_id" placeholder="ATU12345678"></label>
+    </div>
+    <div class="grid grid-3">
       <label>{{ t.street }}<input name="buyer_address_line"></label>
       <label>{{ t.postcode }}<input name="buyer_postcode"></label>
       <label>{{ t.city }}<input name="buyer_city"></label>
@@ -654,6 +662,7 @@
   window.MSG_UPDATE_OPEN = {{ t['update_open']|tojson }};
   window.MSG_ITEM_DELETED = {{ t['item_deleted']|tojson }};
   window.MSG_UNDO = {{ t['undo']|tojson }};
+  window.NUMBERING = {{ numbering|tojson }};
   window.USED_NUMBERS = {{ used_numbers|tojson }};
   window.REF_INVOICES = {{ ref_invoices|tojson }};
   window.MSG_NUMBER_IN_USE = {{ t['number_in_use']|tojson }};

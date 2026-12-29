@@ -253,12 +253,29 @@ Archiv verschoben hast, wähle den vollständigen Datenordner mit dem Unterordne
 `output` und klicke auf **Vorhandenes Archiv öffnen**. Dabei werden keine Dateien
 kopiert oder zusammengeführt.
 
-Die automatische Nummernfolge `JJJJ-NNN` läuft pro Aussteller unabhängig. Der
-Vorschlag folgt der höchsten Nummer des laufenden Jahres aus gespeichertem Zähler
-und Archiv dieses Profils. Bei einem neuen Profil beginnt er mit `JJJJ-001`;
-existieren Rechnungen außerhalb dieses Archivs, trage beim ersten Erstellen die
-passende nächste Nummer ein. Abweichende Nummernformate bleiben manuell
-eingebbar. Archiv, CSV-Export, Vorlagen und Bezüge für Korrekturen beziehen sich
+Unter **Einstellungen → Rechnungsablage** kannst du auf diesem Gerät einen
+separaten Ordner für neue Rechnungen auswählen. Die Option **Unterordner nach
+Rechnungsjahr anlegen** legt PDF, Rechnungsdaten und gegebenenfalls XML im
+Jahr des Rechnungsdatums ab. Weitere Aussteller erhalten eigene Unterordner
+unter `issuers/<Profil-ID>`. Bei leerem Feld gilt wieder der Standardordner.
+Bisherige Rechnungen bleiben am alten Ort und sind im Archiv sichtbar, solange
+der Ordner erreichbar ist. Sichere auch alle separat gewählten Rechnungsordner.
+
+Unter **Stammdaten → Muster für Rechnungsnummern** kannst du den Standard
+`{yyyy}-{nnn}` je Aussteller ändern. Verwende einmal `{yy}` oder `{yyyy}` für
+das Rechnungsjahr und einmal `{nnn}` für die fortlaufende Nummer mit mindestens
+drei Stellen. Die Anzahl der n bestimmt die Mindestbreite. Optional ergänzt
+`{cc}` die **Kunden-ID** aus den Kundendaten. Verwende dafür Buchstaben A–Z
+oder Ziffern und trenne die ID im Muster mit einem Bindestrich oder Unterstrich
+vom Zähler. Führende Nullen bleiben erhalten. Aus `1{yy}{nnn}-{cc}` wird
+etwa `127003-05`. Die nächste Rechnung kann dann `127004-24` heißen.
+
+Der Vorschlag berücksichtigt die höchste passende Nummer im Archiv und die
+zuletzt gespeicherte Nummer. Für Rechnungen außerhalb der App gibst du die
+nächste Nummer einmal selbst im gewählten Muster ein. Mit **Nummer vorschlagen**
+kehrst du zur automatischen Vergabe zurück.
+
+Archiv, CSV-Export, Vorlagen und Bezüge für Korrekturen beziehen sich
 jeweils auf das ausgewählte Profil. Gespeicherte Originalrechnungen bleiben bei
 späteren Änderungen an den Stammdaten unverändert.
 

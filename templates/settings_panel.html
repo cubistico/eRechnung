@@ -1,3 +1,4 @@
+{# Modified by cubistico for separate invoice folders. #}
 {# Geteilter Einstellungen-/Archiv-Inhalt.
    Wird (a) als Vollseite in validate.html eingebunden und (b) per AJAX als
    In-Place-Panel auf der Hauptseite geladen (/settings/panel).
@@ -249,6 +250,24 @@
     </div>
   </form>
   <p class="hint" style="margin-top:10px">{{ t.datadir_current }} <code>{{ data_dir }}</code></p>
+</div>
+
+<div class="card">
+  <h2>{{ t.invoice_dir_title }}</h2>
+  <p class="hint settings-description">{{ t.invoice_dir_hint }}</p>
+  <form method="post" action="{{ url_for('invoice_dir_set') }}" class="invoice-dir-form">
+    <label class="wide">{{ t.invoice_dir_label }}
+      <input name="invoice_dir" id="invoice-dir-input" value="{{ invoice_dir }}" placeholder="{{ invoice_default }}">
+    </label>
+    <div class="settings-actions">
+      <label class="check"><input type="checkbox" name="invoice_yearly" value="1" {{ 'checked' if invoice_yearly else '' }}>{{ t.invoice_yearly }}</label>
+    </div>
+    <div class="settings-actions">
+      {% if can_browse %}<button type="button" class="secondary" id="invoice-dir-browse" data-url="{{ url_for('data_dir_browse', purpose='invoices') }}">{{ t.datadir_browse }}</button>{% endif %}
+      <button type="submit" class="secondary">{{ t.datadir_save }}</button>
+    </div>
+  </form>
+  <p class="hint" style="margin-top:10px">{{ t.datadir_current }} <code>{{ invoice_dir or invoice_default }}{% if invoice_yearly %}/{{ t.invoice_year_example }}{% endif %}</code></p>
 </div>
 
 {% if lazy_deps %}

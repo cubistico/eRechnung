@@ -236,11 +236,25 @@ and click **Try again**. If you moved your archive, select the entire data folde
 containing the `output` subfolder and click **Open existing archive**. This opens
 the archive without copying or merging files.
 
-The automatic `YYYY-NNN` numbering sequence is independent for each issuer. The
-suggested number follows the highest number for the current year in that profile's
-saved counter and archive. A new profile starts with `YYYY-001`. If invoices exist
-outside this archive, enter the appropriate next number when creating the first
-invoice. You can still enter other numbering formats manually. The archive, CSV
+Under **Settings → Invoice storage**, choose a separate folder on this device.
+**Create subfolders by invoice year** groups the PDF, invoice data and any
+standalone XML by issue date. Additional issuers use `issuers/<profile-id>`.
+Clear the field to restore the default. Existing invoices stay in place and
+remain visible while their folders are reachable. Back up these folders too.
+
+Set **Invoice number pattern** in the sender details for each issuer.
+The default is `{yyyy}-{nnn}`. Use one year token (`{yy}` or `{yyyy}`) and one
+counter (`{nnn}`, with one n per minimum digit). Optionally add `{cc}` for
+the customer ID, separated from the counter by a hyphen or underscore.
+Use letters A–Z or digits for IDs. Leading zeroes are preserved.
+With `1{yy}{nnn}-{cc}`, invoice `127003-05` could be followed by `127004-24`.
+
+Suggestions use the highest matching number for the invoice year in the
+archive and the last saved number. If you have issued invoices elsewhere,
+enter the next number manually in the selected format. Click **Suggest number**
+to resume automatic numbering.
+
+The archive, CSV
 export, templates and correction references belong to the selected profile.
 Changing sender details later does not change saved original invoices.
 

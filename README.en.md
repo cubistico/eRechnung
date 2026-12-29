@@ -1,5 +1,7 @@
 # eRechnung
 
+<!-- Modified by cubistico for invoice numbering and storage. -->
+
 [Deutsch](README.md) · **English**
 
 Create e-invoices – free, open source and locally on your computer.
@@ -206,15 +208,14 @@ The interface language and invoice language can each be set to German or English
 <details>
 <summary><strong>How does sequential invoice numbering work?</strong></summary>
 
-The app suggests the next number in `YYYY-NNN` format, for example
-`2026-001`, `2026-002`. It considers the saved counter and the highest archived
-number for the current calendar year. Each issuer has a separate sequence; a new
-year starts at `001` if no number exists yet. The counter advances only after the
-invoice has been successfully generated and archived.
+Each issuer has one sequence per invoice year. The default is `YYYY-NNN`.
+Under sender details, set **Invoice number pattern** to e.g. `1{yy}{nnn}-{cc}`.
+If the third invoice of 2027 goes to customer `05`, its number is `127003-05`.
+All customers share the same annual sequence. It advances only after archiving.
 
-If you have already issued invoices outside the app, enter the appropriate next
-number yourself. Custom numbering formats can be entered manually; automatic
-numbering follows the `YYYY-NNN` format.
+If you already issued invoices outside the app, enter the next number manually
+in the chosen format. Under **Settings → Invoice storage** you can select
+a separate folder and year subfolders. [Guide](docs/user-guide.en.md)
 
 </details>
 

@@ -515,10 +515,11 @@ function fillBuyerFields(scope, buyer) {
   setCustomerIdentity(buyer.name);
   // Archived invoices retain their own values. Show the current customer defaults alongside them.
   const customer = selectedSavedCustomer();
-  for (const field of ["invoice_language", "invoice_currency"]) {
+  for (const field of ["invoice_language", "invoice_currency", "customer_id"]) {
     const input = scope.querySelector(`[name="buyer_${field}"]`);
     if (input) input.value = customer?.[field] || "";
   }
+  if (window.NUMBERING) updateSuggestedNumber();
 }
 function applyCustomerDefaults(changed) {
   if (window.CORRECTION_SOURCE || window.REVISION_TICKET) return;
@@ -866,6 +867,7 @@ async function chooseCust(idx) {
       form.querySelector('[name="buyer_country"]').value = "DE";
       form.querySelector('[name="buyer_payment_term_days"]').value = "14";
       setCustomerIdentity("");
+      updateSuggestedNumber();
       applyCustomerDefaults();
       updateStateField();
       setDueDateFromTerm(14);
@@ -1280,8 +1282,17 @@ function autosaveSeller(interactive = false) {
           showSellerConflict(data.message);
           return false;
         }
+        if (r.status === 422) {
+          const data = await r.json();
+          if (interactive) flashError(data.message);
+          return false;
+        }
         if (!r.ok) throw new Error("save failed");
         revision.value = r.headers.get("X-Seller-Revision");
+        if (r.status === 200) {
+          window.NUMBERING = (await r.json()).numbering;
+          updateSuggestedNumber();
+        }
         updatePreview(true);
         const select = document.getElementById("issuer-select");
         const label = body.get("profile_label") || body.get("name");
@@ -1397,6 +1408,7 @@ document.addEventListener("input", (e) => {
     validateMasterData();
     return;
   }
+  if (e.target.name === "buyer_customer_id" || e.target.name === "issue_date") updateSuggestedNumber();
   if (e.target.name === "buyer_invoice_language" || e.target.name === "buyer_invoice_currency") {
     applyCustomerDefaults(e.target.name);
   }
@@ -1609,6 +1621,7 @@ document.addEventListener("click", (e) => {
           const cc = form.querySelector('[name="buyer_country"]'); if (cc) cc.value = "DE";
           const term = form.querySelector('[name="buyer_payment_term_days"]'); if (term) term.value = "14";
           setCustomerIdentity("");
+          updateSuggestedNumber();
           applyCustomerDefaults();
           showPendingChange("customer", false);
           updateStateField();
@@ -2173,7 +2186,7 @@ function restoreBankSelection(select, stored) {
 // genutzt vom Erststart-Dialog und vom Datenordner-Feld in den Einstellungen.
 function browseDataDir(btn, input) {
   btn.disabled = true;
-  fetch(window.DATA_DIR_BROWSE_URL, { method: "POST" })
+  fetch(btn.dataset?.url || window.DATA_DIR_BROWSE_URL, { method: "POST" })
     .then((r) => r.json())
     .then((d) => { if (d.ok && d.path && input) input.value = d.path; })
     .catch(() => flashError())
@@ -2396,6 +2409,11 @@ async function saveDataDirectory(form) {
     const data = await response.json();
     if (!response.ok || !data.ok) { flashError(data.message); return; }
     window.ISSUER_SCOPE = data.issuer_scope;
+    if (data.numbering) {
+      window.NUMBERING = data.numbering;
+      window.USED_NUMBERS = data.numbers;
+      updateSuggestedNumber();
+    }
     flashOk(data.message);
     await loadSettingsPanel();
   } catch (error) {
@@ -2583,9 +2601,9 @@ async function revealArchiveFile(button) {
       return;
     }
     // Datenordner durchsuchen (nativer Dialog).
-    const browse = e.target.closest("#dd-browse");
+    const browse = e.target.closest("#dd-browse, #invoice-dir-browse");
     if (browse) {
-      browseDataDir(browse, pane.querySelector("#data-dir-input"));
+      browseDataDir(browse, browse.form.querySelector("input"));
       return;
     }
     // Klick auf die Zeile (nicht auf Links/Buttons) -> PDF im Tab öffnen.
@@ -2601,7 +2619,7 @@ async function revealArchiveFile(button) {
     e.preventDefault();
     if (form.id === "archive-issuer-form") {
       switchArchive(form);
-    } else if (form.classList.contains("datadir-form")) {
+    } else if (form.matches(".datadir-form, .invoice-dir-form")) {
       saveDataDirectory(form);
     } else { // Datei prüfen / Archiv-Rechnung prüfen -> Panel mit Ergebnis ersetzen
       loadSettingsPanel(form.action, { method: "POST", body: new FormData(form) });
@@ -2627,6 +2645,27 @@ restoreSettingsAfterLanguage();
 
 // === Hinweis bei bereits vergebener Rechnungsnummer (blockiert NICHT) ========
 // Doppelte Nummern bleiben erlaubt (z. B. Korrekturrechnungen) – wir weisen nur hin.
+function updateSuggestedNumber() {
+  const plan = window.NUMBERING;
+  if (!plan || window.REVISION_TICKET) return;
+  const input = document.getElementById("invoice-number");
+  const button = document.getElementById("suggest-number");
+  const date = document.querySelector('[name="issue_date"]').value;
+  const id = document.querySelector('[name="buyer_customer_id"]').value.trim();
+  const year = date.slice(0, 4).slice(/\{yy\}/i.test(plan.pattern) ? -2 : 0);
+  const missing = /\{cc\}/i.test(plan.pattern) && !/^[A-Za-z0-9]+$/.test(id);
+  const serial = plan.next[year] || "1";
+  input.placeholder = missing ? input.dataset.needsId : "";
+  button.hidden = !input.dataset.manual || missing || !year;
+  if (input.dataset.manual) return;
+  input.value = missing || !year ? "" : plan.pattern.replace(/\{(yyyy|yy|n+|cc)\}/gi, (_, token) => {
+    if (/^y/i.test(token)) return year;
+    if (/^c/i.test(token)) return /^\d+$/.test(id) ? id.padStart(2, "0") : id;
+    return serial.padStart(token.length, "0");
+  });
+  checkInvoiceNumber();
+}
+
 function checkInvoiceNumber() {
   const input = document.getElementById("invoice-number");
   const warn = document.getElementById("number-warning");
@@ -2661,6 +2700,19 @@ function checkInvoiceNumber() {
 (function initInvoiceNumberCheck() {
   const input = document.getElementById("invoice-number");
   if (!input) return;
+  if (window.NUMBERING && !window.REVISION_TICKET) {
+    if (restoredFromLang && input.value) input.dataset.manual = "1";
+    input.addEventListener("input", () => {
+      input.dataset.manual = "1";
+      updateSuggestedNumber();
+    });
+    document.getElementById("suggest-number").addEventListener("click", () => {
+      delete input.dataset.manual;
+      updateSuggestedNumber();
+      schedulePreview();
+    });
+    updateSuggestedNumber();
+  }
   input.addEventListener("input", checkInvoiceNumber);
   checkInvoiceNumber();
 })();

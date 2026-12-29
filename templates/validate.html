@@ -1,3 +1,4 @@
+{# Modified by cubistico for separate invoice folders. #}
 <!doctype html>
 <html lang="{{ lang }}">
 <head>
@@ -102,12 +103,11 @@
       if (e.key === "Escape") { close(); closeRowMenus(); }
     });
 
-    const browseBtn = document.getElementById("dd-browse");
-    if (browseBtn) {
-      const ddInput = document.getElementById("data-dir-input");
+    for (const browseBtn of document.querySelectorAll("#dd-browse, #invoice-dir-browse")) {
+      const ddInput = browseBtn.form.querySelector("input");
       browseBtn.addEventListener("click", () => {
         browseBtn.disabled = true;
-        fetch("{{ url_for('data_dir_browse') }}", { method: "POST" })
+        fetch(browseBtn.dataset.url || "{{ url_for('data_dir_browse') }}", { method: "POST" })
           .then((r) => r.json())
           .then((d) => { if (d.ok && d.path) ddInput.value = d.path; })
           .catch(() => {})

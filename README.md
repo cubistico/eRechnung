@@ -1,5 +1,7 @@
 # eRechnung
 
+<!-- Modified by cubistico for invoice numbering and storage. -->
+
 **Deutsch** · [English](README.en.md)
 
 E-Rechnungen erstellen – kostenlos, Open Source und lokal auf deinem Rechner.
@@ -214,15 +216,16 @@ Oberfläche und Rechnungssprache sind unabhängig auf Deutsch oder Englisch eins
 <details>
 <summary><strong>Wie funktionieren die fortlaufenden Rechnungsnummern?</strong></summary>
 
-Die App schlägt die nächste Nummer im Format `JJJJ-NNN` vor, zum Beispiel
-`2026-001`, `2026-002`. Sie berücksichtigt den gespeicherten Zähler und die höchste
-archivierte Nummer des laufenden Kalenderjahres. Jeder Aussteller hat eine eigene
-Nummernfolge; im neuen Jahr beginnt sie bei `001`, sofern noch keine Nummer vorliegt.
-Der Zähler wird erst nach erfolgreicher Erstellung und Ablage fortgeschrieben.
+Jeder Aussteller hat eine eigene Nummernfolge für das Jahr des Rechnungsdatums.
+Der Standard ist `JJJJ-NNN`. Unter **Stammdaten → Muster für Rechnungsnummern**
+kannst du zum Beispiel `1{yy}{nnn}-{cc}` eintragen. Die dritte Rechnung im Jahr
+2027 für die Kunden-ID `05` erhält dann die Nummer `127003-05`. Alle Kunden teilen
+sich den Jahreszähler. Die Nummer wird erst nach erfolgreicher Ablage vergeben.
 
-Wenn du bereits Rechnungen außerhalb der App ausgestellt hast, trage die passende
-nächste Nummer selbst ein. Eigene Nummernformate sind manuell möglich; automatisch
-fortgeführt wird das Format `JJJJ-NNN`.
+Wenn du bereits außerhalb der App Rechnungen ausgestellt hast, gib die nächste
+Nummer beim ersten Mal im gewählten Muster ein. Unter **Einstellungen →
+Rechnungsablage** kannst du einen getrennten Ordner und Jahresunterordner wählen.
+[Anleitung](docs/user-guide.de.md#mehrere-rechnungsaussteller)
 
 </details>
 

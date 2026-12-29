@@ -1,3 +1,4 @@
+# Modified by cubistico for separate invoice folders.
 """Transactional local invoice archive.
 
 The PDF is published last, so the archive only lists complete file sets. A durable
@@ -200,9 +201,11 @@ def _remember_number(seller_file: Path, number: str) -> None:
         temporary.unlink(missing_ok=True)
 
 
-def archived_number_files(output: Path, *, strict: bool = False) -> dict[str, list[str]]:
+def archived_number_files(output: Path, *, strict: bool = False, managed_only: bool = False) -> dict[str, list[str]]:
     numbers: dict[str, list[str]] = {}
     for path in output.glob("*.json"):
+        if managed_only and number_from_stem(path.stem) is None:
+            continue
         if is_sync_conflict(path):
             continue
         try:
@@ -262,8 +265,8 @@ def archive_created_at(data: dict) -> datetime | None:
         return None
 
 
-def archived_numbers(output: Path, *, strict: bool = False) -> set[str]:
-    return set(archived_number_files(output, strict=strict))
+def archived_numbers(output: Path, *, strict: bool = False, managed_only: bool = False) -> set[str]:
+    return set(archived_number_files(output, strict=strict, managed_only=managed_only))
 
 
 def _matches(path: Path, checksum: str) -> bool:
@@ -523,8 +526,13 @@ def _verified_retry(output: Path, stem: str, identity: dict) -> dict | None:
 def archive_invoice(data: dict, pdf: bytes, xml: bytes, output: Path,
                     seller_file: Path, *, expected_seller: dict | None = None,
                     lock_directory: Path | None = None, allow_inactive: bool = False,
-                    revision: dict | None = None) -> dict:
+                    revision: dict | None = None, other_outputs: list[Path] | None = None,
+                    legacy_output: Path | None = None) -> dict:
     """Publish already validated invoice files; identical retries reuse originals."""
+    # The caller holds the shared publication lock across all years and locations.
+    for folder in other_outputs or ():
+        if data["invoice"]["number"].strip() in archived_numbers(folder, strict=True, managed_only=folder != legacy_output):
+            raise ArchiveError("number_conflict", "This number already exists in another archive folder.")
     if revision is not None:
         from invoice_revisions import revise_invoice
         return revise_invoice(data, pdf, xml, output, seller_file, revision, lock_directory)
@@ -550,7 +558,8 @@ def archive_invoice(data: dict, pdf: bytes, xml: bytes, output: Path,
             retry = _verified_retry(output, occupied[0], identity)
             if retry is not None:
                 return retry
-        if occupied or number in archived_numbers(output, strict=True):
+        managed_only = legacy_output is not None and output != legacy_output
+        if occupied or number in archived_numbers(output, strict=True, managed_only=managed_only):
             raise ArchiveError("number_conflict", "The archive already contains this number or filename. Nothing was overwritten.")
         stem = stems[0]
         payloads = {stem + ".pdf": pdf}
