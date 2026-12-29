@@ -214,10 +214,19 @@ def _data_dir_ready(directory: Path) -> bool:
     # Do not resolve a legacy relative setting against a possibly different
     # working directory. Reconnect it explicitly using an absolute path.
     try:
-        return (directory.is_absolute() and directory.is_dir()
-                and (directory / "output").is_dir() and not (directory / "output").is_symlink()
-                and os.access(directory, os.R_OK | os.W_OK | os.X_OK)
-                and os.access(directory / "output", os.R_OK | os.W_OK | os.X_OK))
+        access = os.R_OK | os.W_OK | os.X_OK
+        if not directory.is_absolute() or not directory.is_dir() or not os.access(directory, access):
+            return False
+        output = directory / "output"
+        try:
+            output.lstat()
+        except FileNotFoundError:
+            # Separate invoice storage needs no local output directory. Still require
+            # recognizable settings so an empty mount point cannot pass as our data.
+            settings = [directory / name for name in ("seller.json", "customers.json", invoice_design.FILE_NAME)]
+            return (not any(path.is_symlink() for path in settings)
+                    and any(path.is_file() and os.access(path, os.R_OK) for path in settings))
+        return not output.is_symlink() and output.is_dir() and os.access(output, access)
     except OSError:
         return False
 

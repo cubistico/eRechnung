@@ -248,10 +248,11 @@ nimmt alle Profile mit; abweichende Kopien desselben Profils im Ziel stoppen den
 Umzug. Sichere immer den vollständigen Datenordner.
 
 Ist der gespeicherte Ordner nicht erreichbar, sperrt eRechnung das Speichern.
-Verbinde das Laufwerk wieder und klicke auf **Erneut versuchen**. Wenn du das
-Archiv verschoben hast, wähle den vollständigen Datenordner mit dem Unterordner
-`output` und klicke auf **Vorhandenes Archiv öffnen**. Dabei werden keine Dateien
-kopiert oder zusammengeführt.
+Verbinde das Laufwerk wieder und klicke auf **Erneut versuchen**. Wenn du die
+Einstellungen verschoben hast, wähle den Ordner mit den Einstellungsdateien
+(z. B. `seller.json`) und klicke auf **Vorhandenes Archiv öffnen**. Dabei werden
+keine Dateien kopiert oder zusammengeführt. Der Unterordner `output` darf fehlen.
+Bei der ersten Rechnung im Standardordner legt die App ihn automatisch an.
 
 Unter **Einstellungen → Rechnungsablage** kannst du auf diesem Gerät einen
 separaten Ordner für neue Rechnungen auswählen. Die Option **Unterordner nach

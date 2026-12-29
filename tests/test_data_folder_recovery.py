@@ -39,6 +39,61 @@ def test_disconnected_volume_blocks_writes_and_allows_reconnect(client, tmp_path
     assert m.DATA_DIR == new
 
 
+@pytest.mark.parametrize("separate", [True, False])
+def test_reconnect_settings_without_output_and_export(client, tmp_path, fast_generation, separate):
+    old = m.DATA_DIR
+    m.CONFIG_FILE.write_text(json.dumps({"data_dir": str(old), "keep": True}))
+    root = tmp_path / "Invoices"
+    settings = root / "settings"
+    settings.mkdir(parents=True)
+    (old / "seller.json").rename(settings / "seller.json")
+    old.rename(tmp_path / "offline")
+    (settings / "customers.json").write_text("[]")
+    (settings / m.invoice_design.FILE_NAME).write_text(json.dumps(m.invoice_design.read(settings)))
+    original = {f: f.read_bytes() for f in settings.iterdir()}
+    assert client.get("/").status_code == 503
+    assert client.post("/data-dir/reconnect", data={"data_dir": str(settings)}).status_code == 303
+    assert m._resolve_data_dir() == settings and m._load_app_config()["keep"]
+    assert client.get("/").status_code == 200
+    assert client.get("/settings/panel").status_code == 200
+    if separate:
+        result = client.post("/invoice-dir", data={"invoice_dir": str(root), "invoice_yearly": "1"},
+                             headers={"X-Requested-With": "fetch"})
+        assert result.json["ok"]
+    assert not (settings / "output").exists()
+    assert all(f.read_bytes() == contents for f, contents in original.items())
+    assert export_invoice(client, data=FORM).status_code == 200
+    expected = root / FORM["issue_date"][:4] if separate else settings / "output"
+    assert (expected / SOURCE).is_file()
+    assert (settings / "output").exists() == (not separate)
+    assert client.get("/archive/preview/" + SOURCE).data == (expected / SOURCE).read_bytes()
+
+
+def test_start_with_saved_settings_folder_without_output(client, tmp_path):
+    m.OUTPUT_DIR.rename(tmp_path / "elsewhere")
+    m.CONFIG_FILE.write_text(json.dumps({"data_dir": str(m.DATA_DIR)}))
+    assert m._data_dir_ready(m._resolve_data_dir())
+    assert client.get("/").status_code == 200
+    assert not m.OUTPUT_DIR.exists()
+
+
+@pytest.mark.parametrize("kind", ["empty", "wrong_file", "linked", "broken_link", "linked_seller"])
+def test_reconnect_rejects_unrelated_or_unsafe_folder(client, tmp_path, kind):
+    target = tmp_path / "other"
+    target.mkdir()
+    original = m.DATA_DIR.rename(tmp_path / "offline")
+    if kind == "linked_seller":
+        (target / "seller.json").symlink_to(original / "seller.json")
+    elif kind != "empty":
+        (target / "seller.json").write_text("{}")
+        if kind == "wrong_file":
+            (target / "output").write_text("file")
+        else:
+            (target / "output").symlink_to(original if kind == "linked" else tmp_path / "missing")
+    assert client.post("/data-dir/reconnect", data={"data_dir": str(target)}).status_code == 503
+    assert not m.CONFIG_FILE.exists()
+
+
 def test_reconnecting_the_drive_restores_access_without_a_configuration_change(client, tmp_path):
     original = m.DATA_DIR
     offline = original.rename(tmp_path / "offline")

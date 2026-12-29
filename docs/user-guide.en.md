@@ -232,9 +232,10 @@ data folder. Moving the data folder moves all profiles; conflicting copies of th
 same profile at the destination stop the move. Always back up the entire data folder.
 
 If the saved folder is unavailable, eRechnung pauses saving. Reconnect the drive
-and click **Try again**. If you moved your archive, select the entire data folder
-containing the `output` subfolder and click **Open existing archive**. This opens
-the archive without copying or merging files.
+and click **Try again**. If you moved your settings, select the folder containing
+your settings files (e.g. `seller.json`) and click **Open existing archive**.
+No files are copied or merged. The `output` subfolder is optional. The app creates
+it when you first save an invoice to the default location.
 
 Under **Settings → Invoice storage**, choose a separate folder on this device.
 **Create subfolders by invoice year** groups the PDF, invoice data and any
