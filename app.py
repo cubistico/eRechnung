@@ -1,5 +1,5 @@
 # Modified by cubistico for configurable invoice layouts.
-# Modified by cubistico for customer invoice languages.
+# Modified by cubistico for customer invoice languages and currencies.
 """Lokale Web-App zur Erstellung von ZUGFeRD-E-Rechnungen."""
 from __future__ import annotations
 
@@ -91,7 +91,7 @@ from invoice_validation import input_number, invoice_input_errors
 from invoice_validation import normalize_number as _num_str
 from issuer_store import seller_revision as seller_revision
 from seller_legal import LEGAL_FIELDS
-from version import __version__ as APP_VERSION
+from version import DISPLAY_VERSION as APP_VERSION
 from whats_new import ANNOUNCEMENT
 from zugferd import (
     TAX_TREATMENTS,
@@ -641,7 +641,8 @@ def change_confirmation_cancel():
 
 def change_details(before: dict, after: dict) -> list[dict]:
     ui = translate(get_ui_lang(request))
-    aliases = {"invoice_language": "buyer_language", "address_line": "street", "account_name": "account_holder",
+    aliases = {"invoice_language": "buyer_language", "invoice_currency": "buyer_currency",
+               "address_line": "street", "account_name": "account_holder",
                "kind": "account_kind", "bank_kind": "account_kind", "contact": "attn",
                "reference": "buyer_reference", "profile_label": "issuer_profile_label",
                "payment_term_days": "buyer_term_days", "accounts": "sec_payment",
@@ -1313,6 +1314,20 @@ def save_customers(customers: list[dict]) -> None:
     _write_json(CUSTOMERS_FILE, customers)
 
 
+class InvalidCustomerCurrency(Exception):
+    """Customer currency codes use the same format as invoice currencies."""
+
+
+@app.errorhandler(InvalidCustomerCurrency)
+def invalid_customer_currency(error):
+    message = translate(get_ui_lang(request))["input_currency_invalid"]
+    errors = [{"field": "buyer_invoice_currency", "index": 0, "message": message}]
+    if (request.endpoint in ("customers_autosave", "customers_items_save")
+            or request.headers.get("X-Requested-With") == "fetch"):
+        return {"ok": False, "message": message, "form_errors": errors}, 422
+    return index(submitted_form=request.form, form_errors=errors), 422
+
+
 class CustomerNameConflict(Exception):
     """The selected customer cannot take another saved customer's name."""
 
@@ -1363,11 +1378,16 @@ def save_customer_items(name: str, items: list, buyer: dict) -> list:
 
 
 def customer_from_form(form) -> dict:
-    # Keep the customer's default separate from the language archived on the invoice.
+    # Customer defaults are independent of the language and currency on archived invoices.
     customer = buyer_from_form(form)
     language = form.get("buyer_invoice_language")
     if language == "" or language in LANGUAGES:
         customer["invoice_language"] = language
+    if "buyer_invoice_currency" in form:
+        currency = form["buyer_invoice_currency"].strip()
+        if currency and not re.fullmatch(r"[A-Za-z]{3}", currency):
+            raise InvalidCustomerCurrency
+        customer["invoice_currency"] = currency.upper()
     return customer
 
 
@@ -1571,7 +1591,7 @@ def _assemble(form, *, design_override=None, seller_override=None):
         "due_date": form.get("due_date") or None,
         "service_start": form.get("service_start") or None,
         "service_end": form.get("service_end") or None,
-        "currency": form.get("currency", "EUR").strip().upper(),
+        "currency": form.get("currency", form.get("buyer_invoice_currency", "").strip() or "EUR").strip().upper(),
         "tax_treatment": tax_treatment,
         "language": inv_lang,
         "profile": profile,

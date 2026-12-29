@@ -1,5 +1,5 @@
 // Modified by cubistico for single-line payment details.
-// Modified by cubistico for customer invoice languages.
+// Modified by cubistico for customer invoice languages and currencies.
 function fmt(n) {
   const locale = window.UI_LANG === "en" ? "en-US" : "de-DE";
   return n.toLocaleString(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -513,21 +513,36 @@ function fillBuyerFields(scope, buyer) {
   if (country && !country.value) country.value = "DE";
   updateStateField(buyer.state);
   setCustomerIdentity(buyer.name);
-  // Archived invoices have their own language. Read the current preference from the customer.
-  const preference = scope.querySelector('[name="buyer_invoice_language"]');
-  if (preference) preference.value = selectedSavedCustomer()?.invoice_language || "";
+  // Archived invoices retain their own values. Show the current customer defaults alongside them.
+  const customer = selectedSavedCustomer();
+  for (const field of ["invoice_language", "invoice_currency"]) {
+    const input = scope.querySelector(`[name="buyer_${field}"]`);
+    if (input) input.value = customer?.[field] || "";
+  }
 }
-function applyCustomerLanguage() {
+function applyCustomerDefaults(changed) {
   if (window.CORRECTION_SOURCE || window.REVISION_TICKET) return;
-  const invoice = document.querySelector('[name="language"]');
-  const preference = document.querySelector('[name="buyer_invoice_language"]');
-  if (invoice && preference) invoice.value = preference.value || window.UI_LANG;
+  for (const field of ["language", "currency"]) {
+    const name = `buyer_invoice_${field}`;
+    if (changed && changed !== name) continue;
+    const invoice = document.querySelector(`[name="${field}"]`);
+    const preference = document.querySelector(`[name="${name}"]`);
+    if (!invoice || !preference) continue;
+    if (field === "currency") {
+      if (preference.value && !/^[A-Za-z]{3}$/.test(preference.value)) continue;
+      preference.value = preference.value.toUpperCase();
+      invoice.value = preference.value || "EUR";
+      updateDiscTypeLabels();
+    } else {
+      invoice.value = preference.value || window.UI_LANG;
+    }
+  }
 }
 function fillCustomer(idx) {
   const c = (window.CUSTOMERS || [])[idx];
   if (!c) return;
   fillBuyerFields(document, c);
-  applyCustomerLanguage();
+  applyCustomerDefaults();
   // Zahlungsziel: eigenes des Kunden, sonst Default 14 Tage – Feld ist immer
   // befüllt, "Fällig am" wird daraus vorbelegt (pro Rechnung manuell änderbar).
   const termEl = document.querySelector('[name="buyer_payment_term_days"]');
@@ -851,7 +866,7 @@ async function chooseCust(idx) {
       form.querySelector('[name="buyer_country"]').value = "DE";
       form.querySelector('[name="buyer_payment_term_days"]').value = "14";
       setCustomerIdentity("");
-      applyCustomerLanguage();
+      applyCustomerDefaults();
       updateStateField();
       setDueDateFromTerm(14);
       form.querySelector('[name="buyer_name"]').focus();
@@ -1339,6 +1354,7 @@ function autosaveCustomer() {
   if (!form || !window.CUSTOMER_AUTOSAVE_URL) return;
   const nameEl = form.querySelector('[name="buyer_name"]');
   if (!nameEl || !nameEl.value.trim()) return;
+  if (form.querySelector('[name="buyer_invoice_currency"]')?.validity?.valid === false) return;
   const fd = customerFields(form);
   fd.append("prev_name", lastSavedCustomerName);
   pendingCustomerSave = pendingCustomerSave.then(() => {
@@ -1381,7 +1397,9 @@ document.addEventListener("input", (e) => {
     validateMasterData();
     return;
   }
-  if (e.target.name === "buyer_invoice_language") applyCustomerLanguage();
+  if (e.target.name === "buyer_invoice_language" || e.target.name === "buyer_invoice_currency") {
+    applyCustomerDefaults(e.target.name);
+  }
   // The change handler first selects the tax treatment for the new country.
   if (e.target.id !== "buyer_country") {
     recalc();
@@ -1519,6 +1537,8 @@ document.addEventListener("click", (e) => {
     if (customerSwitchPending || customerSavePending || customerDeletionPending || e.target.disabled) return;
     clearTimeout(customerSaveTimer);
     const form = document.getElementById("invoice-form");
+    const currency = form.querySelector('[name="buyer_invoice_currency"]');
+    if (currency && !currency.reportValidity()) return;
     const btn = e.target;
     customerSavePending = true;
     updateCustomerActions();
@@ -1589,7 +1609,7 @@ document.addEventListener("click", (e) => {
           const cc = form.querySelector('[name="buyer_country"]'); if (cc) cc.value = "DE";
           const term = form.querySelector('[name="buyer_payment_term_days"]'); if (term) term.value = "14";
           setCustomerIdentity("");
-          applyCustomerLanguage();
+          applyCustomerDefaults();
           showPendingChange("customer", false);
           updateStateField();
           setDueDateFromTerm(14);

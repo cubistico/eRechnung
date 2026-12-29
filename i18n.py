@@ -1,5 +1,5 @@
 # Modified by cubistico for configurable invoice layouts.
-# Modified by cubistico for customer invoice languages.
+# Modified by cubistico for customer invoice languages and currencies.
 """Übersetzungen für UI und Rechnungs-PDF (Deutsch / Englisch)."""
 
 import re
@@ -202,6 +202,8 @@ LANG = {
         "order_reference_add": "Bestellnummer hinzufügen",
         "order_reference_remove": "Entfernen",
         "order_reference_remove_label": "Bestellnummer entfernen",
+        "buyer_currency": "Standardwährung",
+        "buyer_currency_hint": "Dreistelliger Währungscode. Leer lassen für EUR. Beträge werden nicht umgerechnet.",
         "buyer_language": "Rechnungssprache",
         "buyer_language_hint": "Wird beim Kunden gespeichert. Die Sprache lässt sich für jede Rechnung einzeln ändern.",
         "use_app_language": "Wie Oberfläche",
@@ -691,6 +693,8 @@ LANG = {
         "order_reference_add": "Add purchase order number",
         "order_reference_remove": "Remove",
         "order_reference_remove_label": "Remove purchase order number",
+        "buyer_currency": "Default currency",
+        "buyer_currency_hint": "Three-letter currency code. Leave blank for EUR. Amounts are not converted.",
         "buyer_language": "Invoice language",
         "buyer_language_hint": "Saved with the customer. You can change the language for individual invoices.",
         "use_app_language": "Use app language",

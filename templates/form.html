@@ -1,4 +1,4 @@
-{# Modified by cubistico for customer invoice languages. #}
+{# Modified by cubistico for customer invoice languages and currencies. #}
 <!doctype html>
 <html lang="{{ lang }}">
 <head>
@@ -416,8 +416,10 @@
       <label id="buyer-state-field" hidden>{{ t.state }}<select name="buyer_state" id="buyer_state"></select></label>
     </div>
     <div class="grid">
-      <label><span class="label-row"><span class="lbl">{{ t.email }}</span><span class="req-mark" hidden> *</span></span><input name="buyer_email" type="email" data-xr-required></label>
-      <label><span class="label-row"><span class="lbl" data-zug="{{ t.buyer_reference }}" data-xr="{{ t.buyer_reference_xr }}">{{ t.buyer_reference }}</span><span class="req-mark" hidden> *</span></span><input name="buyer_reference" data-xr-required></label>
+      <label class="span-2"><span class="label-row"><span class="lbl">{{ t.email }}</span><span class="req-mark" hidden> *</span></span><input name="buyer_email" type="email" data-xr-required></label>
+      <label class="span-2"><span class="label-row"><span class="lbl" data-zug="{{ t.buyer_reference }}" data-xr="{{ t.buyer_reference_xr }}">{{ t.buyer_reference }}</span><span class="req-mark" hidden> *</span></span><input name="buyer_reference" data-xr-required></label>
+    </div>
+    <div class="grid grid-3">
       <label title="{{ t.buyer_term_days_hint }}">{{ t.buyer_term_days }}<input name="buyer_payment_term_days" type="number" min="0" step="1" value="14"></label>
       <label title="{{ t.buyer_language_hint }}">{{ t.buyer_language }}
         <select name="buyer_invoice_language">
@@ -426,6 +428,15 @@
             <option value="{{ code }}">{{ name }}</option>
           {% endfor %}
         </select>
+      </label>
+      <label title="{{ t.buyer_currency_hint }}">{{ t.buyer_currency }}
+        <input name="buyer_invoice_currency" placeholder="EUR" list="customer-currencies"
+               maxlength="3" pattern="[A-Za-z]{3}" autocomplete="off" spellcheck="false">
+        <datalist id="customer-currencies">
+          {% for code in ("EUR", "USD", "GBP", "CHF", "AUD", "CAD", "JPY") %}
+            <option value="{{ code }}"></option>
+          {% endfor %}
+        </datalist>
       </label>
     </div>
     <p class="hint" id="customer-change-pending" role="status" hidden>{{ t.change_pending }}</p>
