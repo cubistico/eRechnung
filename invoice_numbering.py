@@ -1,18 +1,23 @@
 """Per-issuer number suggestions. A customer suffix never starts a new sequence."""
 import re
 
-DEFAULT_PATTERN = "{yyyy}-{nnn}"
+DEFAULT_PATTERN = "{yyyy}-{nnnn}/{cc}"
+# Earlier annual numbers lack the ID. An archive filename without metadata
+# uses "_" in place of "/" because the number must stay in a single filename.
+DEFAULT_SERIES = re.compile(r"(?P<year>[0-9]{4})-(?P<seq>[0-9]{1,18})(?:[/_][A-Za-z0-9]+)?")
 TOKEN = re.compile(r"\{(yyyy|yy|n{1,9}|cc)\}", re.I)
 
 
 def compile_pattern(pattern: str) -> re.Pattern:
+    if pattern.lower() == DEFAULT_PATTERN:
+        return DEFAULT_SERIES
     # Only fixed-width years may directly adjoin the variable-width counter.
     # An ID and a counter in the same segment would be ambiguous on reload.
     tokens = [key.lower() for key in TOKEN.findall(pattern)]
-    if (len(pattern) > 64 or not re.fullmatch(r"[a-zA-Z0-9_-]*", TOKEN.sub("", pattern))
+    if (len(pattern) > 64 or not re.fullmatch(r"[a-zA-Z0-9_/-]*", TOKEN.sub("", pattern))
             or tokens.count("yy") + tokens.count("yyyy") != 1
             or sum(key.startswith("n") for key in tokens) != 1 or tokens.count("cc") > 1
-            or any("{cc}" in part and "{n" in part for part in re.split("[-_]", pattern.lower()))):
+            or any("{cc}" in part and "{n" in part for part in re.split("[-_/]", pattern.lower()))):
         raise ValueError("Invalid invoice number pattern")
     fields = {"yy": r"(?P<year>[0-9]{2})", "yyyy": r"(?P<year>[0-9]{4})", "cc": r"[A-Za-z0-9]+"}
     return re.compile(TOKEN.sub(lambda m: fields.get(m[1].lower(), r"(?P<seq>[0-9]{1,18})"), pattern))

@@ -217,10 +217,11 @@ Oberfläche und Rechnungssprache sind unabhängig auf Deutsch oder Englisch eins
 <summary><strong>Wie funktionieren die fortlaufenden Rechnungsnummern?</strong></summary>
 
 Jeder Aussteller hat eine eigene Nummernfolge für das Jahr des Rechnungsdatums.
-Der Standard ist `JJJJ-NNN`. Unter **Stammdaten → Muster für Rechnungsnummern**
-kannst du zum Beispiel `1{yy}{nnn}-{cc}` eintragen. Die dritte Rechnung im Jahr
-2027 für die Kunden-ID `05` erhält dann die Nummer `127003-05`. Alle Kunden teilen
-sich den Jahreszähler. Die Nummer wird erst nach erfolgreicher Ablage vergeben.
+Der Standard ist `{yyyy}-{nnnn}/{cc}`. Auf `2026-017` folgt für die Kunden-ID
+`05` der Vorschlag `2026-0018/05`. Ohne Kunden-ID kannst du die Nummer manuell
+eingeben. Unter **Stammdaten → Muster für Rechnungsnummern** kannst du ein
+eigenes Muster wählen. Alle Kunden teilen sich den Jahreszähler. Die Nummer
+wird erst nach erfolgreicher Ablage vergeben.
 
 Wenn du bereits außerhalb der App Rechnungen ausgestellt hast, gib die nächste
 Nummer beim ersten Mal im gewählten Muster ein. Unter **Einstellungen →

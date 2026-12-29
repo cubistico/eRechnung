@@ -95,3 +95,50 @@ def test_directory_and_pattern_settings_in_editor(live_page, tmp_path):
     page.locator('[name="issue_date"]').fill("2027-01-03")
     page.locator('[name="buyer_customer_id"]').fill("05")
     expect(page.locator("#invoice-number")).to_have_value("127017-05")
+
+
+def test_default_continues_annual_sequence_across_customers_and_old_numbers():
+    plan = numbering_plan({"last_invoice_number": "2026-017"}, ["2026-0016/10", "2025-0099/01"])
+    assert plan["pattern"] == "{yyyy}-{nnnn}/{cc}"
+    assert plan["next"] == {"2026": "18", "2025": "100"}
+    assert initial_number(plan, 2026) == ""
+    assert numbering_plan({}, ["2026-017", "2026-0020/05", "2026-0019/24"])["next"] == {"2026": "21"}
+    assert numbering_plan({}, ["2026-0020_05"])["next"] == {"2026": "21"}
+    assert numbering_plan({"invoice_number_pattern": "R{yy}-{nn}/{cc}"}, ["R26-42/05"])["next"] == {"26": "43"}
+
+
+def test_default_blocks_duplicate_sequence_even_without_explicit_pattern(client, fast_generation):
+    seller = dict(SELLER)
+    seller.pop("invoice_number_pattern")
+    app.save_seller(seller)
+    assert export_invoice(client, data=FORM).status_code == 200
+    data = FORM | {"number": f"{YEAR}-0011/05", "buyer_customer_id": "05"}
+    assert export_invoice(client, data=data).status_code == 409
+    data["number"] = f"{YEAR}-0012/05"
+    assert export_invoice(client, data=data).status_code == 200
+    assert export_invoice(client, data=data).status_code == 200
+    assert export_invoice(client, data=data | {"number": f"{YEAR}-0012/10"}).status_code == 409
+    assert (app.OUTPUT_DIR / f"Invoice_{YEAR}-0012_05.pdf").is_file()
+
+
+def test_default_suggestion_with_customer_and_year_switch(live_page):
+    from playwright.sync_api import expect
+
+    seller = dict(SELLER, last_invoice_number="2026-017")
+    seller.pop("invoice_number_pattern")
+    app.save_seller(seller)
+    app._write_json(app.CUSTOMERS_FILE, [{"name": "Alpha", "customer_id": "05"}])
+    page = open_editor(live_page)
+    expect(page.locator('[name="invoice_number_pattern"]')).to_have_attribute("placeholder", "{yyyy}-{nnnn}/{cc}")
+    number = page.locator("#invoice-number")
+    date = page.locator('[name="issue_date"]')
+    date.fill("2026-12-29")
+    expect(number).to_have_value("")
+    page.locator('[name="buyer_name"]').fill("Alpha")
+    page.locator(".combo-menu:visible .combo-opt").filter(has_text="Alpha").click()
+    expect(number).to_have_value("2026-0018/05")
+    date.fill("2027-01-03")
+    expect(number).to_have_value("2027-0001/05")
+    number.fill("MANUAL-1")
+    date.fill("2026-12-31")
+    expect(number).to_have_value("MANUAL-1")

@@ -254,6 +254,11 @@ Einstellungen verschoben hast, wähle den Ordner mit den Einstellungsdateien
 keine Dateien kopiert oder zusammengeführt. Der Unterordner `output` darf fehlen.
 Bei der ersten Rechnung im Standardordner legt die App ihn automatisch an.
 
+In der Mac-App öffnest du die Einstellungen aus dem Rechnungsformular über
+**eRechnung → Einstellungen …** oder **⌘,**. Mit **‹** oben links kehrst du zu
+deinem Entwurf zurück. Im Browser und unter Windows verwendest du weiterhin
+die Schaltfläche **Einstellungen** unter der Vorschau.
+
 Unter **Einstellungen → Rechnungsablage** kannst du auf diesem Gerät einen
 separaten Ordner für neue Rechnungen auswählen. Die Option **Unterordner nach
 Rechnungsjahr anlegen** legt PDF, Rechnungsdaten und gegebenenfalls XML im
@@ -263,13 +268,16 @@ Bisherige Rechnungen bleiben am alten Ort und sind im Archiv sichtbar, solange
 der Ordner erreichbar ist. Sichere auch alle separat gewählten Rechnungsordner.
 
 Unter **Stammdaten → Muster für Rechnungsnummern** kannst du den Standard
-`{yyyy}-{nnn}` je Aussteller ändern. Verwende einmal `{yy}` oder `{yyyy}` für
-das Rechnungsjahr und einmal `{nnn}` für die fortlaufende Nummer mit mindestens
-drei Stellen. Die Anzahl der n bestimmt die Mindestbreite. Optional ergänzt
-`{cc}` die **Kunden-ID** aus den Kundendaten. Verwende dafür Buchstaben A–Z
-oder Ziffern und trenne die ID im Muster mit einem Bindestrich oder Unterstrich
-vom Zähler. Führende Nullen bleiben erhalten. Aus `1{yy}{nnn}-{cc}` wird
-etwa `127003-05`. Die nächste Rechnung kann dann `127004-24` heißen.
+`{yyyy}-{nnnn}/{cc}` je Aussteller ändern. Verwende einmal `{yy}` oder `{yyyy}` für
+das Rechnungsjahr und einmal `{nnnn}` für eine fortlaufende Nummer mit mindestens
+vier Stellen. Die Anzahl der n bestimmt die Mindestbreite. `{cc}` steht für die
+**Kunden-ID** aus Buchstaben A–Z oder Ziffern. Führende Nullen bleiben erhalten.
+Trenne die ID vom Zähler mit `/`, `-` oder `_`. Ohne ID kannst du die Nummer von
+Hand eingeben oder ein Muster ohne `{cc}` wählen.
+
+Im Standardmuster folgt auf `2026-017` für Kunde `05` der Vorschlag `2026-0018/05`.
+PDF und XML enthalten den Schrägstrich. Im Dateinamen wird daraus ein Unterstrich,
+etwa `Rechnung_2026-0018_05.pdf`.
 
 Der Vorschlag berücksichtigt die höchste passende Nummer im Archiv und die
 zuletzt gespeicherte Nummer. Für Rechnungen außerhalb der App gibst du die

@@ -16,7 +16,7 @@ SELLER = {
     "email": "example@example.org", "phone": "+493012345678",
     "iban": "DE02120300000000202051", "bic": "BYLADEM1001",
     "bank_name": "Testbank", "account_name": "Freelance Example",
-    "last_invoice_number": f"{YEAR}-010",
+    "last_invoice_number": f"{YEAR}-010", "invoice_number_pattern": "{yyyy}-{nnn}",
 }
 FORM = {
     "number": f"{YEAR}-011", "issue_date": f"{YEAR}-10-01", "due_date": f"{YEAR}-10-15",
@@ -47,6 +47,14 @@ def add_issuer(client, label="Example Company"):
 def number_on_page(client, issuer="default"):
     page = html.fromstring(client.get("/", query_string={"issuer": issuer}).data)
     return page.get_element_by_id("invoice-number").get("value")
+
+
+def assert_new_series(client, issuer):
+    page = html.fromstring(client.get("/", query_string={"issuer": issuer}).data)
+    assert page.get_element_by_id("invoice-number").get("value") == ""
+    script = page.xpath('//script[contains(., "window.NUMBERING = ")]')[0].text
+    plan = json.loads(script.split("window.NUMBERING = ", 1)[1].split(";", 1)[0])
+    assert plan == {"pattern": "{yyyy}-{nnnn}/{cc}", "next": {}}
 
 
 def revision(client, issuer="default"):
@@ -103,7 +111,7 @@ def test_new_profile_is_blank_and_has_own_number_sequence(client):
         "country": "DE", "profile_label": "Example Company",
     }
     assert number_on_page(client) == f"{YEAR}-011"
-    assert number_on_page(client, issuer) == f"{YEAR}-001"
+    assert_new_series(client, issuer)
     assert (directory / "output").is_dir()
 
 
@@ -151,7 +159,7 @@ def test_deleting_last_profile_opens_fresh_identity_with_blank_master_data(clien
     page = html.fromstring(client.get("/").data)
     assert not page.xpath('//*[@id="issuer-select"]')
     assert "open" in page.get_element_by_id("master-data").attrib
-    assert page.get_element_by_id("invoice-number").get("value") == f"{YEAR}-001"
+    assert page.get_element_by_id("invoice-number").get("value") == ""
     assert confirmed_post(client, "/settings/autosave", data={"issuer": target, "name": "Stale"}).status_code == 410
     assert json.loads(saved.read_text()) == {"country": "DE"}
 
@@ -260,7 +268,7 @@ def test_default_issuer_persists_without_changing_open_forms_or_numbering(client
     assert confirmed_post(client, "/settings/autosave", data={"issuer": "default", "name": "Still freelance", "seller_revision": revision(client)}).status_code == 204
     assert json.loads((directory / "seller.json").read_text())["profile_label"] == "Example Company"
     assert number_on_page(client) == f"{YEAR}-011"
-    assert number_on_page(client, issuer) == f"{YEAR}-001"
+    assert_new_series(client, issuer)
 
 
 def test_default_change_cannot_retarget_existing_legacy_archive_links(client):
@@ -479,7 +487,7 @@ def test_move_data_folder_keeps_all_profiles_including_empty_archives(client, tm
     assert (target / "issuers" / issuer / "output" / "example.pdf").read_bytes() == b"%PDF-original"
     assert (target / "issuers" / second / "output").is_dir()
     assert client.get(f"/?issuer={issuer}").status_code == 200
-    assert number_on_page(client, second) == f"{YEAR}-001"
+    assert_new_series(client, second)
     assert not (old / "issuers" / issuer / "seller.json").exists()
 
 
@@ -1024,7 +1032,7 @@ def test_restore_empty_profile_is_discoverable_and_does_not_create_another_ident
     retired = html.fromstring(client.get("/settings/panel", query_string={"issuer": issuer}).data)
     assert retired.xpath('//form[contains(@class,"issuer-restore-form")]')
     assert confirmed_post(client, "/issuers/restore", data={"issuer": issuer, "confirm": "restore"}).status_code == 302
-    assert number_on_page(client, issuer) == f"{YEAR}-001"
+    assert_new_series(client, issuer)
     assert list((appmod.DATA_DIR / "issuers").iterdir()) == [folder]
 
 
@@ -1156,7 +1164,7 @@ def test_recreating_identical_details_does_not_take_over_retired_identity(client
     duplicate, duplicate_folder = add_issuer(client, SELLER["name"])
     assert duplicate != issuer
     assert confirmed_post(client, "/settings/autosave", data=dict(SELLER, issuer=duplicate,
-                       seller_revision=revision(client, duplicate))).status_code == 204
+                       seller_revision=revision(client, duplicate))).status_code == 200
     assert number_on_page(client, duplicate) == f"{YEAR}-001"
     assert not list((duplicate_folder / "output").iterdir())
     assert confirmed_post(client, "/issuers/restore", data={"issuer": issuer, "confirm": "restore"}).status_code == 302
@@ -1202,7 +1210,7 @@ def test_concurrent_restore_keeps_single_identity_and_revision(client):
     with ThreadPoolExecutor(max_workers=2) as pool:
         assert list(pool.map(restore, range(2))) == [302, 302]
     assert list((appmod.DATA_DIR / "issuers").iterdir()) == [folder]
-    assert number_on_page(client, issuer) == f"{YEAR}-001"
+    assert_new_series(client, issuer)
     token = revision(client, issuer)
     assert confirmed_post(client, "/issuers/restore", data={"issuer": issuer, "confirm": "restore"}).status_code == 302
     assert revision(client, issuer) == token

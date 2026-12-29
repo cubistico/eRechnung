@@ -24,6 +24,7 @@ from pathlib import Path
 
 from invoice_core import safe_name
 from invoice_design import design_for_comparison
+from invoice_numbering import DEFAULT_SERIES, sequence_key
 
 
 class ArchiveError(Exception):
@@ -180,10 +181,10 @@ def _write(path: Path, content: bytes) -> None:
 def _remember_number(seller_file: Path, number: str) -> None:
     seller = _read(seller_file)
     previous = seller.get("last_invoice_number", "")
-    # A delayed/older invoice must not move the normal YYYY-NNN counter back.
-    old = re.fullmatch(r"(\d{4})-(\d+)", previous or "")
-    new = re.fullmatch(r"(\d{4})-(\d+)", number)
-    if old and new and tuple(map(int, old.groups())) >= tuple(map(int, new.groups())):
+    # A delayed invoice must not roll the annual counter back across formats.
+    old = sequence_key(DEFAULT_SERIES, previous or "")
+    new = sequence_key(DEFAULT_SERIES, number)
+    if old and new and old >= new:
         return
     if number == previous:
         return

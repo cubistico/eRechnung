@@ -77,6 +77,35 @@ def open_editor(live_page, path='/'):
 
 
 @pytest.mark.parametrize('language', ('de', 'en'))
+def test_macos_settings_menu_returns_to_draft(live_page, language, monkeypatch):
+    from playwright.sync_api import expect
+
+    monkeypatch.setitem(m.app.config, "MAC_SETTINGS_MENU", True)
+    page, base = live_page
+    page.context.add_cookies([{"name": "lang", "value": language, "url": base}])
+    page = open_editor(live_page)
+    expect(page.locator("#settings-toggle")).to_have_count(0)
+    note = page.locator('input[name="note"]')
+    note.fill("Test draft")
+    page.evaluate("window.openAppSettings()")
+    back = page.locator("#settings-back")
+    expect(back).to_have_accessible_name("Zurück zur Rechnung" if language == "de" else "Back to invoice")
+    expect(back).to_be_focused()
+    expect(page.locator("#invoice-heading")).to_be_hidden()
+    expect(page.locator("#settings-pane")).to_have_attribute("aria-busy", "false")
+    panel = page.locator("#archive-issuer-form")
+    expect(panel).to_be_visible()
+    panel.evaluate("el => el.dataset.marker = 'unchanged'")
+    page.evaluate("window.openAppSettings()")
+    expect(panel).to_have_attribute("data-marker", "unchanged")
+    back.click()
+    expect(page.locator("#settings-pane")).to_be_hidden()
+    expect(page.locator("#invoice-heading")).to_be_visible()
+    expect(note).to_be_focused()
+    expect(note).to_have_value("Test draft")
+
+
+@pytest.mark.parametrize('language', ('de', 'en'))
 def test_designer_keyboard_only_edit_save_reopen_and_delete(live_page, language, monkeypatch):
     from scripts.windows_ui_test import verify_designer_keyboard
 

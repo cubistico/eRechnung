@@ -208,9 +208,10 @@ The interface language and invoice language can each be set to German or English
 <details>
 <summary><strong>How does sequential invoice numbering work?</strong></summary>
 
-Each issuer has one sequence per invoice year. The default is `YYYY-NNN`.
-Under sender details, set **Invoice number pattern** to e.g. `1{yy}{nnn}-{cc}`.
-If the third invoice of 2027 goes to customer `05`, its number is `127003-05`.
+Each issuer has one sequence per invoice year. The default is `{yyyy}-{nnnn}/{cc}`.
+After `2026-017`, the suggestion for customer `05` is `2026-0018/05`. Without a
+customer ID, enter the number manually. To use a custom pattern, set
+**Invoice number pattern** under sender details.
 All customers share the same annual sequence. It advances only after archiving.
 
 If you already issued invoices outside the app, enter the next number manually

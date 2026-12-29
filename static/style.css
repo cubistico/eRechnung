@@ -162,13 +162,14 @@ header .sub { margin: 4px 0 0; color: var(--muted); font-size: var(--text-sm); }
   -webkit-mask: url("horse.svg") left center / contain no-repeat;
   mask: url("horse.svg") left center / contain no-repeat;
 }
-.theme-toggle {
+#settings-back, .theme-toggle {
   display: inline-flex; align-items: center; justify-content: center;
   width: 30px; height: 28px; padding: 0; cursor: pointer;
   color: var(--muted); background: var(--card);
   border: 1px solid var(--line); border-radius: 8px;
 }
-.theme-toggle:hover { background: var(--surface-2); }  /* Icon bleibt hell (muted) */
+#settings-back { width: 32px; height: 32px; margin-right: 10px; color: var(--accent); }
+#settings-back:hover, .theme-toggle:hover { background: var(--surface-2); }  /* Icon bleibt hell (muted) */
 .theme-toggle .icon-sun { display: none; }
 :root[data-theme="dark"] .theme-toggle .icon-sun { display: inline; }
 :root[data-theme="dark"] .theme-toggle .icon-moon { display: none; }

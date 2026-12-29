@@ -237,6 +237,10 @@ your settings files (e.g. `seller.json`) and click **Open existing archive**.
 No files are copied or merged. The `output` subfolder is optional. The app creates
 it when you first save an invoice to the default location.
 
+In the Mac app, choose **eRechnung → Settings…** or press **⌘,** from the
+invoice form. Click **‹** at the top left to return to your draft. In a browser
+and on Windows, use the **Settings** button below the preview.
+
 Under **Settings → Invoice storage**, choose a separate folder on this device.
 **Create subfolders by invoice year** groups the PDF, invoice data and any
 standalone XML by issue date. Additional issuers use `issuers/<profile-id>`.
@@ -244,11 +248,15 @@ Clear the field to restore the default. Existing invoices stay in place and
 remain visible while their folders are reachable. Back up these folders too.
 
 Set **Invoice number pattern** in the sender details for each issuer.
-The default is `{yyyy}-{nnn}`. Use one year token (`{yy}` or `{yyyy}`) and one
-counter (`{nnn}`, with one n per minimum digit). Optionally add `{cc}` for
-the customer ID, separated from the counter by a hyphen or underscore.
-Use letters A–Z or digits for IDs. Leading zeroes are preserved.
-With `1{yy}{nnn}-{cc}`, invoice `127003-05` could be followed by `127004-24`.
+The default is `{yyyy}-{nnnn}/{cc}`. Use one year token (`{yy}` or `{yyyy}`) and one
+counter (`{nnnn}`, with one n per minimum digit). The customer ID `{cc}` can
+contain letters A–Z or digits. Leading zeroes are preserved. Separate the ID
+from the counter with `/`, `-` or `_`. Without an ID, enter a number manually or
+choose a pattern without `{cc}`.
+
+The default continues the annual sequence. After `2026-017`, the suggestion
+for customer `05` is `2026-0018/05`. The PDF and XML keep the slash. Filenames
+use an underscore, e.g. `Invoice_2026-0018_05.pdf`.
 
 Suggestions use the highest matching number for the invoice year in the
 archive and the last saved number. If you have issued invoices elsewhere,

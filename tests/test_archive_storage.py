@@ -252,7 +252,13 @@ def test_delayed_invoice_or_retry_does_not_move_number_back(setup):
     data["invoice"]["number"] = f"{year}-042"
     publish(source, data)
     assert read_seller(source)["last_invoice_number"] == f"{year}-050"
-    assert suggest_invoice_number(read_seller(source), archive.archived_numbers(source / "output")) == f"{year}-051"
+    seller = read_seller(source)
+    numbers = archive.archived_numbers(source / "output")
+    assert suggest_invoice_number(seller, numbers) == ""  # Default waits for a customer ID.
+    assert suggest_invoice_number(seller | {"invoice_number_pattern": "{yyyy}-{nnn}"}, numbers) == f"{year}-051"
+    data["invoice"]["number"] = f"{year}-0043/05"
+    publish(source, data)
+    assert read_seller(source)["last_invoice_number"] == f"{year}-050"
 
 
 def test_parallel_local_processes_cannot_publish_conflicting_invoices(setup, tmp_path):

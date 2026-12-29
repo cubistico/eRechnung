@@ -107,6 +107,7 @@ def main() -> None:
     # Läuft im nativen Fenster (kein Browser): Downloads via WKWebView greifen
     # nicht, daher zeigen die Templates stattdessen „Im Finder zeigen".
     app.config["DESKTOP"] = True
+    app.config["MAC_SETTINGS_MENU"] = sys.platform == "darwin"
 
     server = make_server("127.0.0.1", 0, app, threaded=True)
     port = server.server_port
@@ -124,7 +125,11 @@ def main() -> None:
     window.events.before_show += _show_startup
     # pywebview dispatches shown on a worker thread, unlike before_show.
     window.events.shown += _warm_form_templates
-    if sys.platform == "win32":
+    if sys.platform == "darwin":
+        import macos_startup
+
+        window.menu = macos_startup.settings_menu(window)
+    elif sys.platform == "win32":
         def browse_folder():
             selected = window.create_file_dialog(webview.FileDialog.FOLDER)
             return selected[0] if selected else None

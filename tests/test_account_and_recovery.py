@@ -128,6 +128,10 @@ def test_dep_info_is_cached_and_desktop_help_is_actionable(client, monkeypatch):
     monkeypatch.setattr(m, "_deps_cache", None)
     monkeypatch.setattr(m, "_fetch_drafthorse_version", fetch)
     monkeypatch.setitem(m.app.config, "DESKTOP", True)
+    client.set_cookie("lang", "de")
+    panel = client.get("/settings/panel").text
+    assert "<h2>Einstellungsdaten</h2>" in panel
+    assert 'id="deps-card"' in panel
     assert b"pip install" not in client.get("/settings/depinfo").data
     monkeypatch.setitem(m.app.config, "DESKTOP", False)
     assert b"pip install" in client.get("/settings/depinfo").data

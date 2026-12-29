@@ -2421,11 +2421,21 @@ async function saveDataDirectory(form) {
   }
 }
 
+let settingsReturnFocus = null;
+let settingsReturnScroll = 0;
+
 function openSettings(initialSelection = null) {
   const pane = document.getElementById("settings-pane");
   const content = document.getElementById("form-content");
   const btn = document.getElementById("settings-toggle");
   if (!pane || !content) return;
+  const back = document.getElementById("settings-back");
+  if (back) {
+    settingsReturnFocus = document.activeElement;
+    settingsReturnScroll = window.scrollY;
+    document.getElementById("invoice-heading").hidden = true;
+    document.getElementById("settings-heading").hidden = false;
+  }
   settingsOpen = true;
   if (_previewAbort) _previewAbort.abort();
   checkMiniPages();
@@ -2440,7 +2450,7 @@ function openSettings(initialSelection = null) {
     btn.classList.add("active");
     btn.setAttribute("aria-expanded", "true");
   }
-  pane.focus({ preventScroll: true });
+  (back || pane).focus({ preventScroll: true });
   window.scrollTo(0, 0);
   const loading = loadSettingsPanel(undefined, undefined, false, initialSelection);
   const loadId = settingsPanelLoadId;
@@ -2469,6 +2479,14 @@ function closeSettings() {
     btn.setAttribute("aria-expanded", "false");
     btn.focus(); // Fokus zurück auf den Auslöser
   }
+  const heading = document.getElementById("settings-heading");
+  if (heading) {
+    heading.hidden = true;
+    document.getElementById("invoice-heading").hidden = false;
+    settingsReturnFocus?.focus({ preventScroll: true });
+    settingsReturnFocus = null;
+    window.scrollTo(0, settingsReturnScroll);
+  }
   announce(window.MSG_SETTINGS_CLOSED);
   restoreLivePreview();
 }
@@ -2490,8 +2508,15 @@ async function revealArchiveFile(button) {
 (function wireSettingsPane() {
   const pane = document.getElementById("settings-pane");
   const toggle = document.getElementById("settings-toggle");
-  if (!pane || !toggle) return;
-  toggle.addEventListener("click", () => (settingsOpen ? closeSettings() : openSettings()));
+  if (!pane) return;
+  toggle?.addEventListener("click", () => (settingsOpen ? closeSettings() : openSettings()));
+  const back = document.getElementById("settings-back");
+  if (back) {
+    back.addEventListener("click", closeSettings);
+    window.openAppSettings = () => {
+      if (!settingsOpen && !document.querySelector("dialog[open]")) openSettings();
+    };
+  }
   pane.addEventListener("change", (e) => {
     if (["archive-issuer-select", "archive-sort-select", "archive-year-select"].includes(e.target.id)) e.target.form.requestSubmit();
   });
@@ -2678,18 +2703,22 @@ function checkInvoiceNumber() {
     warn.hidden = false;
     return;
   }
-  // Lücke im Nummernkreis (Format YYYY-NNN): höhere Sequenz als bisher + 1.
-  const m = val.match(/^(\d{4})-(\d+)$/);
+  // The annual sequence continues across the previous and current default formats.
+  const series = /^(\d{4})-(\d+)(?:[/_][A-Za-z0-9]+)?$/;
+  const m = val.match(series);
   if (m) {
     const year = m[1];
     const seq = parseInt(m[2], 10);
     let maxSeq = 0;
-    used.forEach((u) => {
-      const mm = u.match(/^(\d{4})-(\d+)$/);
-      if (mm && mm[1] === year) maxSeq = Math.max(maxSeq, parseInt(mm[2], 10));
-    });
+    let last = "";
+    for (const number of used) {
+      const match = number.match(series);
+      if (match && match[1] === year && Number(match[2]) > maxSeq) {
+        maxSeq = Number(match[2]);
+        last = number;
+      }
+    }
     if (maxSeq > 0 && seq > maxSeq + 1) {
-      const last = year + "-" + String(maxSeq).padStart(3, "0");
       warn.textContent = (window.MSG_NUMBER_GAP || "").replace("%s", last);
       warn.hidden = false;
       return;

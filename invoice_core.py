@@ -15,6 +15,7 @@ from jinja2 import Environment, FileSystemLoader, select_autoescape
 from countries import COUNTRIES
 from i18n import t as translate
 from invoice_design import compact_header_layout, logo_dimensions, render_style, text_width
+from invoice_numbering import initial_number, numbering_plan
 from seller_legal import company_fields, legal_information
 from zugferd import TAX_TREATMENTS, _dec, compute_totals, fmt_money, loc, payment_amounts
 
@@ -243,13 +244,7 @@ def format_seller_country(seller: dict, buyer: dict, lang: str) -> str:
 
 
 def suggest_invoice_number(seller: dict, used_numbers=()) -> str:
-    year = date.today().year
-    highest = 0
-    for number in [seller.get("last_invoice_number", ""), *used_numbers]:
-        match = re.fullmatch(r"(\d{4})-(\d+)", number or "")
-        if match and int(match.group(1)) == year:
-            highest = max(highest, int(match.group(2)))
-    return f"{year}-{highest + 1:03d}"
+    return initial_number(numbering_plan(seller, list(used_numbers)), date.today().year)
 
 
 def safe_name(text: str) -> str:

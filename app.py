@@ -88,7 +88,13 @@ from invoice_journal import (
     verify_csv_source,
     verify_document,
 )
-from invoice_numbering import compile_pattern, initial_number, numbering_plan, sequence_key
+from invoice_numbering import (
+    DEFAULT_PATTERN,
+    compile_pattern,
+    initial_number,
+    numbering_plan,
+    sequence_key,
+)
 from invoice_validation import input_number, invoice_input_errors
 from invoice_validation import normalize_number as _num_str
 from issuer_store import seller_revision as seller_revision
@@ -1132,6 +1138,7 @@ def inject_i18n():
         "loc": loc,
         "countries": countries,
         "is_desktop": bool(app.config.get("DESKTOP")),
+        "mac_settings_menu": bool(app.config.get("MAC_SETTINGS_MENU")),
         "whats_new": whats_new_context(lang),
     }
 
@@ -1866,7 +1873,7 @@ def index(submitted_form=None, master_conflict=False, form_errors=None, correcti
         master_conflict=master_conflict,
         form_errors=form_errors or [],
         validation_errors=validation_errors,
-        used_numbers=numbers, numbering=numbering,
+        used_numbers=numbers, numbering=numbering, default_number_pattern=DEFAULT_PATTERN,
         ref_invoices=archived_invoices(),
         first_run=first_run,
         show_whats_new=not first_run,
@@ -2268,9 +2275,8 @@ def generate():
     try:
         folders = invoice_folders()
         directory = folders.destination(data["invoice"], g.get("revision_grant"))
-        pattern = data["seller"].get("invoice_number_pattern")
-        if pattern and not g.get("revision_grant"):
-            parser = compile_pattern(pattern)
+        if not g.get("revision_grant"):
+            parser = compile_pattern(data["seller"].get("invoice_number_pattern") or DEFAULT_PATTERN)
             number = data["invoice"]["number"].strip()
             key = sequence_key(parser, number)
             if key and any(other != number and sequence_key(parser, other) == key for other in used_invoice_numbers()):

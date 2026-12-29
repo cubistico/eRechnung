@@ -37,7 +37,7 @@ def test_generated_invoice_roundtrip(tmp_path, monkeypatch, profile, language, a
         "account_name": "Integration GmbH",
     })
     form = {
-        "number": "ROUNDTRIP-1", "issue_date": "2026-01-01", "due_date": "2026-01-15",
+        "number": "2026-0018/05", "issue_date": "2026-01-01", "due_date": "2026-01-15",
         "profile": profile, "language": language, "tax_treatment": "de_19",
         "buyer_name": "Beispiel GmbH", "buyer_country": "DE", "buyer_city": "Berlin",
         "buyer_postcode": "10115", "buyer_address_line": "Teststr. 2",
@@ -53,11 +53,11 @@ def test_generated_invoice_roundtrip(tmp_path, monkeypatch, profile, language, a
         client.set_cookie("lang", language)
         response = export_invoice(client, data=form)
     assert response.status_code == 200
-    pdf_path = out / ("Invoice_ROUNDTRIP-1.pdf" if language == "en" else "Rechnung_ROUNDTRIP-1.pdf")
+    pdf_path = out / ("Invoice_2026-0018_05.pdf" if language == "en" else "Rechnung_2026-0018_05.pdf")
     pdf = pdf_path.read_bytes()
     reader = PdfReader(io.BytesIO(pdf))
     text = "\n".join(page.extract_text() for page in reader.pages)
-    assert "ROUNDTRIP-1" in text and "Integrationstest" in text
+    assert form["number"] in text and "Integrationstest" in text
     assert ("Bestellnummer: PO-2026/017 & A" if language == "de"
             else "Purchase order number: PO-2026/017 & A") in text
     assert "04011000-12345-67" in text
@@ -91,11 +91,13 @@ def test_generated_invoice_roundtrip(tmp_path, monkeypatch, profile, language, a
     assert result["xrechnung"] == (profile == "xrechnung")
     assert (b">217.75<" if adjustments else b">238.00<") in xml
     sidecar = json.loads(pdf_path.with_suffix(".json").read_text(encoding="utf-8"))
+    assert sidecar["invoice"]["number"] == form["number"]
     assert sidecar["invoice"]["profile"] == profile
     assert sidecar["invoice"]["order_reference"] == form["order_reference"]
     from lxml import etree
     ns = {"ram": "urn:un:unece:uncefact:data:standard:ReusableAggregateBusinessInformationEntity:100"}
     root = etree.fromstring(xml)
+    assert root.find("./{*}ExchangedDocument/ram:ID", ns).text == form["number"]
     assert root.find(".//ram:BuyerOrderReferencedDocument/ram:IssuerAssignedID", ns).text == form["order_reference"]
     assert root.find(".//ram:BuyerReference", ns).text == form["buyer_reference"]
 

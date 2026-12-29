@@ -1,4 +1,4 @@
-"""Use the initial, otherwise empty NSWindow content until WebKit takes over."""
+"""Native macOS startup view and application menu."""
 import sys
 from pathlib import Path
 
@@ -41,3 +41,34 @@ def show_startup(window) -> None:
     group.addSubview_(icon)
     group.addSubview_(label)
     content.addSubview_(group)
+
+
+def settings_menu(window):
+    """Put Settings between About and Services in pywebview's application menu."""
+    import AppKit as kit
+    from PyObjCTools import AppHelper
+    from webview.menu import Menu, MenuAction
+
+    titles = {"de": "Einstellungen …", "en": "Settings…"}
+
+    def open_settings():
+        window.run_js("window.openAppSettings?.()")
+
+    def configure_menu(language, available):
+        # MenuAction has no shortcut API. Only touch Cocoa on the main thread.
+        app_menu = kit.NSApplication.sharedApplication().mainMenu().itemAtIndex_(0).submenu()
+        for item in app_menu.itemArray():
+            if item.title() in titles.values():
+                item.setTitle_(titles.get(language, titles["de"]))
+                item.setKeyEquivalent_(",")
+                item.setKeyEquivalentModifierMask_(kit.NSEventModifierFlagCommand)
+                item.setHidden_(not available)
+                break
+
+    def page_loaded():
+        language, available = window.evaluate_js(
+            "[document.documentElement.lang, typeof window.openAppSettings === 'function']")
+        AppHelper.callAfter(configure_menu, language, available)
+
+    window.events.loaded += page_loaded
+    return [Menu("__app__", [MenuAction(titles["de"], open_settings)])]
